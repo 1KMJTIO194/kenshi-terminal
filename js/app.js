@@ -1,0 +1,2969 @@
+/* =================================================================================
+   Kenshi 废土终端 — 主运行时（基于 D:\dushixiaoyuan 架构重构）
+   数据流：玩家输入 → 世界书(带Token预算)/系统提示/历史/stat_data → 流式 API
+          → 解析 <zhengwen>/<sum>/<update> → Kenshi_MVUEngine 执行 → IndexedDB 快照 → 刷新面板
+   ================================================================================= */
+(function() {
+  'use strict';
+
+  var STORAGE_PREFIX = 'kenshi_';
+  var DB_NAME = 'KenshiTerminal';
+  var DB_VERSION = 1;
+
+  function esc(str) {
+    return String(str === undefined || str === null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function escJsStr(str) {
+    return esc(String(str === undefined || str === null ? '' : str)
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\r/g, '')
+      .replace(/\n/g, '\\n'));
+  }
+
+  function showToast(msg, type) {
+    var box = document.getElementById('toastContainer');
+    if (!box) return;
+    var el = document.createElement('div');
+    el.className = 'toast ' + (type || '');
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(function() {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.25s';
+      setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
+    }, 3200);
+  }
+
+  // v0 saves used the old currency key/label. Migrate state snapshots without touching story prose.
+  function migrateLegacyCurrency(value) {
+    if (Array.isArray(value)) return value.map(migrateLegacyCurrency);
+    if (value && typeof value === 'object') {
+      var out = {};
+      Object.keys(value).forEach(function(k) {
+        var nk = k === '信用点' ? '开币' : k;
+        out[nk] = migrateLegacyCurrency(value[k]);
+      });
+      return out;
+    }
+    if (typeof value === 'string' && value.indexOf('信用点') !== -1) return value.replace(/信用点/g, '开币（Cats）');
+    return value;
+  }
+
+  // ==================== 1. ST_EventBus ====================
+  function ST_EventBus() {
+    var listeners = {};
+    this.on = function(ev, cb) {
+      if (!listeners[ev]) listeners[ev] = [];
+      listeners[ev].push(cb);
+      var self = this;
+      return function() { self.off(ev, cb); };
+    };
+    this.off = function(ev, cb) {
+      var list = listeners[ev];
+      if (!list) return;
+      var i = list.indexOf(cb);
+      if (i !== -1) list.splice(i, 1);
+    };
+    this.emit = function(ev, data) {
+      var list = listeners[ev];
+      if (!list) return;
+      for (var i = 0; i < list.length; i++) {
+        try { list[i](data); } catch (e) { console.warn('[EventBus]', ev, e); }
+      }
+    };
+  }
+
+  // ==================== 2. ST_IDBManager (KenshiTerminal) ====================
+  function ST_IDBManager() {
+    var STORES = ['chats', 'lorebooks', 'settings', 'presets', 'session_meta'];
+    var _db = null;
+
+    this.open = function() {
+      if (_db) return Promise.resolve(_db);
+      return new Promise(function(resolve, reject) {
+        if (!window.indexedDB) return reject(new Error('浏览器不支持 IndexedDB'));
+        var req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = function(e) {
+          var db = e.target.result;
+          STORES.forEach(function(s) {
+            if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
+          });
+        };
+        req.onsuccess = function(e) { _db = e.target.result; resolve(_db); };
+        req.onerror = function() { reject(req.error || new Error('IndexedDB 打开失败')); };
+      });
+    };
+
+    this.get = function(store, id) {
+      return this.open().then(function(db) {
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(store, 'readonly');
+          var req = tx.objectStore(store).get(id);
+          req.onsuccess = function() { resolve(req.result || null); };
+          req.onerror = function() { reject(req.error); };
+        });
+      });
+    };
+
+    this.put = function(store, record) {
+      return this.open().then(function(db) {
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(store, 'readwrite');
+          var req = tx.objectStore(store).put(record);
+          req.onsuccess = function() { resolve(record); };
+          req.onerror = function() { reject(req.error); };
+        });
+      });
+    };
+
+    this.del = function(store, id) {
+      return this.open().then(function(db) {
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(store, 'readwrite');
+          var req = tx.objectStore(store).delete(id);
+          req.onsuccess = function() { resolve(); };
+          req.onerror = function() { reject(req.error); };
+        });
+      });
+    };
+
+    this.getAll = function(store) {
+      return this.open().then(function(db) {
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(store, 'readonly');
+          var req = tx.objectStore(store).getAll();
+          req.onsuccess = function() { resolve(req.result || []); };
+          req.onerror = function() { reject(req.error); };
+        });
+      });
+    };
+
+    this.clear = function(store) {
+      return this.open().then(function(db) {
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(store, 'readwrite');
+          var req = tx.objectStore(store).clear();
+          req.onsuccess = function() { resolve(); };
+          req.onerror = function() { reject(req.error); };
+        });
+      });
+    };
+  }
+
+  // ==================== 3. ST_StreamParser ====================
+  function ST_StreamParser(tags, opaqueTags) {
+    this.tags = tags || ['zhengwen', 'maintext', 'update', 'sum', 'option', 'thinking', 'think', 'disclaimer'];
+    this.opaqueTags = opaqueTags || ['thinking', 'think', 'disclaimer', 'update'];
+
+    this.parse = function(rawText) {
+      var text = String(rawText || '');
+      var result = { raw: text, blocks: {} };
+      this.tags.forEach(function(tag) {
+        var re = new RegExp('<' + tag + '>([\\s\\S]*?)(?:<\\/' + tag + '>|$)', 'gi');
+        var matches = [];
+        var m;
+        while ((m = re.exec(text)) !== null) {
+          matches.push(m[1].trim());
+        }
+        if (matches.length) result.blocks[tag] = matches.join('\n');
+      });
+
+      // Extract clean visible story body
+      if (result.blocks.zhengwen) {
+        result.story = result.blocks.zhengwen;
+      } else if (result.blocks.maintext) {
+        result.story = result.blocks.maintext;
+      } else {
+        // Fallback: strip opaque/update/sum/StatusPlaceHolderImpl tags
+        var cleaned = text;
+        ['update', 'sum', 'thinking', 'think', 'disclaimer'].forEach(function(t) {
+          cleaned = cleaned.replace(new RegExp('<' + t + '>[\\s\\S]*?(?:<\\/' + t + '>|$)', 'gi'), '');
+        });
+        cleaned = cleaned.replace(/<StatusPlaceHolderImpl\s*\/?>/gi, '');
+        result.story = cleaned.trim();
+      }
+      result.update = result.blocks.update || '';
+      result.sum = result.blocks.sum || '';
+      result.thinking = [result.blocks.thinking, result.blocks.think].filter(Boolean).join('\n');
+      return result;
+    };
+  }
+
+  // ==================== 4. ST_VariableManager (直连 stat_data) ====================
+  function ST_VariableManager(bus) {
+    this.stat_data = {};
+
+    this.buildInitialForOpening = function(opening, character) {
+      var base = window.KenshiYAML.parse(window.KENSHI_INITVAR_YAML);
+      base = migrateLegacyCurrency(base);
+      if (base && base['角色信息'] && (base['角色信息']['姓名'] === '{{user}}' || base['角色信息']['姓名'] === '' || base['角色信息']['姓名'] === undefined)) {
+        base['角色信息']['姓名'] = '流浪者';
+      }
+      if (opening && opening.overrides) {
+        var ov = opening.overrides;
+        if (ov._allStats1 && base['属性与技能']) {
+          Object.keys(base['属性与技能']).forEach(function(cat) {
+            var group = base['属性与技能'][cat];
+            if (group && typeof group === 'object') {
+              Object.keys(group).forEach(function(sk) {
+                group[sk] = { value: 1, xp: 0 };
+              });
+            }
+          });
+        }
+        Object.keys(ov).forEach(function(path) {
+          if (path === '_allStats1') return;
+          var segs = window.Kenshi_MVUEngine.parsePath(path);
+          window.Kenshi_MVUEngine.setByPath(base, segs, ov[path]);
+        });
+      }
+      if (character && base['角色信息']) {
+        if (character.name) base['角色信息']['姓名'] = String(character.name).trim();
+        if (character.gender) base['角色信息']['性别'] = String(character.gender);
+        if (character.race) base['角色信息']['种族'] = String(character.race);
+        if (character.age !== undefined && character.age !== '' && Number.isFinite(Number(character.age))) base['角色信息']['年龄'] = Number(character.age);
+        if (!base['角色详情']) base['角色详情'] = {};
+        if (character.looks) base['角色详情']['当前外貌'] = String(character.looks);
+        if (character.personality) base['角色详情']['性格特征'] = String(character.personality);
+        if (!base['角色详情']['总体概述'] || base['角色详情']['总体概述'] === '暂无') {
+          base['角色详情']['总体概述'] = (opening ? opening.title + '出身' : '废土旅人') + '，当前位于' + (base['角色信息']['位置'] || '未知');
+        }
+        if (character.race && base['身体部位状态']) {
+          var allRaces = (window.KENSHI_CODEX && window.KENSHI_CODEX.races) || [];
+          var raceInfo = allRaces.find(function(r) { return r.value === character.race || r.name === character.race; });
+          var partMax = raceInfo && raceInfo.limbHpParts;
+          if (partMax) {
+            Object.keys(partMax).forEach(function(part) {
+              var limb = base['身体部位状态'][part];
+              if (!limb || typeof limb !== 'object') return;
+              var oldMax = Number(limb.max) || 100;
+              var cur = Number(limb.value);
+              if (!Number.isFinite(cur)) cur = oldMax;
+              var newMax = Number(partMax[part]);
+              if (!Number.isFinite(newMax) || newMax <= 0) return;
+              var wasFull = cur >= oldMax;
+              limb.max = newMax;
+              limb.value = wasFull ? newMax : Math.min(cur, newMax);
+              limb.status = wasFull ? '正常' : window.Kenshi_MVUEngine.getLimbStatus(limb.value, newMax);
+            });
+          }
+        }
+      }
+      return base;
+    };
+
+    this.setState = function(nextData, silent) {
+      this.stat_data = window.Kenshi_MVUEngine.deepClone(nextData || {});
+      window.stat_data = this.stat_data;
+      if (!silent) bus.emit('vars:changed', this.stat_data);
+    };
+
+    this.getState = function() {
+      return this.stat_data;
+    };
+
+    this.applyMvuUpdate = function(updateText) {
+      var report = window.Kenshi_MVUEngine.applyUpdate(this.stat_data, updateText, { mutate: false });
+      if (report.applied.length > 0) {
+        this.setState(report.data, false);
+      }
+      return report;
+    };
+  }
+
+  // ==================== 5. ST_LorebookEngine（参考 SillyTavern World Info，带 Token 预算） ====================
+  function ST_LorebookEngine() {
+    this.entries = [];
+    this.name = 'kenshi大陆 · 精炼世界书';
+
+    this.loadDefault = function() {
+      this.entries = window.Kenshi_MVUEngine.deepClone(window.KENSHI_LOREBOOK_ENTRIES || []);
+      this.name = 'kenshi大陆 · 精炼世界书';
+    };
+
+    this.setEntries = function(list, name) {
+      this.entries = Array.isArray(list) ? list : [];
+      if (name) this.name = name;
+    };
+
+    this.estimateTokens = function(text) {
+      if (!text) return 0;
+      return Math.ceil(String(text).length / 1.5);
+    };
+
+    function arr(v) {
+      if (Array.isArray(v)) return v.map(function(x) { return String(x).trim(); }).filter(Boolean);
+      if (typeof v === 'string' && v.trim()) return v.split(/[,，\n]/).map(function(s) { return s.trim(); }).filter(Boolean);
+      return [];
+    }
+    function parsePosition(raw, ext) {
+      var p = raw !== undefined && raw !== null && raw !== '' ? raw : (ext && ext.position);
+      if (typeof p === 'string' && /before/i.test(p)) return 'before_char';
+      if (p === 0 || p === '0') return 'before_char';
+      return 'after_char';
+    }
+    function parseLogic(v) {
+      var map = { '0': 'and_any', '1': 'not_all', '2': 'not_any', '3': 'and_all' };
+      var s = String(v === undefined || v === null ? 'and_any' : v);
+      return map[s] || (['and_any', 'not_all', 'not_any', 'and_all'].indexOf(s) !== -1 ? s : 'and_any');
+    }
+    function normalizeWorldEntry(e, i) {
+      var ext = e.extensions && typeof e.extensions === 'object' ? e.extensions : {};
+      var comment = String(e.comment || e.name || e.memo || ('条目 ' + i));
+      var content = String(e.content || '');
+      var enabled = e.enabled !== undefined ? e.enabled !== false : (e.disable !== undefined ? !e.disable : (e.disabled !== undefined ? !e.disabled : true));
+      var keys = arr(e.keys !== undefined ? e.keys : (e.key !== undefined ? e.key : e.keywords));
+      var secondaryKeys = arr(e.secondaryKeys !== undefined ? e.secondaryKeys : (e.secondary_keys !== undefined ? e.secondary_keys : e.keysecondary));
+      var selective = e.selective !== undefined ? !!e.selective : (e.selectiveLogic !== undefined && e.selectiveLogic !== null ? true : secondaryKeys.length > 0);
+      var probabilityRaw = e.probability !== undefined ? e.probability : (ext.probability !== undefined ? ext.probability : 100);
+      var probability = Number(probabilityRaw);
+      if (!Number.isFinite(probability)) probability = 100;
+      probability = Math.max(0, Math.min(100, probability));
+      var orderRaw = e.order !== undefined ? e.order : (e.insertion_order !== undefined ? e.insertion_order : (e.insertionOrder !== undefined ? e.insertionOrder : (e.displayIndex !== undefined ? e.displayIndex : (ext.display_index !== undefined ? ext.display_index : 100))));
+      var order = Number(orderRaw);
+      if (!Number.isFinite(order)) order = 100;
+      var depthRaw = e.depth !== undefined ? e.depth : ext.depth;
+      var depth = Number(depthRaw);
+      if (!Number.isFinite(depth)) depth = 4;
+      return {
+        id: e.id !== undefined ? e.id : (e.uid !== undefined ? e.uid : i),
+        comment: comment,
+        keys: keys,
+        secondaryKeys: secondaryKeys,
+        selective: selective,
+        selectiveLogic: parseLogic(e.selectiveLogic !== undefined ? e.selectiveLogic : ext.selectiveLogic),
+        constant: !!e.constant,
+        enabled: enabled,
+        position: parsePosition(e.position, ext),
+        depth: depth,
+        order: order,
+        probability: probability,
+        content: content,
+        isHeavyRef: false
+      };
+    }
+
+    /**
+     * Import a SillyTavern World Info JSON / Character Book JSON (also tolerates an array or a V3 card's character_book).
+     * Returns statistics for the UI; [initvar] and active MVU rule entries are not duplicated into lore text.
+     */
+    this.importWorldbookJson = function(obj) {
+      if (!obj) throw new Error('未找到世界书 JSON');
+      var raw = null;
+      var name = '';
+      if (Array.isArray(obj)) raw = obj;
+      else if (obj.entries && Array.isArray(obj.entries)) { raw = obj.entries; name = obj.name || ''; }
+      else if (obj.entries && typeof obj.entries === 'object') { raw = Object.keys(obj.entries).map(function(k) { return obj.entries[k]; }); name = obj.name || (obj.originalData && obj.originalData.name) || ''; }
+      else if (obj.data && obj.data.character_book && Array.isArray(obj.data.character_book.entries)) { raw = obj.data.character_book.entries; name = obj.data.character_book.name || obj.data.name || obj.name || ''; }
+      else if (obj.character_book && Array.isArray(obj.character_book.entries)) { raw = obj.character_book.entries; name = obj.character_book.name || obj.name || ''; }
+      else if (obj.data && Array.isArray(obj.data.entries)) { raw = obj.data.entries; name = obj.data.name || obj.name || ''; }
+      if (!raw) throw new Error('不是有效的世界书：找不到 entries / character_book.entries');
+      var imported = [];
+      var skippedDisabled = 0;
+      var skippedMeta = 0;
+      var heavyCount = 0;
+      var initYaml = null;
+      for (var i = 0; i < raw.length; i++) {
+        var e = raw[i];
+        if (!e || typeof e !== 'object') continue;
+        var comment = String(e.comment || e.name || e.memo || ('条目 ' + i));
+        var content = String(e.content || '');
+        if (comment.trim().toLowerCase() === '[initvar]') { initYaml = content; continue; }
+        if (/^MVU变量/.test(comment.trim())) { if (e.enabled !== false && e.disable !== true) skippedMeta++; continue; }
+        var norm = normalizeWorldEntry(e, i);
+        if (!norm.enabled) { skippedDisabled++; continue; }
+        // Keep terminology consistent across imported worldbooks.
+        norm.content = norm.content.replace(/信用点/g, '开币（Cats）');
+        norm.comment = norm.comment.replace(/信用点/g, '开币（Cats）');
+        var isHeavy = norm.content.length > 15000;
+        if (isHeavy) { heavyCount++; norm.isHeavyRef = true; norm.enabled = false; }
+        imported.push(norm);
+      }
+      this.entries = imported;
+      this.name = name || '导入的世界书';
+      return {
+        importedCount: imported.length,
+        skippedDisabled: skippedDisabled,
+        skippedMeta: skippedMeta,
+        heavyCount: heavyCount,
+        hasInitVar: !!initYaml,
+        initYaml: initYaml,
+        worldbookName: this.name,
+        cardName: name
+      };
+    };
+    // Backward-compatible name for callers/tests from the first iteration.
+    this.importFromCardJson = this.importWorldbookJson;
+
+    /** Export as SillyTavern World Info-style entries object (keywords / secondary keys / flags / order). */
+    this.toSillyTavernWorldbook = function() {
+      var entries = {};
+      for (var i = 0; i < this.entries.length; i++) {
+        var e = this.entries[i];
+        entries[String(i)] = {
+          uid: i,
+          key: arr(e.keys),
+          keysecondary: arr(e.secondaryKeys),
+          comment: e.comment || ('条目 ' + i),
+          content: e.content || '',
+          constant: !!e.constant,
+          selective: !!e.selective,
+          selectiveLogic: e.selectiveLogic || 'and_any',
+          disable: e.enabled === false,
+          order: Number(e.order) || 100,
+          position: e.position === 'before_char' ? 0 : 1,
+          depth: Number(e.depth) || 4,
+          probability: e.probability === undefined ? 100 : Number(e.probability),
+          isHeavyRef: !!e.isHeavyRef
+        };
+      }
+      return { name: this.name || 'kenshi大陆 · 世界书', entries: entries };
+    };
+
+    function hasKey(haystack, key) {
+      return key && haystack.indexOf(String(key).toLowerCase()) !== -1;
+    }
+    function primaryMatch(entry, haystack) {
+      var keys = arr(entry.keys);
+      if (!keys.length) return false;
+      return keys.some(function(k) { return hasKey(haystack, k); });
+    }
+    function secondaryMatch(entry, haystack) {
+      var sec = arr(entry.secondaryKeys !== undefined ? entry.secondaryKeys : entry.secondary_keys);
+      if (!sec.length || entry.selective === false) return true;
+      var logic = entry.selectiveLogic || 'and_any';
+      var hits = sec.map(function(k) { return hasKey(haystack, k); });
+      var any = hits.some(Boolean), all = hits.every(Boolean);
+      if (logic === 'not_all') return !all;
+      if (logic === 'not_any') return !any;
+      if (logic === 'and_all') return all;
+      return any;
+    }
+    function probabilityPass(entry) {
+      var p = entry.probability === undefined ? 100 : Number(entry.probability);
+      if (!Number.isFinite(p) || p >= 100) return true;
+      if (p <= 0) return false;
+      return Math.random() * 100 < p;
+    }
+    function activatedByKeywords(entry, haystack) {
+      if (!primaryMatch(entry, haystack)) return false;
+      if (!secondaryMatch(entry, haystack)) return false;
+      return probabilityPass(entry);
+    }
+
+    /**
+     * Scan text against enabled lorebook entries: constants first, keyword triggers,
+     * secondary-key logic, probability and one-level recursion, all under a token budget.
+     */
+    this.match = function(scanText, budgetTokens) {
+      var budget = Number(budgetTokens);
+      if (!Number.isFinite(budget) || budget < 0) budget = 3000;
+      var used = 0;
+      var haystack = String(scanText || '').toLowerCase();
+      var selected = [];
+      var selectedIds = {};
+
+      var sorted = this.entries.slice().sort(function(a, b) {
+        if (!!a.constant !== !!b.constant) return a.constant ? -1 : 1;
+        return (Number(a.order) || 100) - (Number(b.order) || 100);
+      });
+
+      function tryAdd(entry, ignoreProb) {
+        if (!entry || !entry.enabled || entry.isHeavyRef || selectedIds[entry.id]) return false;
+        if (!ignoreProb && !probabilityPass(entry)) return false;
+        var text = String(entry.content || '').trim();
+        if (!text) return false;
+        var tokens = Math.ceil(text.length / 1.5);
+        if (used + tokens > budget) return false;
+        selected.push(entry);
+        selectedIds[entry.id] = true;
+        used += tokens;
+        return true;
+      }
+
+      // Pass 1: constants & direct primary/secondary keyword hits (subject to probability).
+      var extraText = '';
+      for (var i = 0; i < sorted.length; i++) {
+        var e = sorted[i];
+        if (!e.enabled || e.isHeavyRef) continue;
+        if (e.constant) {
+          if (tryAdd(e)) extraText += '\n' + e.content;
+        } else if (activatedByKeywords(e, haystack)) {
+          if (tryAdd(e, true)) extraText += '\n' + e.content;
+        }
+      }
+
+      // Pass 2: one-level recursive keyword trigger from newly included content.
+      if (extraText && used < budget) {
+        var recHay = extraText.toLowerCase();
+        for (var j = 0; j < sorted.length; j++) {
+          var re = sorted[j];
+          if (!re.enabled || re.isHeavyRef || selectedIds[re.id] || re.constant) continue;
+          if (activatedByKeywords(re, recHay) && tryAdd(re, true)) { /* selected */ }
+        }
+      }
+
+      return { entries: selected, usedTokens: used, budgetTokens: budget };
+    };
+  }
+
+  // ==================== 6. ST_PromptAssembler（SillyTavern 风格提示词栈） ====================
+  function ST_PromptAssembler(loreEngine, varMgr) {
+    this.expandVars = function(text) {
+      var stat = varMgr.getState();
+      var info = stat && stat['角色信息'] ? stat['角色信息'] : {};
+      var userName = info['姓名'] && info['姓名'] !== '未知' && info['姓名'] !== '{{user}}' ? String(info['姓名']) : '玩家';
+      return String(text || '')
+        .replace(/\{\{user\}\}/g, userName)
+        .replace(/\{\{char\}\}/g, '废土主持')
+        .replace(/\{\{get_message_variable::stat_data\.([^}]+)\}\}/g, function(_, path) {
+          var val = window.Kenshi_MVUEngine.getByPath(stat, window.Kenshi_MVUEngine.parsePath(path));
+          if (val === undefined) return '未知';
+          return typeof val === 'object' ? JSON.stringify(val) : String(val);
+        });
+    };
+
+    function cleanHistoryContent(content) {
+      var s = String(content || '');
+      s = s.replace(/<update>[\s\S]*?<\/update>/gi, '')
+        .replace(/<update_analysis>[\s\S]*?<\/update_analysis>/gi, '')
+        .replace(/<sum>[\s\S]*?<\/sum>/gi, '')
+        .replace(/<\/?(?:zhengwen|maintext)>/gi, '')
+        .replace(/<StatusPlaceHolderImpl\s*\/?>/gi, '')
+        .replace(/<disclaimer>[\s\S]*?<\/disclaimer>/gi, '')
+        .trim();
+      return s;
+    }
+
+    this.buildMessages = function(session, userInput, settings, presetOverride) {
+      settings = settings || {};
+      var K = window.KenshiPresets;
+      var preset = presetOverride || (typeof getActivePromptPreset === 'function' ? getActivePromptPreset() : null) ||
+        (K ? K.createDefaultPreset(window.KENSHI_CARD_META, window.KENSHI_MVU_RULES) : null);
+      var stat = varMgr.getState();
+      var sourceMessages = session && Array.isArray(session.messages) ? session.messages : [];
+      var limitRaw = settings.historyTurns !== undefined ? settings.historyTurns : (preset && preset.parameters ? preset.parameters.historyTurns : 12);
+      var histLimit = Math.max(0, Math.floor(Number(limitRaw)));
+      if (!Number.isFinite(histLimit)) histLimit = 12;
+      var recent = histLimit > 0 ? sourceMessages.slice(-histLimit) : [];
+      // Only sanitized visible story is fed back. Raw <update> blocks must never leak into history.
+      var historyMsgs = [];
+      for (var hi = 0; hi < recent.length; hi++) {
+        var hm = recent[hi];
+        if (!hm || (hm.role !== 'user' && hm.role !== 'assistant')) continue;
+        var hc = hm.role === 'assistant' ? cleanHistoryContent(hm.content || '') : String(hm.content || '').trim();
+        if (!hc || hc === '……' || hc.indexOf('[请求失败]') === 0) continue;
+        historyMsgs.push({ role: hm.role, content: hc });
+      }
+      var scanBuf = String(userInput || '') + '\n' + (stat && stat['角色信息'] ? (stat['角色信息']['位置'] || '') : '') + '\n' +
+        recent.slice(-3).map(function(m) { return m && m.content ? String(m.content) : ''; }).join('\n');
+      var budgetRaw = settings.loreBudget !== undefined ? settings.loreBudget : (preset && preset.parameters ? preset.parameters.loreBudget : 3000);
+      var budget = Number(budgetRaw);
+      if (!Number.isFinite(budget) || budget <= 0) budget = 3000;
+      var matched = loreEngine.match(scanBuf, budget);
+
+      var self = this;
+      function renderLore(entries) {
+        return entries.map(function(e) {
+          return '【' + e.comment + '】\n' + self.expandVars(e.content);
+        }).join('\n\n');
+      }
+      var beforeEntries = matched.entries.filter(function(e) { return e.position === 'before_char'; });
+      var afterEntries = matched.entries.filter(function(e) { return e.position !== 'before_char'; });
+      var beforeText = renderLore(beforeEntries);
+      var afterText = renderLore(afterEntries);
+
+      var messages = [];
+      var sysParts = [];
+      function flushSystem() {
+        if (sysParts.length) {
+          messages.push({ role: 'system', content: sysParts.join('\n\n') });
+          sysParts = [];
+        }
+      }
+
+      var ordered = K ? K.sortedPrompts(preset) : [];
+      // Defensive fallback if a malformed external preset is supplied without our helper.
+      if (!ordered.length) ordered = [{ role: 'system', content: window.KENSHI_CARD_META.description }, { role: 'system', content: window.KENSHI_MVU_RULES }];
+
+      for (var i = 0; i < ordered.length; i++) {
+        var block = ordered[i];
+        if (!block || block.enabled === false) continue;
+        if (block.marker === 'worldInfoBefore' || block.marker === 'worldInfoAfter') {
+          var isBefore = block.marker === 'worldInfoBefore';
+          var txt = isBefore ? beforeText : afterText;
+          var count = isBefore ? beforeEntries.length : afterEntries.length;
+          if (txt) sysParts.push('# 世界书参考资料（World Info · ' + (isBefore ? 'before' : 'after') + '，已激活 ' + count + ' 条）\n' + txt);
+        } else if (block.marker === 'state') {
+          sysParts.push('# 当前状态 stat_data（实时 JSON，仅供推演与核对；不要原样输出）\n```json\n' + JSON.stringify(stat, null, 2) + '\n```');
+        } else if (block.marker === 'chatHistory') {
+          flushSystem();
+          for (var hj = 0; hj < historyMsgs.length; hj++) messages.push({ role: historyMsgs[hj].role, content: historyMsgs[hj].content });
+        } else {
+          var content = self.expandVars(block.content || '').trim();
+          if (!content) continue;
+          var role = block.role === 'user' || block.role === 'assistant' ? block.role : 'system';
+          if (role === 'system') sysParts.push(content);
+          else { flushSystem(); messages.push({ role: role, content: content }); }
+        }
+      }
+      flushSystem();
+      if (userInput) messages.push({ role: 'user', content: String(userInput) });
+      return { messages: messages, matchedLore: matched, promptBlocks: ordered.filter(function(b) { return b.enabled !== false; }).map(function(b) { return b.name; }) };
+    };
+  }
+
+  // ==================== 7. ST_ApiRouter (OpenAI 兼容 + 流式 + 模型自动检测 + 主/辅回退) ====================
+  function ST_ApiRouter(getSettings) {
+    function normalizeBaseUrl(baseUrl) {
+      var u = String(baseUrl || '').trim().replace(/\/+$/, '');
+      if (!u) return '';
+      u = u.replace(/\/chat\/completions$/i, '');
+      u = u.replace(/\/models$/i, '');
+      return u.replace(/\/+$/, '');
+    }
+
+    function normalizeEndpoint(baseUrl) {
+      var b = normalizeBaseUrl(baseUrl);
+      if (!b) return '';
+      return b + '/chat/completions';
+    }
+
+    function normalizeModelsEndpoint(baseUrl) {
+      var b = normalizeBaseUrl(baseUrl);
+      if (!b) return '';
+      return b + '/models';
+    }
+
+    async function callOne(cfg, messages, options, onChunk) {
+      var url = normalizeEndpoint(cfg.url);
+      if (!url || !cfg.key || !cfg.model) {
+        throw new Error('API 配置不完整（请检查 Base URL / Key / 模型名）');
+      }
+      var stream = options.stream !== false && typeof onChunk === 'function';
+      var res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + cfg.key
+        },
+        signal: options.signal,
+        body: JSON.stringify({
+          model: cfg.model,
+          messages: messages,
+          temperature: options.temperature !== undefined ? Number(options.temperature) : 0.85,
+          top_p: options.topP !== undefined ? Number(options.topP) : undefined,
+          frequency_penalty: options.frequencyPenalty !== undefined ? Number(options.frequencyPenalty) : undefined,
+          presence_penalty: options.presencePenalty !== undefined ? Number(options.presencePenalty) : undefined,
+          max_tokens: options.max_tokens !== undefined ? Number(options.max_tokens) : 4000,
+          stream: stream
+        })
+      });
+
+      if (!res.ok) {
+        var errTxt = '';
+        try { errTxt = await res.text(); } catch (e) {}
+        throw new Error('HTTP ' + res.status + ' ' + errTxt.slice(0, 200));
+      }
+
+      if (!stream) {
+        var data = await res.json();
+        return (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+      }
+
+      var reader = res.body.getReader();
+      var decoder = new TextDecoder('utf-8');
+      var buffer = '';
+      var full = '';
+
+      while (true) {
+        var part = await reader.read();
+        if (part.done) break;
+        buffer += decoder.decode(part.value, { stream: true });
+        var lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (!line || line.indexOf('data:') !== 0) continue;
+          var payload = line.slice(5).trim();
+          if (payload === '[DONE]') continue;
+          try {
+            var json = JSON.parse(payload);
+            var delta = json.choices && json.choices[0] && json.choices[0].delta && json.choices[0].delta.content;
+            if (delta) {
+              full += delta;
+              onChunk(full, delta);
+            }
+          } catch (e) {}
+        }
+      }
+      return full;
+    }
+
+    this.generate = async function(messages, onChunk, signal) {
+      var s = getSettings();
+      var opts = { temperature: s.temperature, topP: s.topP, frequencyPenalty: s.frequencyPenalty, presencePenalty: s.presencePenalty, max_tokens: s.maxTokens, stream: true, signal: signal };
+      var primary = { url: s.primaryUrl, key: s.primaryKey, model: s.primaryModel };
+      var secondary = { url: s.secondaryUrl, key: s.secondaryKey, model: s.secondaryModel };
+
+      if (s.apiMode === 'dual' && secondary.url && secondary.key && secondary.model) {
+        try {
+          var out = await callOne(primary, messages, opts, onChunk);
+          return { text: out, apiUsed: primary.model };
+        } catch (err) {
+          if (err && err.name === 'AbortError') throw err;
+          console.warn('[ApiRouter] 主 API 失败，回退至辅助 API:', err);
+          var out2 = await callOne(secondary, messages, opts, onChunk);
+          return { text: out2, apiUsed: secondary.model + ' (回退)' };
+        }
+      }
+      var resText = await callOne(primary, messages, opts, onChunk);
+      return { text: resText, apiUsed: primary.model };
+    };
+
+    this.fetchModels = async function(cfg) {
+      var url = normalizeModelsEndpoint(cfg && cfg.url);
+      if (!url) throw new Error('请先填写 Base URL');
+      var headers = {};
+      if (cfg && cfg.key) headers['Authorization'] = 'Bearer ' + cfg.key;
+      var res = await fetch(url, { method: 'GET', headers: headers });
+      if (!res.ok) {
+        var errTxt = '';
+        try { errTxt = await res.text(); } catch (e) {}
+        throw new Error('HTTP ' + res.status + ' ' + errTxt.slice(0, 180));
+      }
+      var data = await res.json();
+      var rawList = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : (Array.isArray(data.models) ? data.models : []));
+      var ids = [];
+      var seen = {};
+      for (var i = 0; i < rawList.length; i++) {
+        var item = rawList[i];
+        var id = typeof item === 'string' ? item : (item && (item.id || item.name || item.model));
+        if (id && !seen[id]) { seen[id] = true; ids.push(String(id)); }
+      }
+      ids.sort();
+      return ids;
+    };
+
+    this.normalizeBaseUrl = normalizeBaseUrl;
+    this.normalizeEndpoint = normalizeEndpoint;
+    this.normalizeModelsEndpoint = normalizeModelsEndpoint;
+
+    this.testConnection = async function() {
+      var s = getSettings();
+      var primary = { url: s.primaryUrl, key: s.primaryKey, model: s.primaryModel };
+      var out = await callOne(primary, [{ role: 'user', content: '请回复：OK' }], { temperature: 0, max_tokens: 16, stream: false });
+      return out;
+    };
+  }
+
+  // ==================== 8. ST_ChatManager ====================
+  function ST_ChatManager(idb, varMgr, bus) {
+    this.sessions = [];
+    this.activeId = null;
+
+    this.getActive = function() {
+      for (var i = 0; i < this.sessions.length; i++) {
+        if (this.sessions[i].id === this.activeId) return this.sessions[i];
+      }
+      return null;
+    };
+
+    this.loadAll = async function() {
+      var list = await idb.getAll('chats');
+      // Seamlessly upgrade old saves whose variable key was 开币（Cats） instead of 开币.
+      list.forEach(function(session) {
+        if (!session) return;
+        if (session.stat_data) session.stat_data = migrateLegacyCurrency(session.stat_data);
+        if (Array.isArray(session.messages)) session.messages.forEach(function(m) { if (m && m.variablesAfter) m.variablesAfter = migrateLegacyCurrency(m.variablesAfter); });
+      });
+      list.sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+      this.sessions = list;
+      var savedActive = localStorage.getItem(STORAGE_PREFIX + 'active_session');
+      if (savedActive && list.some(function(s) { return s.id === savedActive; })) {
+        this.activeId = savedActive;
+      } else if (list.length) {
+        this.activeId = list[0].id;
+      }
+      var active = this.getActive();
+      if (active) varMgr.setState(active.stat_data, true);
+      return active;
+    };
+
+    this.saveSession = async function(session) {
+      if (!session) return;
+      session.updatedAt = Date.now();
+      session.stat_data = window.Kenshi_MVUEngine.deepClone(varMgr.getState());
+      await idb.put('chats', session);
+      var idx = this.sessions.findIndex(function(s) { return s.id === session.id; });
+      if (idx === -1) this.sessions.unshift(session);
+      else this.sessions[idx] = session;
+      this.sessions.sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+    };
+
+    this.createFromOpening = async function(opening, character) {
+      var initVars = varMgr.buildInitialForOpening(opening, character);
+      var id = 'kenshi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      var greeting = opening ? String(opening.greeting || '') : '欢迎来到 Kenshi 废土。';
+      // Character creation has replaced the old "type 选择种族" onboarding text.
+      greeting = greeting.replace(/\n?（可输入[^\n]*?选择种族[^\n]*?）/g, '').trim();
+      if (character) {
+        greeting += '\n\n—— 角色档案 ——\n姓名：' + character.name + '　性别：' + character.gender + '　种族：' + character.race + '　年龄：' + character.age + ' 岁';
+      }
+      var session = {
+        id: id,
+        title: (character && character.name ? character.name + ' · ' : '') + (opening ? opening.title : '流浪者') + ' · ' + new Date().toLocaleDateString('zh-CN'),
+        openingId: opening ? opening.id : 'wanderer',
+        character: character || null,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        stat_data: initVars,
+        messages: [
+          {
+            role: 'assistant',
+            content: greeting,
+            raw: greeting,
+            sum: '开局：' + (opening ? opening.title : '流浪者') + '（' + (opening ? opening.location : '枢纽城') + '）',
+            variablesAfter: window.Kenshi_MVUEngine.deepClone(initVars),
+            timestamp: Date.now()
+          }
+        ]
+      };
+      this.activeId = id;
+      localStorage.setItem(STORAGE_PREFIX + 'active_session', id);
+      varMgr.setState(initVars, true);
+      await this.saveSession(session);
+      bus.emit('session:changed', session);
+      return session;
+    };
+
+    this.switchTo = async function(id) {
+      var target = this.sessions.find(function(s) { return s.id === id; });
+      if (!target) return null;
+      this.activeId = id;
+      localStorage.setItem(STORAGE_PREFIX + 'active_session', id);
+      varMgr.setState(target.stat_data, true);
+      bus.emit('session:changed', target);
+      return target;
+    };
+
+    this.deleteSession = async function(id) {
+      await idb.del('chats', id);
+      this.sessions = this.sessions.filter(function(s) { return s.id !== id; });
+      if (this.activeId === id) {
+        if (this.sessions.length) {
+          await this.switchTo(this.sessions[0].id);
+        } else {
+          this.activeId = null;
+          localStorage.removeItem(STORAGE_PREFIX + 'active_session');
+          varMgr.setState({}, true);
+          bus.emit('session:changed', null);
+        }
+      }
+    };
+
+    this.rollbackToMessage = async function(index) {
+      var s = this.getActive();
+      if (!s || index < 0 || index >= s.messages.length) return;
+      s.messages = s.messages.slice(0, index + 1);
+      var lastVars = null;
+      for (var i = s.messages.length - 1; i >= 0; i--) {
+        if (s.messages[i].variablesAfter) { lastVars = s.messages[i].variablesAfter; break; }
+      }
+      if (lastVars) varMgr.setState(lastVars, true);
+      await this.saveSession(s);
+      bus.emit('session:changed', s);
+    };
+  }
+
+  // ==================== 全局实例 & 设置 ====================
+  var DEFAULT_SETTINGS = {
+    apiMode: 'single',
+    primaryUrl: 'https://api.deepseek.com/v1',
+    primaryKey: '',
+    primaryModel: 'deepseek-chat',
+    secondaryUrl: '',
+    secondaryKey: '',
+    secondaryModel: 'deepseek-chat',
+    loreBudget: 3000,
+    historyTurns: 12,
+    maxTokens: 4000,
+    temperature: 0.85,
+    topP: 1,
+    frequencyPenalty: 0,
+    presencePenalty: 0,
+    activePresetId: '',
+    customTags: 'zhengwen,maintext,update,sum,option,thinking,think,disclaimer',
+    opaqueTags: 'thinking,think,disclaimer,update',
+    customSystemPrompt: ''
+  };
+
+  function loadSettings() {
+    try {
+      var raw = localStorage.getItem(STORAGE_PREFIX + 'settings');
+      return Object.assign({}, DEFAULT_SETTINGS, raw ? JSON.parse(raw) : {});
+    } catch (e) {
+      return Object.assign({}, DEFAULT_SETTINGS);
+    }
+  }
+
+  function saveSettings(obj) {
+    localStorage.setItem(STORAGE_PREFIX + 'settings', JSON.stringify(obj));
+  }
+
+  var settings = loadSettings();
+  var bus = new ST_EventBus();
+  var idb = new ST_IDBManager();
+  var varMgr = new ST_VariableManager(bus);
+  var loreEngine = new ST_LorebookEngine();
+  var parser = new ST_StreamParser(
+    settings.customTags.split(',').map(function(s) { return s.trim(); }).filter(Boolean),
+    settings.opaqueTags.split(',').map(function(s) { return s.trim(); }).filter(Boolean)
+  );
+  var assembler = new ST_PromptAssembler(loreEngine, varMgr);
+  var router = new ST_ApiRouter(function() { return settings; });
+  var chatMgr = new ST_ChatManager(idb, varMgr, bus);
+  var isGenerating = false;
+  var activeAbort = null;
+  var currentCodexTab = 'races';
+
+  // ==================== 预设运行时（SillyTavern 风格：提示词块 + 采样参数） ====================
+  var presetCatalog = [];
+  var currentPreset = null;
+  var presetEditingId = null;
+  var presetDirty = false;
+
+  function presetParamFromSource(key, value) {
+    var n = Number(value);
+    return Number.isFinite(n) ? n : settings[key];
+  }
+
+  function parametersFromSettings() {
+    return {
+      temperature: Number.isFinite(Number(settings.temperature)) ? Number(settings.temperature) : 0.85,
+      topP: Number.isFinite(Number(settings.topP)) ? Number(settings.topP) : 1,
+      frequencyPenalty: Number.isFinite(Number(settings.frequencyPenalty)) ? Number(settings.frequencyPenalty) : 0,
+      presencePenalty: Number.isFinite(Number(settings.presencePenalty)) ? Number(settings.presencePenalty) : 0,
+      maxTokens: Number.isFinite(Number(settings.maxTokens)) ? Number(settings.maxTokens) : 4000,
+      loreBudget: Number.isFinite(Number(settings.loreBudget)) ? Number(settings.loreBudget) : 3000,
+      historyTurns: Number.isFinite(Number(settings.historyTurns)) ? Number(settings.historyTurns) : 12
+    };
+  }
+
+  function applyPresetParametersToSettings(params) {
+    params = params || {};
+    settings.temperature = Number.isFinite(Number(params.temperature)) ? Number(params.temperature) : 0.85;
+    settings.topP = Number.isFinite(Number(params.topP)) ? Number(params.topP) : 1;
+    settings.frequencyPenalty = Number.isFinite(Number(params.frequencyPenalty)) ? Number(params.frequencyPenalty) : 0;
+    settings.presencePenalty = Number.isFinite(Number(params.presencePenalty)) ? Number(params.presencePenalty) : 0;
+    settings.maxTokens = Number.isFinite(Number(params.maxTokens)) ? Number(params.maxTokens) : 4000;
+    settings.loreBudget = Number.isFinite(Number(params.loreBudget)) ? Number(params.loreBudget) : 3000;
+    settings.historyTurns = Number.isFinite(Number(params.historyTurns)) ? Number(params.historyTurns) : 12;
+  }
+
+  function getDefaultPresetObject() {
+    var K = window.KenshiPresets;
+    var p = K.createDefaultPreset(window.KENSHI_CARD_META, window.KENSHI_MVU_RULES);
+    // One-time compatibility for the v0 single customSystemPrompt field.
+    if (settings.customSystemPrompt) {
+      var c = p.prompts.find(function(x) { return x.id === 'prompt_custom'; });
+      if (c) { c.content = settings.customSystemPrompt; c.enabled = true; }
+    }
+    return p;
+  }
+
+  function getActivePromptPreset() {
+    if (currentPreset) return currentPreset;
+    return getDefaultPresetObject();
+  }
+
+  async function normalizePresetRecord(id, raw) {
+    var K = window.KenshiPresets;
+    if (id === 'builtin_wasteland' || !raw) return getDefaultPresetObject();
+    var normalized = K.normalizePreset(raw, window.KENSHI_CARD_META, window.KENSHI_MVU_RULES);
+    normalized.builtin = false;
+    if (raw && !Array.isArray(raw.prompts)) normalized.id = raw.id || normalized.id;
+    return normalized;
+  }
+
+  async function refreshPresetCatalog() {
+    var K = window.KenshiPresets;
+    var custom = [];
+    try { custom = await idb.getAll('presets'); } catch (e) { custom = []; }
+    var out = [getDefaultPresetObject()];
+    for (var i = 0; i < custom.length; i++) {
+      var rec = custom[i];
+      if (!rec || rec.id === 'builtin_wasteland') continue;
+      out.push(await normalizePresetRecord(rec.id, rec));
+    }
+    presetCatalog = out;
+    return out;
+  }
+
+  async function loadActivePromptSettings() {
+    var K = window.KenshiPresets;
+    await refreshPresetCatalog();
+    var wanted = settings.activePresetId || 'builtin_wasteland';
+    var picked = presetCatalog.find(function(p) { return p.id === wanted; });
+    if (!picked) {
+      picked = presetCatalog[0];
+      showToast('原活动预设不存在，已回退到内置标准预设', 'err');
+    }
+    // On first migration, runtime settings may hold custom values from v0; let those win once.
+    if (wanted === 'builtin_wasteland' && !settings.activePresetId && settings.customSystemPrompt) {
+      var c = picked.prompts.find(function(x) { return x.id === 'prompt_custom'; });
+      if (c) { c.content = settings.customSystemPrompt; c.enabled = true; }
+    }
+    currentPreset = K.clone(picked);
+    settings.activePresetId = currentPreset.id;
+    if (wanted !== 'builtin_wasteland') applyPresetParametersToSettings(currentPreset.parameters);
+    saveSettings(settings);
+    return currentPreset;
+  }
+
+  async function loadPresetRuntime(id) {
+    var K = window.KenshiPresets;
+    await refreshPresetCatalog();
+    var picked = presetCatalog.find(function(p) { return p.id === id; });
+    if (!picked) return false;
+    currentPreset = K.clone(picked);
+    settings.activePresetId = currentPreset.id;
+    presetEditingId = null;
+    presetDirty = false;
+    applyPresetParametersToSettings(currentPreset.parameters);
+    saveSettings(settings);
+    return true;
+  }
+
+  // ==================== 辅助解析 ====================
+  function parseFraction(str) {
+    var s = String(str === undefined || str === null ? '0/100' : str);
+    var p = s.split('/');
+    if (p.length >= 2) {
+      var cur = parseFloat(p[0]);
+      var max = parseFloat(p[1]);
+      if (!isNaN(cur) && !isNaN(max) && max > 0) {
+        return { cur: cur, max: max, pct: Math.min(100, Math.max(0, (cur / max) * 100)), txt: s };
+      }
+    }
+    var n = parseFloat(s);
+    if (!isNaN(n)) return { cur: n, max: 100, pct: Math.min(100, Math.max(0, n)), txt: s };
+    return { cur: 0, max: 100, pct: 0, txt: s };
+  }
+
+  function parseLimb(raw) {
+    if (raw && typeof raw === 'object') {
+      var cur = Number(raw.value !== undefined ? raw.value : raw.cur);
+      var max = Number(raw.max !== undefined ? raw.max : 100);
+      if (isNaN(cur)) cur = 100;
+      if (isNaN(max) || max <= 0) max = 100;
+      var status = raw.status || window.Kenshi_MVUEngine.getLimbStatus(cur, max);
+      return { cur: cur, max: max, pct: Math.min(100, Math.max(0, (cur / max) * 100)), status: status };
+    }
+    return { cur: 100, max: 100, pct: 100, status: '正常' };
+  }
+
+  function parseInventoryItem(item) {
+    if (typeof item === 'string') {
+      var idx = item.lastIndexOf(':');
+      if (idx > -1) {
+        var name = item.slice(0, idx).trim();
+        var qty = parseInt(item.slice(idx + 1).trim(), 10);
+        return { name: name, qty: isNaN(qty) ? 1 : qty };
+      }
+      return { name: item.trim(), qty: 1 };
+    }
+    if (item && typeof item === 'object') {
+      var k = Object.keys(item)[0];
+      return { name: item.name || k || '物品', qty: item.qty || item[k] || 1 };
+    }
+    return null;
+  }
+
+  // ==================== 装备管理（纯状态函数，可供 UI / MVU / 测试复用） ====================
+  var EQUIPMENT_ARMOR_SLOTS = ['头部', '上半身', '下半身', '鞋子', '腰部', '内衣', '内裤'];
+  var _weaponCatalogCache = null;
+
+  function noEquipmentValue(value) {
+    var v = String(value === undefined || value === null ? '' : value).trim();
+    return !v || v === '无装备' || v === '无使用装备' || v === '无' || v === '空';
+  }
+
+  function getWeaponBaseName(name) {
+    return String(name === undefined || name === null ? '' : name).split(' - ')[0].trim();
+  }
+
+  function getWeaponCatalogMeta() {
+    if (_weaponCatalogCache) return _weaponCatalogCache;
+    var names = {}, secondary = {};
+    var groups = (window.KENSHI_CODEX && Array.isArray(window.KENSHI_CODEX.weapons)) ? window.KENSHI_CODEX.weapons : [];
+    groups.forEach(function(group) {
+      var raw = String(group.items || '');
+      var allSecondary = raw.indexOf('均为副手单手') !== -1;
+      raw.split('、').forEach(function(part) {
+        var isSecondary = allSecondary || /（副手）|\(副手\)/.test(part);
+        var base = part.replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+        if (!base) return;
+        names[base] = group.type || '武器';
+        if (isSecondary) secondary[base] = true;
+      });
+    });
+    _weaponCatalogCache = { names: names, secondary: secondary };
+    return _weaponCatalogCache;
+  }
+
+  function isWeaponEquipmentName(name) {
+    var base = getWeaponBaseName(name);
+    if (!base) return false;
+    var meta = getWeaponCatalogMeta();
+    if (meta.names[base]) return true;
+    // Fallback for homebrew weapons named in later AI turns, while excluding consumables/armor names.
+    return /剑|刀|棒|棍|斧|锤|匕首|矛|戟|弩|弓|杖|十手|胁差|钺/.test(base) && !/护甲|铠甲|布甲|皮甲|重甲|轻甲|铁甲|袍|衬衫/.test(base);
+  }
+
+  function canUseSecondaryWeapon(name) {
+    return !!getWeaponCatalogMeta().secondary[getWeaponBaseName(name)];
+  }
+
+  function inferArmorSlot(name) {
+    var base = String(name === undefined || name === null ? '' : name).split(' - ')[0].trim();
+    if (!base) return '';
+    if (/缠腰布|腰布/.test(base)) return '下半身';
+    if (/背包|腰包|腰带|腰封/.test(base)) return '腰部';
+    if (/内裤|兜裆布|底裤/.test(base)) return '内裤';
+    if (/内衣/.test(base)) return '内衣';
+    if (/头盔|帽子|兜帽|头巾|面具|面罩|头环|护目镜/.test(base)) return '头部';
+    if (/鞋|靴/.test(base)) return '鞋子';
+    if (/裤|裙|护腿|腿甲/.test(base)) return '下半身';
+    if (/护甲|铠甲|皮甲|布甲|盔甲|背心|衬衫|长袍|外衣|布衣|粗衣|大衣|夹克|上衣|服饰/.test(base) || /衣$/.test(base)) return '上半身';
+    return '';
+  }
+
+  function classifyEquipmentName(name) {
+    if (isWeaponEquipmentName(name)) return { kind: 'weapon', label: '武器', canSecondary: canUseSecondaryWeapon(name) };
+    var slot = inferArmorSlot(name);
+    if (slot) return { kind: 'armor', label: '护甲', slot: slot };
+    return { kind: 'misc', label: '物品' };
+  }
+
+  function addInventoryItemToList(list, name) {
+    if (!Array.isArray(list) || !name) return false;
+    for (var i = 0; i < list.length; i++) {
+      var parsed = parseInventoryItem(list[i]);
+      if (parsed && parsed.name === name) {
+        list[i] = name + ':' + (Math.max(0, parsed.qty) + 1);
+        return true;
+      }
+    }
+    if (list.length >= 20) return false;
+    list.push(name + ':1');
+    return true;
+  }
+
+  function removeInventoryItemFromList(list, name) {
+    if (!Array.isArray(list) || !name) return false;
+    for (var i = 0; i < list.length; i++) {
+      var parsed = parseInventoryItem(list[i]);
+      if (parsed && parsed.name === name) {
+        if (parsed.qty > 1) list[i] = name + ':' + (parsed.qty - 1);
+        else list.splice(i, 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function ensureEquipmentContainers(state) {
+    if (!state['装备状态'] || typeof state['装备状态'] !== 'object') state['装备状态'] = {};
+    if (!state['装备状态']['武器'] || typeof state['装备状态']['武器'] !== 'object') state['装备状态']['武器'] = { '主武器': '无装备', '副武器': '无装备', '当前使用': '无使用装备' };
+    if (!state['装备状态']['护甲'] || typeof state['装备状态']['护甲'] !== 'object') state['装备状态']['护甲'] = {};
+    EQUIPMENT_ARMOR_SLOTS.forEach(function(slot) { if (state['装备状态']['护甲'][slot] === undefined) state['装备状态']['护甲'][slot] = '无'; });
+  }
+
+  function equipWeaponInState(state, itemName, slot) {
+    var name = String(itemName === undefined || itemName === null ? '' : itemName).trim();
+    if (slot !== '主武器' && slot !== '副武器') return { ok: false, message: '未知的武器槽位' };
+    if (!isWeaponEquipmentName(name)) return { ok: false, message: '「' + name + '」不是能够装备的武器' };
+    if (slot === '副武器' && !canUseSecondaryWeapon(name)) return { ok: false, message: '「' + name + '」不能放入副武器槽：这里只接受副手单手武器' };
+    if (!state || typeof state !== 'object') return { ok: false, message: '当前没有角色状态' };
+    var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
+    if (!removeInventoryItemFromList(inv, name)) return { ok: false, message: '行囊中没有这件武器' };
+    ensureEquipmentContainers(state);
+    var weapon = state['装备状态']['武器'];
+    var old = weapon[slot];
+    if (!noEquipmentValue(old)) {
+      if (!addInventoryItemToList(inv, old)) return { ok: false, message: '行囊已满（最多 20 种物品），无法替换下来的武器' };
+    }
+    state['物品栏'] = inv;
+    weapon[slot] = name;
+    weapon['当前使用'] = name;
+    return { ok: true, message: '已装备「' + name + '」到' + slot + '，当前使用已切换' };
+  }
+
+  function unequipWeaponInState(state, slot) {
+    if (slot !== '主武器' && slot !== '副武器') return { ok: false, message: '未知的武器槽位' };
+    var eq = state && state['装备状态'] && state['装备状态']['武器'];
+    if (!eq) return { ok: false, message: '当前没有可卸下的武器' };
+    var old = eq[slot];
+    if (noEquipmentValue(old)) return { ok: false, message: '该武器槽本来就是空的' };
+    var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
+    if (!addInventoryItemToList(inv, old)) return { ok: false, message: '行囊已满（最多 20 种物品），无法卸下武器' };
+    state['物品栏'] = inv;
+    eq[slot] = '无装备';
+    if (eq['当前使用'] === old || noEquipmentValue(eq['当前使用'])) {
+      var other = slot === '主武器' ? '副武器' : '主武器';
+      eq['当前使用'] = !noEquipmentValue(eq[other]) ? eq[other] : '无使用装备';
+    }
+    return { ok: true, message: '已卸下' + slot + '「' + old + '」并放入行囊' };
+  }
+
+  function equipArmorInState(state, itemName) {
+    var name = String(itemName === undefined || itemName === null ? '' : itemName).trim();
+    var slot = inferArmorSlot(name);
+    if (!slot) return { ok: false, message: '「' + name + '」不是可穿着的护甲或衣物' };
+    if (!state || typeof state !== 'object') return { ok: false, message: '当前没有角色状态' };
+    var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
+    if (!removeInventoryItemFromList(inv, name)) return { ok: false, message: '行囊中没有这件护甲' };
+    ensureEquipmentContainers(state);
+    var armor = state['装备状态']['护甲'];
+    var old = armor[slot];
+    if (!noEquipmentValue(old)) {
+      if (!addInventoryItemToList(inv, old)) return { ok: false, message: '行囊已满（最多 20 种物品），无法替换下来的护甲' };
+    }
+    state['物品栏'] = inv;
+    armor[slot] = name;
+    return { ok: true, message: '已将「' + name + '」装备到' + slot + '槽' };
+  }
+
+  function unequipArmorInState(state, slot) {
+    if (EQUIPMENT_ARMOR_SLOTS.indexOf(slot) === -1) return { ok: false, message: '未知的护甲槽位' };
+    var eq = state && state['装备状态'] && state['装备状态']['护甲'];
+    if (!eq) return { ok: false, message: '当前没有可卸下的护甲' };
+    var old = eq[slot];
+    if (noEquipmentValue(old)) return { ok: false, message: '该护甲槽本来就是空的' };
+    var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
+    if (!addInventoryItemToList(inv, old)) return { ok: false, message: '行囊已满（最多 20 种物品），无法卸下护甲' };
+    state['物品栏'] = inv;
+    eq[slot] = '无';
+    return { ok: true, message: '已卸下' + slot + '护甲「' + old + '」并放入行囊' };
+  }
+
+  async function commitEquipmentChange(mutator) {
+    var session = chatMgr.getActive();
+    if (!session) { showToast('当前没有存档，无法操作装备', 'err'); return { ok: false, message: '当前没有存档' }; }
+    var next = window.Kenshi_MVUEngine.deepClone(varMgr.getState());
+    var result = mutator(next);
+    if (!result || !result.ok) { showToast((result && result.message) || '装备操作失败', 'err'); return result || { ok: false }; }
+    varMgr.setState(next, false);
+    try {
+      await chatMgr.saveSession(session);
+    } catch (e) {
+      showToast('装备状态已更新，但写入存档失败：' + e.message, 'err');
+      return { ok: false, message: e.message };
+    }
+    showToast(result.message, 'ok');
+    return result;
+  }
+
+  function updateApiDot() {
+    var dot = document.getElementById('stApiStatus');
+    if (!dot) return;
+    var ok = !!(settings.primaryUrl && settings.primaryKey && settings.primaryModel);
+    dot.className = 'api-status-dot ' + (ok ? '' : 'off');
+    dot.title = ok ? ('已配置：' + settings.primaryModel) : 'API 未配置';
+  }
+
+  // ==================== UI 渲染：剧情 ====================
+  function renderStatBar() {
+    var el = document.getElementById('statBar');
+    if (!el) return;
+    var s = varMgr.getState();
+    var info = s['角色信息'] || {};
+    var vitals = s['生命状态'] || {};
+    var hp = parseFraction(vitals['健康值']);
+    var hpCls = hp.pct >= 65 ? 'ok' : (hp.pct >= 30 ? 'warn' : 'bad');
+    el.innerHTML = [
+      '<span class="stat-chip"><span class="lbl">角色</span><span class="val">' + esc(info['姓名'] || '--') + '</span></span>',
+      '<span class="stat-chip"><span class="lbl">种族</span><span class="val">' + esc(info['种族'] || '未知') + '</span></span>',
+      '<span class="stat-chip"><span class="lbl">时间</span><span class="val">' + esc(info['时间'] || '--') + '</span></span>',
+      '<span class="stat-chip"><span class="lbl">位置</span><span class="val">' + esc(info['位置'] || '--') + '</span></span>',
+      '<span class="stat-chip"><span class="lbl">天气</span><span class="val">' + esc(info['天气'] || '--') + '</span></span>',
+      '<span class="stat-chip"><span class="lbl">健康</span><span class="val ' + hpCls + '">' + esc(vitals['健康值'] || '--') + '</span></span>',
+      '<span class="stat-chip"><span class="lbl">开币（Cats）</span><span class="val">' + esc(vitals['开币'] !== undefined ? vitals['开币'] : 0) + ' c.</span></span>'
+    ].join('');
+  }
+
+  function renderStory() {
+    renderStatBar();
+    var session = chatMgr.getActive();
+    var container = document.getElementById('storyContent');
+    var sumStrip = document.getElementById('latestSummaryStrip');
+    var label = document.getElementById('stCurrentSessionLabel');
+    if (label) label.textContent = session ? ('存档：' + session.title + '（' + session.messages.length + ' 楼）') : '无活动存档';
+    if (!container) return;
+
+    if (!session || !session.messages.length) {
+      container.innerHTML = '<div class="panel-card" style="text-align:center;color:var(--text-dim);">尚未开始冒险，点击左侧「选择开局」开始。</div>';
+      if (sumStrip) sumStrip.style.display = 'none';
+      return;
+    }
+
+    var latestSum = '';
+    var html = session.messages.map(function(msg, idx) {
+      if (msg.sum) latestSum = msg.sum;
+      var roleLbl = msg.role === 'user' ? '玩家行动' : ('废土主持' + (msg.apiUsed ? ' · ' + msg.apiUsed : ''));
+      var badge = '';
+      if (msg.mvuReport) {
+        if (msg.mvuReport.failed && msg.mvuReport.failed.length) {
+          badge = '<span class="mvu-badge err">MVU 失败 ' + msg.mvuReport.failed.length + ' 条</span>';
+        } else if (msg.mvuReport.applied && msg.mvuReport.applied.length) {
+          badge = '<span class="mvu-badge ok">MVU 更新 ' + msg.mvuReport.applied.length + ' 条</span>';
+        }
+      }
+      var folds = '';
+      if (msg.updateText || (msg.mvuReport && (msg.mvuReport.errors.length || msg.mvuReport.warnings.length))) {
+        var detail = (msg.updateText || '');
+        if (msg.mvuReport && msg.mvuReport.warnings.length) detail += '\n\n[警告]\n' + msg.mvuReport.warnings.join('\n');
+        if (msg.mvuReport && msg.mvuReport.errors.length) detail += '\n\n[错误]\n' + msg.mvuReport.errors.join('\n');
+        folds += '<details class="msg-fold"><summary>查看状态更新 (&lt;update&gt;)' + badge + '</summary><pre>' + esc(detail) + '</pre></details>';
+      }
+      if (msg.thinking) {
+        folds += '<details class="msg-fold"><summary>查看思考过程</summary><pre>' + esc(msg.thinking) + '</pre></details>';
+      }
+      return (
+        '<div class="story-msg ' + esc(msg.role) + '" data-msg-idx="' + idx + '">' +
+          '<div class="story-msg-head">' +
+            '<span>#' + (idx + 1) + ' ' + esc(roleLbl) + badge + '</span>' +
+            '<span>' + (msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString('zh-CN', { hour12: false }) : '') + '</span>' +
+          '</div>' +
+          '<div class="story-msg-body">' + esc(msg.content) + '</div>' +
+          folds +
+        '</div>'
+      );
+    }).join('');
+    container.innerHTML = html;
+
+    if (sumStrip) {
+      if (latestSum) {
+        sumStrip.style.display = 'block';
+        sumStrip.textContent = '最近摘要：' + latestSum;
+      } else {
+        sumStrip.style.display = 'none';
+      }
+    }
+  }
+
+  // ==================== UI 渲染：生存状态 ====================
+  function renderStatus() {
+    var el = document.getElementById('statusContent');
+    var meta = document.getElementById('statusLocationMeta');
+    if (!el) return;
+    var s = varMgr.getState();
+    var info = s['角色信息'] || {};
+    var vitals = s['生命状态'] || {};
+    var limbs = s['身体部位状态'] || {};
+    var equip = s['装备状态'] || {};
+    var wpn = equip['武器'] || {};
+    var arm = equip['护甲'] || {};
+    var effects = Array.isArray(s['当前状态效果']) ? s['当前状态效果'] : [];
+
+    if (meta) meta.textContent = (info['位置'] || '--') + ' · ' + (info['天气'] || '--');
+
+    var hp = parseFraction(vitals['健康值']);
+    var hunger = parseFraction(vitals['饱食度']);
+    var fatigue = parseFraction(vitals['疲劳度']);
+
+    var limbOrder = [
+      { k: '头部', cls: 'head' },
+      { k: '躯干', cls: 'span-2' },
+      { k: '腹部', cls: 'span-2' },
+      { k: '左臂', cls: '' },
+      { k: '右臂', cls: '' },
+      { k: '左腿', cls: '' },
+      { k: '右腿', cls: '' }
+    ];
+    var limbHtml = limbOrder.map(function(l) {
+      var d = parseLimb(limbs[l.k]);
+      var col = d.pct >= 75 ? 'var(--green)' : (d.pct >= 25 ? 'var(--yellow)' : (d.pct > 0 ? 'var(--red)' : '#555'));
+      return (
+        '<div class="limb-box ' + l.cls + '">' +
+          '<div class="limb-name">' + l.k + '</div>' +
+          '<div class="limb-track">' +
+            '<div class="limb-fill" style="width:' + d.pct + '%;background:' + col + ';"></div>' +
+            '<div class="limb-val">' + Math.floor(d.cur) + ' / ' + Math.floor(d.max) + '</div>' +
+          '</div>' +
+          '<div class="limb-status" style="color:' + col + ';">' + esc(d.status) + '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    var effHtml = effects.length
+      ? effects.map(function(e) { return '<span class="effect-tag">' + esc(e) + '</span>'; }).join('')
+      : '<span class="effect-tag none">无活跃效果</span>';
+
+    var weaponSlots = [['主武器', '主武器（背负）'], ['副武器', '副武器（腰间）']];
+    var weaponHtml = weaponSlots.map(function(pair) {
+      var slot = pair[0], label = pair[1], val = wpn[slot] || '无装备';
+      return '<div class="equip-slot-row"><span class="k">' + label + '</span><span class="v amber">' + esc(val) + '</span>' +
+        (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipWeapon(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
+    }).join('');
+    var armorHtml = EQUIPMENT_ARMOR_SLOTS.map(function(slot) {
+      var val = arm[slot] || '无';
+      return '<div class="equip-slot-row"><span class="k">' + slot + '</span><span class="v amber">' + esc(val) + '</span>' +
+        (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipArmor(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
+    }).join('');
+
+    el.innerHTML = (
+      '<div class="grid-2">' +
+        '<div>' +
+          '<div class="panel-card">' +
+            '<div class="panel-title"><span>基本档案</span></div>' +
+            '<div class="info-row"><span class="k">姓名</span><span class="v">' + esc(info['姓名'] || '--') + '</span></div>' +
+            '<div class="info-row"><span class="k">种族 / 性别 / 年龄</span><span class="v amber">' + esc(info['种族'] || '未知') + ' / ' + esc(info['性别'] || '未知') + ' / ' + esc(info['年龄'] || '未知') + '</span></div>' +
+            '<div class="info-row"><span class="k">时间</span><span class="v mono">' + esc(info['时间'] || '--') + '</span></div>' +
+            '<div class="info-row"><span class="k">位置</span><span class="v">' + esc(info['位置'] || '--') + '</span></div>' +
+            '<div class="info-row"><span class="k">天气</span><span class="v">' + esc(info['天气'] || '--') + '</span></div>' +
+          '</div>' +
+          '<div class="panel-card">' +
+            '<div class="panel-title"><span>生命体征</span><span class="mono" style="font-size:0.78rem;color:var(--green);">' + esc(vitals['身体状态'] || '正常') + '</span></div>' +
+            '<div class="bar-row"><span class="bar-label">健康</span><div class="bar-track"><div class="bar-fill hp" style="width:' + hp.pct + '%"></div><div class="bar-text">' + esc(hp.txt) + '</div></div></div>' +
+            '<div class="bar-row"><span class="bar-label">饱食</span><div class="bar-track"><div class="bar-fill hunger" style="width:' + hunger.pct + '%"></div><div class="bar-text">' + esc(hunger.txt) + '</div></div></div>' +
+            '<div class="bar-row"><span class="bar-label">疲劳</span><div class="bar-track"><div class="bar-fill fatigue" style="width:' + fatigue.pct + '%"></div><div class="bar-text">' + esc(fatigue.txt) + '</div></div></div>' +
+            '<div class="info-row" style="margin-top:8px;"><span class="k">开币（Cats）</span><span class="v amber mono">' + esc(vitals['开币'] !== undefined ? vitals['开币'] : 0) + ' c.</span></div>' +
+            '<div class="info-row"><span class="k">负重</span><span class="v mono">' + esc(vitals['负重状态'] || '--') + '</span></div>' +
+          '</div>' +
+          '<div class="panel-card">' +
+            '<div class="panel-title"><span>当前状态效果</span></div>' +
+            '<div class="tag-list">' + effHtml + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div>' +
+          '<div class="panel-card">' +
+            '<div class="panel-title"><span>七部位损伤监控</span></div>' +
+            '<div class="limb-grid">' + limbHtml + '</div>' +
+          '</div>' +
+          '<div class="panel-card">' +
+            '<div class="panel-title"><span>武器槽位</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">可直接卸下</span></div>' +
+            weaponHtml +
+            '<div class="info-row"><span class="k">当前使用</span><span class="v green">' + esc(wpn['当前使用'] || '无使用装备') + '</span></div>' +
+            '<div class="form-hint" style="margin-top:6px;">卸下的武器会进入行囊；可在「属性与背包」中重新装备。副武器槽仅接受副手单手武器。</div>' +
+          '</div>' +
+          '<div class="panel-card">' +
+            '<div class="panel-title"><span>护甲槽位</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">可直接卸下</span></div>' +
+            armorHtml +
+            '<div class="form-hint" style="margin-top:6px;">卸下的护甲会进入行囊；可在「属性与背包」中对可装备物品点击「装备」。</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  // ==================== UI 渲染：武学与行囊 ====================
+  function renderSkillGroup(title, groupObj) {
+    var keys = groupObj && typeof groupObj === 'object' ? Object.keys(groupObj) : [];
+    var rows = keys.map(function(name) {
+      var d = groupObj[name] || {};
+      var lv = Number(d.value) || 0;
+      var xp = Number(d.xp) || 0;
+      var req = window.Kenshi_MVUEngine.calcRequiredXP(lv);
+      var pct = req > 0 ? Math.min(100, (xp / req) * 100) : 0;
+      return (
+        '<div class="skill-item" title="点击生成练习指令" onclick="window.ST.ui.fillAction(\'尝试通过实际行动锻炼「' + escJsStr(name) + '」技能\')">' +
+          '<span class="skill-name">' + esc(name) + '</span>' +
+          '<span class="skill-lv">' + Math.floor(lv) + '</span>' +
+          '<div class="skill-track"><div class="skill-fill" style="width:' + pct.toFixed(1) + '%"></div></div>' +
+          '<span class="skill-xp">' + Math.floor(xp) + ' / ' + Math.floor(req) + '</span>' +
+        '</div>'
+      );
+    }).join('');
+    return '<div class="panel-card"><div class="panel-title"><span>' + esc(title) + '</span></div>' + (rows || '<div class="form-hint">暂无数据</div>') + '</div>';
+  }
+
+  function renderCodexBody() {
+    var c = window.KENSHI_CODEX;
+    if (currentCodexTab === 'races') {
+      return c.races.map(function(r) {
+        return '<div class="codex-item"><strong>' + esc(r.name) + '</strong> · 部位生命 ' + esc(r.limbHpSummary || r.limbHp) + ' · 食量 ' + esc(r.hunger) + ' · 恢复 ' + esc(r.heal) + '<br><span style="color:var(--text-secondary);">' + esc(r.traits) + '</span></div>';
+      }).join('');
+    }
+    if (currentCodexTab === 'weapons') {
+      return '<div class="codex-item"><strong>品质梯队：</strong>' + esc(c.weaponQualities.join(' → ')) + '</div>' +
+        c.weapons.map(function(w) {
+          return '<div class="codex-item"><strong>' + esc(w.type) + '：</strong>' + esc(w.items) + '</div>';
+        }).join('');
+    }
+    return c.medical.map(function(m) {
+      return '<div class="codex-item"><strong>' + esc(m.name) + '</strong> · ' + m.weight + ' · ' + m.price + ' · 次数 ' + m.uses + '<br><span style="color:var(--text-secondary);">' + esc(m.desc) + '</span></div>';
+    }).join('');
+  }
+
+  function renderSkills() {
+    var el = document.getElementById('skillsContent');
+    if (!el) return;
+    var s = varMgr.getState();
+    var stats = s['属性与技能'] || {};
+    var items = Array.isArray(s['物品栏']) ? s['物品栏'] : [];
+    var parsedInv = items.map(parseInventoryItem).filter(Boolean);
+
+    var slotsHtml = '';
+    for (var i = 0; i < 20; i++) {
+      if (i < parsedInv.length) {
+        var it = parsedInv[i];
+        var eqInfo = classifyEquipmentName(it.name);
+        var actionHtml = '';
+        var cardAttrs = '';
+        var cardTitle = '点击生成使用/检查指令';
+        if (eqInfo.kind === 'weapon') {
+          var wname = escJsStr(it.name);
+          cardTitle = '可装备武器：主手可装备，副手仅限副手单手武器';
+          actionHtml = '<div class="inv-equip-actions">' +
+            '<button type="button" class="inv-equip-btn" title="装备到主武器槽" onclick="ST.ui.equipWeaponFromInventory(\'' + wname + '\', \'主武器\')">主手</button>' +
+            (eqInfo.canSecondary
+              ? '<button type="button" class="inv-equip-btn" title="装备到副武器槽" onclick="ST.ui.equipWeaponFromInventory(\'' + wname + '\', \'副武器\')">副手</button>'
+              : '<button type="button" class="inv-equip-btn" disabled title="只有副手单手武器可装备到副武器槽">副手</button>') +
+            '</div>';
+        } else if (eqInfo.kind === 'armor') {
+          cardTitle = '可装备护甲：点击下方按钮装备到对应槽位';
+          actionHtml = '<div class="inv-equip-actions"><button type="button" class="inv-equip-btn armor-btn" onclick="ST.ui.equipArmorFromInventory(\'' + escJsStr(it.name) + '\')">装备 · ' + esc(eqInfo.slot) + '</button></div>';
+        } else {
+          cardAttrs = ' onclick="window.ST.ui.fillAction(\'检查或使用物品：' + escJsStr(it.name) + '\')"';
+        }
+        slotsHtml += '<div class="inv-slot' + (eqInfo.kind === 'misc' ? '' : ' equippable') + '" title="' + esc(cardTitle) + '"' + cardAttrs + '>' +
+          '<div class="inv-name">' + esc(it.name) + '</div>' +
+          '<div class="inv-qty">×' + esc(it.qty) + '</div>' + actionHtml +
+        '</div>';
+      } else {
+        slotsHtml += '<div class="inv-slot empty"></div>';
+      }
+    }
+
+    el.innerHTML = (
+      '<div class="grid-2">' +
+        '<div>' +
+          renderSkillGroup('基础属性', stats['基础属性']) +
+          renderSkillGroup('战斗技能', stats['战斗技能']) +
+        '</div>' +
+        '<div>' +
+          renderSkillGroup('潜行技能', stats['潜行技能']) +
+          renderSkillGroup('生存与劳动技能', stats['生存与劳动技能']) +
+        '</div>' +
+      '</div>' +
+      '<div class="panel-card">' +
+        '<div class="panel-title"><span>行囊物品栏 (' + parsedInv.length + ' / 20 格)</span><span class="mono" style="font-size:0.74rem;color:var(--text-dim);">可装备物品点按钮 · 其他物品点卡片填入指令</span></div>' +
+        '<div class="inventory-grid">' + slotsHtml + '</div>' +
+      '</div>' +
+      '<div class="panel-card">' +
+        '<div class="panel-title"><span>废土图鉴速查（不占用 Prompt Token）</span></div>' +
+        '<div class="codex-tabs">' +
+          '<button class="codex-tab ' + (currentCodexTab === 'races' ? 'active' : '') + '" onclick="window.ST.ui.switchCodex(\'races\')">种族数据</button>' +
+          '<button class="codex-tab ' + (currentCodexTab === 'weapons' ? 'active' : '') + '" onclick="window.ST.ui.switchCodex(\'weapons\')">武器与品质</button>' +
+          '<button class="codex-tab ' + (currentCodexTab === 'medical' ? 'active' : '') + '" onclick="window.ST.ui.switchCodex(\'medical\')">医疗用品</button>' +
+        '</div>' +
+        '<div>' + renderCodexBody() + '</div>' +
+      '</div>'
+    );
+  }
+
+  // ==================== UI 渲染：江湖关系 ====================
+  function renderSocial() {
+    var el = document.getElementById('socialContent');
+    var countEl = document.getElementById('socialCount');
+    if (!el) return;
+    var s = varMgr.getState();
+    var rels = Array.isArray(s['人际关系']) ? s['人际关系'] : [];
+    var repObj = s['任务与声望'] && s['任务与声望']['阵营声望'] ? s['任务与声望']['阵营声望'] : {};
+    var quest = s['任务与声望'] ? s['任务与声望']['当前任务'] : '无进行中任务';
+
+    if (countEl) countEl.textContent = rels.length + ' 名人物 · ' + Object.keys(repObj).length + ' 个阵营';
+
+    var relHtml = rels.length ? (
+      '<div class="social-grid">' +
+      rels.map(function(r) {
+        var name = r['姓名'] || '未知';
+        var type = r['关系类型'] || '陌生人';
+        var val = Number(r['好感度']) || 0;
+        var desc = r['描述'] || '';
+        var col = val >= 50 ? 'var(--green)' : (val >= 0 ? 'var(--accent)' : 'var(--red)');
+        var pct = Math.min(100, Math.max(0, (val + 100) / 2));
+        return (
+          '<div class="social-card">' +
+            '<div class="social-head"><span class="social-name">' + esc(name) + '</span><span class="social-type" style="color:' + col + ';border-color:' + col + ';">' + esc(type) + '</span></div>' +
+            '<div class="social-desc">' + esc(desc) + '</div>' +
+            (r['位置'] ? '<div class="form-hint" style="margin-bottom:4px;">位置：' + esc(r['位置']) + '</div>' : '') +
+            '<div class="social-bar-bg"><div class="social-bar-fill" style="width:' + pct + '%;background:' + col + ';"></div></div>' +
+            '<div class="social-val" style="color:' + col + ';">好感 ' + val + '</div>' +
+          '</div>'
+        );
+      }).join('') +
+      '</div>'
+    ) : '<div style="color:var(--text-dim);padding:16px;text-align:center;">孤身一人……在废土中结交或得罪 NPC 后将自动记录于此。</div>';
+
+    var facKeys = Object.keys(repObj);
+    var facHtml = facKeys.length ? facKeys.map(function(fac) {
+      var entry = repObj[fac];
+      var val = (entry && typeof entry === 'object') ? Number(entry.value) : Number(entry);
+      if (isNaN(val)) val = 0;
+      var desc = (entry && typeof entry === 'object' && entry.desc) ? entry.desc : window.Kenshi_MVUEngine.getFactionDesc(val);
+      var col = val >= 30 ? 'var(--green)' : (val >= -10 ? 'var(--text-secondary)' : 'var(--red)');
+      return '<div class="info-row"><span class="k">' + esc(fac) + '</span><span class="v mono" style="color:' + col + ';">' + val + ' (' + esc(desc) + ')</span></div>';
+    }).join('') : '<div class="form-hint">暂无阵营接触记录。</div>';
+
+    el.innerHTML = (
+      '<div class="panel-card">' +
+        '<div class="panel-title"><span>当前任务目标</span></div>' +
+        '<div style="font-size:0.94rem;color:var(--accent);">' + esc(quest || '无进行中任务') + '</div>' +
+      '</div>' +
+      '<div class="panel-card">' +
+        '<div class="panel-title"><span>阵营声望</span></div>' +
+        facHtml +
+      '</div>' +
+      '<div class="panel-card">' +
+        '<div class="panel-title"><span>人际关系档案</span></div>' +
+        relHtml +
+      '</div>'
+    );
+  }
+
+  // ==================== 标题页 / 角色创建 / 地图 ====================
+  var creationState = { openingId: null, raceCategory: null, race: null, profileVisible: false };
+
+  function getAllowedRacesForOpening(opening) {
+    var rules = window.KENSHI_OPENING_RACE_RULES || {};
+    var all = window.KENSHI_PLAYABLE_RACES || ['绿原之子'];
+    if (opening && Array.isArray(rules[opening.id])) return rules[opening.id].slice();
+    return all.slice();
+  }
+
+  function updateStartScreenState() {
+    var btn = document.getElementById('startContinueBtn');
+    var hint = document.getElementById('startContinueHint');
+    var active = chatMgr.getActive();
+    if (btn) btn.disabled = !active;
+    if (hint) hint.textContent = active ? ('继续：' + active.title + ' · ' + active.messages.length + ' 楼') : '暂无存档，请选择「新的游戏」';
+  }
+
+  function showStartScreen() {
+    var st = document.getElementById('startScreen');
+    if (st) st.style.display = 'flex';
+    var cs = document.getElementById('creationScreen');
+    if (cs) cs.style.display = 'none';
+    document.body.classList.add('pre-game');
+    document.body.classList.remove('creating');
+    updateStartScreenState();
+  }
+
+  function enterGame() {
+    var st = document.getElementById('startScreen');
+    if (st) st.style.display = 'none';
+    var cs = document.getElementById('creationScreen');
+    if (cs) cs.style.display = 'none';
+    document.body.classList.remove('pre-game');
+    document.body.classList.remove('creating');
+    var shell = document.querySelector('.app-container');
+    if (shell) shell.style.display = '';
+    var bar = document.getElementById('aiChatBar');
+    if (bar) bar.style.display = '';
+    renderAll();
+  }
+
+  function normalizeMapPlace(value) {
+    return String(value || '').replace(/[（(][^）)]*[）)]/g, '').replace(/[\s·•\-—–－_\/]/g, '').toLowerCase();
+  }
+  function isUnknownPlace(value) {
+    var v = String(value || '').trim();
+    return !v || v === '未知' || v === '--' || v === '暂无' || v === '无';
+  }
+  function npcLocationMatches(npcLoc, currentLoc) {
+    if (isUnknownPlace(npcLoc) || isUnknownPlace(currentLoc)) return false;
+    var a = normalizeMapPlace(npcLoc), b = normalizeMapPlace(currentLoc);
+    if (!a || !b) return false;
+    if (a === b || a.indexOf(b) !== -1 || b.indexOf(a) !== -1) return true;
+    var parts = String(currentLoc).split(/\s*[-—–－·\/]\s*/).map(normalizeMapPlace).filter(function(p) { return p.length >= 2 && p !== '某处' && p !== '未知'; });
+    return parts.some(function(p) { return a.indexOf(p) !== -1 || p.indexOf(a) !== -1; });
+  }
+
+  function renderMap() {
+    var el = document.getElementById('mapContent');
+    if (!el) return;
+    var s = varMgr.getState() || {};
+    var info = s['角色信息'] || {};
+    var current = info['位置'] || '未知';
+    var relations = Array.isArray(s['人际关系']) ? s['人际关系'].filter(function(r) { return r && typeof r === 'object'; }) : [];
+    var located = relations.filter(function(r) { return !isUnknownPlace(r['位置'] || r['location']); });
+    var here = located.filter(function(r) { return npcLocationMatches(r['位置'] || r['location'], current); });
+    var elsewhere = located.filter(function(r) { return here.indexOf(r) === -1; });
+    var unknown = relations.length - located.length;
+    var settingLine = (info['天气'] || '未知') + ' · ' + (info['时间'] || '--');
+
+    function npcCard(r) {
+      var name = String(r['姓名'] || '未知人物');
+      var type = r['关系类型'] || '陌生人';
+      var val = Number(r['好感度']);
+      if (!Number.isFinite(val)) val = 0;
+      var color = val >= 50 ? 'var(--green)' : (val >= 0 ? 'var(--accent)' : 'var(--red)');
+      var desc = r['描述'] || '暂无更多记录';
+      var looks = r['外貌'] || '';
+      var thought = r['想法'] || '';
+      return '<div class="map-npc-card">' +
+        '<div class="map-npc-avatar">' + esc(name.slice(0, 1)) + '</div>' +
+        '<div class="map-npc-main">' +
+          '<div class="map-npc-head"><span class="map-npc-name">' + esc(name) + '</span>' +
+            '<span class="social-type" style="color:' + color + ';border-color:' + color + ';">' + esc(type) + '</span>' +
+            '<span class="map-npc-affinity" style="color:' + color + ';">好感 ' + val + '</span></div>' +
+          '<div class="map-npc-desc">' + esc(desc) + '</div>' +
+          (looks ? '<div class="map-npc-detail"><span>外貌</span>' + esc(looks) + '</div>' : '') +
+          (thought ? '<div class="map-npc-detail"><span>此刻所想</span>' + esc(thought) + '</div>' : '') +
+        '</div></div>';
+    }
+
+    var hereHtml = here.length
+      ? here.map(npcCard).join('')
+      : '<div class="map-empty">当前位置暂无已记录的 NPC。<br><span>与人物互动后，AI 会把姓名、关系、好感、描述、位置、外貌与想法写入「人际关系」变量；位置与当前地点匹配时会自动出现在这里。</span></div>';
+    var elsewhereHtml = elsewhere.length
+      ? elsewhere.map(function(r) {
+          return '<div class="map-trace-row"><span class="map-trace-name">' + esc(r['姓名'] || '未知人物') + '</span><span class="map-trace-loc">' + esc(r['位置'] || '位置未知') + '</span><span class="map-trace-type">' + esc(r['关系类型'] || '') + '</span></div>';
+        }).join('')
+      : '<div class="form-hint">没有其他已记录位置的人物。</div>';
+
+    el.innerHTML =
+      '<div class="map-hero">' +
+        '<div class="map-radar"><div class="map-radar-ring"></div><div class="map-pin">◈</div></div>' +
+        '<div class="map-hero-text">' +
+          '<div class="map-overline">CURRENT POSITION // 废土定位</div>' +
+          '<div class="map-location-big">' + esc(current) + '</div>' +
+          '<div class="map-weather-line">' + esc(settingLine) + '</div>' +
+          '<div class="map-metrics"><span><b>' + here.length + '</b> 当前位置NPC</span><span><b>' + located.length + '</b> 已记录位置</span><span><b>' + unknown + '</b> 位置未明</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="map-grid">' +
+        '<div class="panel-card map-main-card"><div class="panel-title"><span>当前位置 NPC</span><span class="mvu-badge ok">由 MVU · 人际关系生成</span></div>' + hereHtml + '</div>' +
+        '<div class="panel-card"><div class="panel-title"><span>已知行踪</span></div><div class="map-trace-list">' + elsewhereHtml + '</div>' +
+          '<div class="form-hint" style="margin-top:10px;">地图会随 <code>角色信息.位置</code> 与 <code>人际关系[*].位置</code> 的 MVU 更新实时刷新。</div></div>' +
+      '</div>';
+  }
+
+  function renderQuickActions() {
+    var box = document.getElementById('quickActions');
+    if (!box) return;
+    var items = [
+      '观察四周环境与可疑人物',
+      '前往附近酒吧打听情报',
+      '查看自身伤势并包扎',
+      '寻找附近的铜矿/铁矿',
+      '选择种族：人类-绿原之子-男'
+    ];
+    box.innerHTML = items.map(function(t) {
+      return '<button class="quick-btn" onclick="window.ST.ui.fillAction(\'' + esc(t) + '\')">' + esc(t) + '</button>';
+    }).join('');
+  }
+
+  function renderAll() {
+    renderStory();
+    renderStatus();
+    renderSkills();
+    renderSocial();
+    renderMap();
+    updateStartScreenState();
+    updateApiDot();
+  }
+
+  // ==================== 发送消息 & 流式生成 ====================
+  async function sendMessage(overrideText) {
+    if (isGenerating) return;
+    var inputEl = document.getElementById('aiInput');
+    var text = overrideText !== undefined ? String(overrideText).trim() : (inputEl ? inputEl.value.trim() : '');
+    if (!text) return;
+
+    if (!settings.primaryUrl || !settings.primaryKey || !settings.primaryModel) {
+      showToast('请先在「系统设置」中配置 API Key 与模型', 'err');
+      ST.ui.openSettings();
+      return;
+    }
+
+    var session = chatMgr.getActive();
+    if (!session) session = await chatMgr.createFromOpening(window.KENSHI_OPENINGS[0]);
+
+    if (inputEl && overrideText === undefined) inputEl.value = '';
+    isGenerating = true;
+    activeAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var sendBtn = document.getElementById('sendBtn');
+    var stopBtn = document.getElementById('stopBtn');
+    var statusEl = document.getElementById('storyStatus');
+    if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '生成中…'; }
+    if (stopBtn) stopBtn.style.display = 'inline-block';
+
+    // Build messages before appending user turn to avoid duplication
+    var assembled = assembler.buildMessages(session, text, settings, currentPreset);
+    if (statusEl) statusEl.textContent = '世界书命中 ' + assembled.matchedLore.entries.length + ' 条 (' + assembled.matchedLore.usedTokens + ' tok) · 正在请求 AI…';
+
+    var userMsg = { role: 'user', content: text, timestamp: Date.now() };
+    var aiMsg = { role: 'assistant', content: '……', raw: '', timestamp: Date.now() };
+    session.messages.push(userMsg, aiMsg);
+    renderStory();
+
+    try {
+      var res = await router.generate(assembled.messages, function(full) {
+        var partial = parser.parse(full);
+        aiMsg.raw = full;
+        aiMsg.content = partial.story || '……';
+        renderStory();
+      }, activeAbort ? activeAbort.signal : undefined);
+
+      var finalParsed = parser.parse(res.text);
+      aiMsg.raw = res.text;
+      aiMsg.content = finalParsed.story || res.text;
+      aiMsg.sum = finalParsed.sum;
+      aiMsg.updateText = finalParsed.update;
+      aiMsg.thinking = finalParsed.thinking;
+      aiMsg.apiUsed = res.apiUsed;
+
+      // Apply MVU updates AFTER streaming finishes
+      if (finalParsed.update) {
+        var report = varMgr.applyMvuUpdate(finalParsed.update);
+        aiMsg.mvuReport = report;
+        if (report.errors.length) {
+          showToast('MVU 有 ' + report.errors.length + ' 条命令失败，请展开 <update> 查看', 'err');
+        } else if (report.applied.length) {
+          showToast('已应用 ' + report.applied.length + ' 条状态更新', 'ok');
+        }
+      }
+      aiMsg.variablesAfter = window.Kenshi_MVUEngine.deepClone(varMgr.getState());
+      await chatMgr.saveSession(session);
+      if (statusEl) statusEl.textContent = '本回合完成 · 世界书 ' + assembled.matchedLore.usedTokens + ' tok';
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        aiMsg.content = (aiMsg.content && aiMsg.content !== '……' ? aiMsg.content : '') + '\n[已手动停止生成]';
+        showToast('已停止生成', '');
+        if (statusEl) statusEl.textContent = '已停止生成';
+      } else {
+        aiMsg.content = '[请求失败] ' + err.message;
+        showToast('API 请求失败: ' + err.message, 'err');
+        if (statusEl) statusEl.textContent = '请求失败';
+      }
+    } finally {
+      isGenerating = false;
+      activeAbort = null;
+      if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = '发送'; }
+      if (stopBtn) stopBtn.style.display = 'none';
+      renderAll();
+    }
+  }
+
+  // ==================== 弹窗与交互控制器 (ST.ui) ====================
+  var ST_UI = {
+    equipWeaponFromInventory: async function(itemName, slot) {
+      return commitEquipmentChange(function(st) { return equipWeaponInState(st, itemName, slot); });
+    },
+    unequipWeapon: async function(slot) {
+      return commitEquipmentChange(function(st) { return unequipWeaponInState(st, slot); });
+    },
+    equipArmorFromInventory: async function(itemName) {
+      return commitEquipmentChange(function(st) { return equipArmorInState(st, itemName); });
+    },
+    unequipArmor: async function(slot) {
+      return commitEquipmentChange(function(st) { return unequipArmorInState(st, slot); });
+    },
+    startContinue: function() {
+      var active = chatMgr.getActive();
+      if (!active) { showToast('还没有可继续的存档，请先选择「新的游戏」', 'err'); return; }
+      enterGame();
+      window.switchView('story');
+      showToast('继续冒险：' + active.title, 'ok');
+    },
+    startNewGame: function() {
+      this.closeArchiveManager();
+      this.openCharacterCreation();
+    },
+    openCharacterCreation: function() {
+      creationState = { openingId: null, raceCategory: null, race: null, profileVisible: false };
+      var clearName = document.getElementById('creationName'); if (clearName) clearName.value = '';
+      var clearGender = document.getElementById('creationGender'); if (clearGender) clearGender.value = '男';
+      var clearAge = document.getElementById('creationAge'); if (clearAge) clearAge.value = '20';
+      var clearLooks = document.getElementById('creationLooks'); if (clearLooks) clearLooks.value = '';
+      var clearPersonality = document.getElementById('creationPersonality'); if (clearPersonality) clearPersonality.value = '';
+      var hiddenRace = document.getElementById('creationRace'); if (hiddenRace) hiddenRace.value = '';
+      var cats = document.getElementById('creationRaceCategories'); if (cats) cats.innerHTML = '';
+      var branches = document.getElementById('creationRaceBranches'); if (branches) branches.innerHTML = '';
+      var branchWrap = document.getElementById('creationRaceBranchesWrap'); if (branchWrap) branchWrap.style.display = 'none';
+      var raceInfo = document.getElementById('creationRaceInfo'); if (raceInfo) { raceInfo.innerHTML = ''; raceInfo.style.display = 'block'; }
+      var summary = document.getElementById('creationOriginSummary'); if (summary) summary.innerHTML = '';
+      var profOrigin = document.getElementById('creationProfileOrigin'); if (profOrigin) profOrigin.innerHTML = '';
+      this.renderCreationOpenings();
+      var openingStep = document.getElementById('creationOpeningStep'); if (openingStep) openingStep.style.display = 'block';
+      var profileStep = document.getElementById('creationProfileStep'); if (profileStep) profileStep.style.display = 'none';
+      var details = document.getElementById('creationDetails'); if (details) details.style.display = 'none';
+      var preview = document.getElementById('creationMvuPreview'); if (preview) preview.innerHTML = '';
+      this.updateCreationProgress(false);
+      var cs = document.getElementById('creationScreen');
+      if (cs) { cs.style.display = 'block'; cs.scrollTop = 0; }
+      var ss = document.getElementById('startScreen'); if (ss) ss.style.display = 'none';
+      document.body.classList.add('pre-game', 'creating');
+      document.querySelectorAll('.modal-overlay').forEach(function(m) { m.style.display = 'none'; });
+    },
+    closeCharacterCreation: function() {
+      var cs = document.getElementById('creationScreen'); if (cs) cs.style.display = 'none';
+      document.body.classList.remove('creating');
+      showStartScreen();
+    },
+    updateCreationProgress: function(profileVisible) {
+      var a = document.getElementById('creationProgressOpening');
+      var b = document.getElementById('creationProgressProfile');
+      if (a) { a.classList.toggle('active', !profileVisible); a.classList.toggle('done', !!profileVisible); }
+      if (b) { b.classList.toggle('active', !!profileVisible); b.classList.toggle('done', false); }
+    },
+    renderCreationOpenings: function() {
+      var grid = document.getElementById('creationOpeningGrid');
+      if (!grid) return;
+      grid.innerHTML = window.KENSHI_OPENINGS.map(function(op) {
+        var active = op.id === creationState.openingId;
+        return '<button type="button" class="opening-card creation-opening-card' + (active ? ' selected' : '') + '" onclick="ST.ui.selectCreationOpening(\'' + escJsStr(op.id) + '\')">' +
+          '<div class="opening-head"><span class="opening-title">' + esc(op.title) + '</span><span class="opening-diff">' + esc(op.difficulty) + '</span></div>' +
+          '<div class="opening-meta">出生地：' + esc(op.location) + '</div>' +
+          '<div class="opening-meta">种族限制：' + esc(op.raceLimit) + '</div>' +
+          '<div class="opening-desc">' + esc(op.summary) + '</div></button>';
+      }).join('');
+    },
+    renderSelectedOriginDetails: function(op) {
+      var el = document.getElementById('creationOriginSummary');
+      if (!el || !op) return;
+      var ov = op.overrides || {};
+      var cats = ov['生命状态.开币'];
+      var catsText = cats === undefined ? '—' : Number(cats).toLocaleString('en-US') + ' Cats' + (Number(cats) < 0 ? '（负债）' : '');
+      var weapon = ov['装备状态.武器.主武器'] || '赤手空拳';
+      var effects = Array.isArray(ov['当前状态效果']) ? ov['当前状态效果'] : [];
+      var detailText = String(op.greeting || '').replace(/\n?（可输入[^\n]*?选择种族[^\n]*?）/g, '').trim();
+      var effectHtml = effects.length ? '<div class="opening-effect-tags">' + effects.map(function(x) { return '<span class="opening-effect-tag">' + esc(x) + '</span>'; }).join('') + '</div>' : '';
+      var techHtml = op.initialTech ? '<div class="opening-tech-note"><span>初始科技</span><b>' + esc(op.initialTech) + '</b>' + (op.techUnlocks && op.techUnlocks.length ? '<em>解锁：' + esc(op.techUnlocks.join('、')) + '</em>' : '') + '</div>' : '';
+      el.innerHTML =
+        '<div class="opening-detail-layout">' +
+          '<div class="opening-detail-main">' +
+            '<div class="creation-origin-kicker">SELECTED ORIGIN // 已选择开局</div>' +
+            '<div class="creation-origin-headline"><h3>' + esc(op.title) + '</h3><span class="opening-diff">' + esc(op.difficulty) + '</span></div>' +
+            '<p class="opening-desc">' + esc(op.summary) + '</p>' +
+            '<div class="opening-fact-grid">' +
+              '<div class="opening-fact"><span>难度</span><b>' + esc(op.difficulty) + '</b></div>' +
+              '<div class="opening-fact"><span>游戏风格</span><b>' + esc(op.playStyle || '—') + '</b></div>' +
+              '<div class="opening-fact"><span>英文名称</span><b>' + esc(op.englishName || '—') + '</b></div>' +
+              '<div class="opening-fact"><span>初始开币</span><b>' + esc(catsText) + '</b></div>' +
+              '<div class="opening-fact opening-fact-wide"><span>出生地</span><b>' + esc(op.location) + '</b></div>' +
+              '<div class="opening-fact opening-fact-wide"><span>初始角色</span><b>' + esc((op.initialCharacters || []).join('、') || '—') + '</b></div>' +
+              '<div class="opening-fact opening-fact-wide"><span>种族限制</span><b>' + esc(op.raceLimit) + '</b></div>' +
+              '<div class="opening-fact opening-fact-wide"><span>初始武装</span><b>' + esc(weapon) + '</b></div>' +
+            '</div>' +
+            effectHtml +
+            techHtml +
+            '<div class="opening-detail-label">开局详细介绍</div>' +
+            '<div class="opening-greeting-text">' + esc(detailText) + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="opening-detail-actions"><button class="btn btn-accent creation-next-btn" id="creationNextBtn" onclick="ST.ui.goCreationProfile()">下一步：填写角色档案 →</button><button class="btn btn-outline" onclick="ST.ui.closeCharacterCreation()">返回标题</button></div>';
+    },
+    selectCreationOpening: function(id) {
+      var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === id; });
+      if (!op) return;
+      var same = creationState.openingId === id;
+      creationState.openingId = id;
+      if (!same) { creationState.raceCategory = null; creationState.race = null; }
+      this.renderCreationOpenings();
+      this.renderSelectedOriginDetails(op);
+      var details = document.getElementById('creationDetails');
+      if (details) details.style.display = 'block';
+      this.renderRaceChooser();
+      this.renderCreationPreview();
+      if (details && typeof details.scrollIntoView === 'function') { try { details.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
+    },
+    goCreationProfile: function() {
+      var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === creationState.openingId; });
+      if (!op) { showToast('请先点击选择一个开局', 'err'); return; }
+      creationState.profileVisible = true;
+      var openingStep = document.getElementById('creationOpeningStep'); if (openingStep) openingStep.style.display = 'none';
+      var profileStep = document.getElementById('creationProfileStep'); if (profileStep) profileStep.style.display = 'block';
+      this.updateCreationProgress(true);
+      this.renderProfileOrigin();
+      this.renderRaceChooser();
+      this.renderCreationPreview();
+      var cs = document.getElementById('creationScreen'); if (cs) cs.scrollTop = 0;
+    },
+    backToCreationOpenings: function() {
+      creationState.profileVisible = false;
+      var openingStep = document.getElementById('creationOpeningStep'); if (openingStep) openingStep.style.display = 'block';
+      var profileStep = document.getElementById('creationProfileStep'); if (profileStep) profileStep.style.display = 'none';
+      this.updateCreationProgress(false);
+      var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === creationState.openingId; });
+      if (op) this.renderSelectedOriginDetails(op);
+      var cs = document.getElementById('creationScreen'); if (cs) cs.scrollTop = 0;
+    },
+    renderProfileOrigin: function() {
+      var el = document.getElementById('creationProfileOrigin');
+      var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === creationState.openingId; });
+      if (!el || !op) return;
+      var cats = op.overrides && op.overrides['生命状态.开币'];
+      el.innerHTML = '<div class="creation-origin-kicker">ACTIVE ORIGIN // 当前开局</div>' +
+        '<div class="creation-origin-headline"><h3>' + esc(op.title) + '</h3><span class="opening-diff">' + esc(op.difficulty) + '</span></div>' +
+        '<div class="creation-profile-origin-meta">' + esc(op.location) + ' · 初始开币 ' + esc(cats === undefined ? '—' : Number(cats).toLocaleString('en-US') + ' Cats') + '</div>' +
+        '<p class="opening-desc">' + esc(op.summary) + '</p>' +
+        '<button class="btn btn-outline btn-sm" style="margin-top:9px;" onclick="ST.ui.backToCreationOpenings()">← 返回开局详情 / 重新选择</button>';
+    },
+    getRaceInfo: function(race) {
+      var races = (window.KENSHI_CODEX && window.KENSHI_CODEX.races) || [];
+      return races.find(function(r) { return r.value === race || r.name === race; }) || null;
+    },
+    renderRaceChooser: function() {
+      var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === creationState.openingId; });
+      var el = document.getElementById('creationRaceCategories');
+      if (!el) return;
+      if (!op) { el.innerHTML = ''; return; }
+      var allowed = getAllowedRacesForOpening(op);
+      var cats = window.KENSHI_RACE_CATEGORIES || [];
+      var validCats = cats.filter(function(cat) { return cat.branches.some(function(r) { return allowed.indexOf(r) !== -1; }); });
+      if (creationState.raceCategory && !validCats.some(function(c) { return c.id === creationState.raceCategory; })) { creationState.raceCategory = null; creationState.race = null; }
+      if (creationState.race && allowed.indexOf(creationState.race) === -1) creationState.race = null;
+      if (!creationState.raceCategory) creationState.race = null;
+      var categoryEls = cats.map(function(cat) {
+        var okBranches = cat.branches.filter(function(r) { return allowed.indexOf(r) !== -1; });
+        var disabled = !okBranches.length;
+        var active = cat.id === creationState.raceCategory;
+        return '<button type="button" class="race-category-btn' + (active ? ' active' : '') + '" data-race-category="' + esc(cat.id) + '" ' + (disabled ? 'disabled title="该开局不可选择此种族"' : 'onclick="ST.ui.selectRaceCategory(\'' + escJsStr(cat.id) + '\')"') + '>' +
+          '<span class="race-cat-name">' + esc(cat.name) + '</span>' +
+          '<span class="race-cat-hint">' + esc(disabled ? '此开局不可选' : cat.hint) + '</span>' +
+          '<span class="race-cat-count">' + (okBranches.length > 1 ? okBranches.length + ' 个分支 ›' : (disabled ? '锁定' : '无分支')) + '</span></button>';
+      }).join('');
+      el.innerHTML = categoryEls;
+      var wrap = document.getElementById('creationRaceBranchesWrap');
+      var branchEl = document.getElementById('creationRaceBranches');
+      var activeCat = cats.find(function(c) { return c.id === creationState.raceCategory; });
+      if (activeCat && branchEl && wrap) {
+        var options = activeCat.branches.filter(function(r) { return allowed.indexOf(r) !== -1; });
+        if (options.length > 1) {
+          wrap.style.display = 'block';
+          branchEl.innerHTML = options.map(function(r) {
+            var ri = this.getRaceInfo(r);
+            return '<button type="button" class="race-branch-btn' + (creationState.race === r ? ' selected' : '') + '" data-race-branch="' + esc(r) + '" onclick="ST.ui.selectRaceBranch(\'' + escJsStr(r) + '\')">' +
+              '<span>' + esc(ri ? ri.name : r) + '</span><small>' + esc(ri ? ri.traits : '') + '</small></button>';
+          }, this).join('');
+        } else { wrap.style.display = 'none'; branchEl.innerHTML = ''; }
+      } else if (branchEl && wrap) { wrap.style.display = 'none'; branchEl.innerHTML = ''; }
+      var hiddenRace = document.getElementById('creationRace'); if (hiddenRace) hiddenRace.value = creationState.race || '';
+      this.renderRaceInfo();
+    },
+    selectRaceCategory: function(catId) {
+      var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === creationState.openingId; });
+      if (!op) return;
+      var cats = window.KENSHI_RACE_CATEGORIES || [];
+      var cat = cats.find(function(c) { return c.id === catId; });
+      if (!cat) return;
+      var allowed = getAllowedRacesForOpening(op);
+      var branches = cat.branches.filter(function(r) { return allowed.indexOf(r) !== -1; });
+      if (!branches.length) { showToast('这个开局不能选择该种族', 'err'); return; }
+      var sameCategory = creationState.raceCategory === catId;
+      creationState.raceCategory = catId;
+      if (!(sameCategory && branches.indexOf(creationState.race) !== -1)) creationState.race = branches.length === 1 ? branches[0] : null;
+      this.renderRaceChooser();
+      this.renderCreationPreview();
+    },
+    selectRaceBranch: function(race) {
+      var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === creationState.openingId; });
+      if (!op) return;
+      var cat = (window.KENSHI_RACE_CATEGORIES || []).find(function(c) { return c.id === creationState.raceCategory; });
+      var allowed = getAllowedRacesForOpening(op);
+      if (!cat || cat.branches.indexOf(race) === -1 || allowed.indexOf(race) === -1) { showToast('该种族分支不属于当前选择或此开局不可用', 'err'); return; }
+      creationState.race = race;
+      this.renderRaceChooser();
+      this.renderCreationPreview();
+    },
+    renderRaceInfo: function() {
+      var el = document.getElementById('creationRaceInfo');
+      if (!el) return;
+      el.style.display = 'block';
+      if (!creationState.race) {
+        el.innerHTML = '<div class="race-info-empty"><span>RACE DOSSIER</span>先选择种族类别' + (creationState.raceCategory ? '及具体分支' : '') + '，这里会显示详细种族信息、肢体耐久、食量、治疗倍率与特性。</div>';
+        return;
+      }
+      var info = this.getRaceInfo(creationState.race);
+      if (!info) { el.innerHTML = ''; return; }
+      el.innerHTML = '<div class="race-info-head"><div><div class="race-info-kicker">RACE DOSSIER // 种族档案</div><h4>' + esc(info.name) + '</h4></div><span class="race-info-category">' + esc(info.category || '') + '</span></div>' +
+        '<p class="race-info-detail">' + esc(info.detail || info.traits || '') + '</p>' +
+        '<div class="race-stat-grid">' +
+          '<div class="race-stat"><span>部位生命上限</span><b>' + esc(info.limbHpSummary || info.limbHp) + '</b></div>' +
+          '<div class="race-stat"><span>饥饿倍率</span><b>' + esc(info.hunger) + '</b></div>' +
+          '<div class="race-stat"><span>治疗倍率</span><b>' + esc(info.heal) + '</b></div>' +
+        '</div>' +
+        '<div class="race-info-traits"><span>种族特性</span>' + esc(info.traits || '—') + '</div>';
+    },
+    renderCreationPreview: function() {
+      var preview = document.getElementById('creationMvuPreview');
+      if (!preview) return;
+      var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === creationState.openingId; });
+      if (!op) { preview.innerHTML = '<div class="form-hint">请先选择一个开局。</div>'; return; }
+      var character = this.readCreationCharacter(true);
+      var st = varMgr.buildInitialForOpening(op, character);
+      var info = st['角色信息'] || {};
+      var displayInfo = Object.assign({}, info);
+      if (!character.name) displayInfo['姓名'] = '待填写';
+      if (!character.race) displayInfo['种族'] = '待选择';
+      var vit = st['生命状态'] || {};
+      var weapon = st['装备状态'] && st['装备状态']['武器'] ? st['装备状态']['武器']['主武器'] : '无装备';
+      var limbPreview = Object.keys(st['身体部位状态'] || {}).map(function(part) {
+        var limb = st['身体部位状态'][part] || {};
+        return part + ' ' + limb.value + '/' + limb.max;
+      }).join(' · ');
+      function line(path, val) { return '<div class="creation-kv"><span>' + esc(path) + '</span><b>' + esc(val === undefined || val === '' ? '—' : val) + '</b></div>'; }
+      preview.innerHTML =
+        '<div class="creation-preview-title">将写入的初始 MVU 变量预览</div>' +
+        line('角色信息.姓名', displayInfo['姓名']) + line('角色信息.性别', displayInfo['性别']) + line('角色信息.种族', displayInfo['种族']) + line('角色信息.年龄', displayInfo['年龄']) +
+        line('角色信息.位置', info['位置']) + line('生命状态.开币（Cats）', vit['开币'] !== undefined ? vit['开币'] : vit['信用点']) + line('装备状态.武器.主武器', weapon) +
+        line('身体部位状态', limbPreview) +
+        line('角色详情.总体概述', st['角色详情'] && st['角色详情']['总体概述']) +
+        '<div class="form-hint">以上是合并「开局覆盖 + 当前填写内容」后的真实 stat_data 摘要；创建完成时会完整写入存档。</div>';
+    },
+    readCreationCharacter: function(allowEmpty) {
+      function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
+      var name = val('creationName').trim();
+      var gender = val('creationGender') || '男';
+      var race = val('creationRace');
+      var ageRaw = val('creationAge');
+      var age = Number(ageRaw);
+      return { name: name, gender: gender, race: race, age: Number.isFinite(age) ? age : (allowEmpty ? 20 : undefined), looks: val('creationLooks').trim(), personality: val('creationPersonality').trim() };
+    },
+    confirmCharacterCreation: async function() {
+      var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === creationState.openingId; });
+      if (!op) { showToast('请先点击选择一个开局', 'err'); return; }
+      var character = this.readCreationCharacter(false);
+      if (!character.name) { showToast('请填写角色名字', 'err'); var n = document.getElementById('creationName'); if (n) n.focus(); return; }
+      if (Array.from(character.name).length > 24) { showToast('角色名字过长（最多 24 字符）', 'err'); return; }
+      if ((window.KENSHI_GENDERS || ['男', '女']).indexOf(character.gender) === -1) { showToast('请选择角色性别', 'err'); return; }
+      if (!character.race) { showToast(creationState.raceCategory ? '请继续选择种族分支' : '请先选择种族类别', 'err'); return; }
+      var allowed = getAllowedRacesForOpening(op);
+      if (allowed.indexOf(character.race) === -1) { showToast('这个开局不能选择该种族', 'err'); return; }
+      if (!Number.isInteger(character.age) || character.age < 1 || character.age > 200) { showToast('请填写合理的角色年龄（正整数）', 'err'); return; }
+      try {
+        await chatMgr.createFromOpening(op, character);
+        var cs = document.getElementById('creationScreen'); if (cs) cs.style.display = 'none';
+        document.body.classList.remove('creating');
+        enterGame();
+        window.switchView('story');
+        showToast('角色创建完成：' + character.name + '（' + character.race + ' / ' + character.gender + ' / ' + character.age + '岁）', 'ok');
+      } catch (e) { showToast('创建角色失败：' + e.message, 'err'); }
+    },
+
+    fillAction: function(text) {
+      window.switchView('story');
+      var inp = document.getElementById('aiInput');
+      if (inp) { inp.value = text; inp.focus(); }
+    },
+    stopGeneration: function() {
+      if (activeAbort) {
+        try { activeAbort.abort(); } catch (e) {}
+      }
+    },
+    detectModels: async function(which) {
+      var isSec = which === 'secondary';
+      var urlEl = document.getElementById(isSec ? 'stSecondaryUrl' : 'stPrimaryUrl');
+      var keyEl = document.getElementById(isSec ? 'stSecondaryKey' : 'stPrimaryKey');
+      var modelEl = document.getElementById(isSec ? 'stSecondaryModel' : 'stPrimaryModel');
+      var btnEl = document.getElementById(isSec ? 'stSecondaryDetectBtn' : 'stPrimaryDetectBtn');
+      var listEl = document.getElementById(isSec ? 'stSecondaryModelList' : 'stPrimaryModelList');
+      var selEl = document.getElementById(isSec ? 'stSecondaryModelSelect' : 'stPrimaryModelSelect');
+      var hintEl = document.getElementById('stPrimaryModelHint');
+      var url = urlEl ? urlEl.value.trim() : '';
+      var key = keyEl ? keyEl.value.trim() : '';
+      if (!url) { showToast('请先填写 Base URL', 'err'); return; }
+
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '检测中…'; }
+      try {
+        var ids = await router.fetchModels({ url: url, key: key });
+        if (!ids.length) {
+          showToast('接口返回为空，未检测到模型列表', 'err');
+          if (!isSec && hintEl) { hintEl.style.color = 'var(--yellow)'; hintEl.textContent = '接口未返回模型 ID，请手动输入模型名称。'; }
+          return;
+        }
+        if (listEl) {
+          listEl.innerHTML = ids.map(function(id) { return '<option value="' + esc(id) + '"></option>'; }).join('');
+        }
+        if (selEl) {
+          var cur = modelEl ? modelEl.value.trim() : '';
+          selEl.innerHTML = '<option value="">— 选择检测到的模型（共 ' + ids.length + ' 个）—</option>' +
+            ids.map(function(id) {
+              return '<option value="' + esc(id) + '"' + (id === cur ? ' selected' : '') + '>' + esc(id) + '</option>';
+            }).join('');
+          selEl.style.display = 'block';
+        }
+        if (modelEl && !modelEl.value.trim()) {
+          modelEl.value = ids[0];
+        }
+        if (!isSec && hintEl) {
+          hintEl.style.color = 'var(--green)';
+          hintEl.textContent = '已检测到 ' + ids.length + ' 个可用模型，可在下拉框中选择或直接输入。';
+        }
+        showToast('已检测到 ' + ids.length + ' 个模型', 'ok');
+      } catch (e) {
+        if (!isSec && hintEl) {
+          hintEl.style.color = 'var(--red)';
+          hintEl.textContent = '检测失败：' + e.message + '（部分接口可能不支持浏览器直接 CORS 请求 /models，可手动填写模型名）';
+        }
+        showToast('模型检测失败：' + e.message, 'err');
+      } finally {
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = '自动检测'; }
+      }
+    },
+    pickDetectedModel: function(which, val) {
+      if (!val) return;
+      var el = document.getElementById(which === 'secondary' ? 'stSecondaryModel' : 'stPrimaryModel');
+      if (el) el.value = val;
+    },
+    switchCodex: function(tab) {
+      currentCodexTab = tab;
+      renderSkills();
+    },
+    regenerateLast: async function() {
+      if (isGenerating) return;
+      var s = chatMgr.getActive();
+      if (!s || s.messages.length < 2) {
+        showToast('没有可重生成的回合', 'err');
+        return;
+      }
+      var last = s.messages[s.messages.length - 1];
+      var prev = s.messages[s.messages.length - 2];
+      if (last.role !== 'assistant' || prev.role !== 'user') {
+        showToast('仅支持重生成最近一轮 AI 回复', 'err');
+        return;
+      }
+      var promptText = prev.content;
+      // Restore variables before last user message
+      var rollbackIdx = s.messages.length - 3;
+      if (rollbackIdx >= 0) {
+        await chatMgr.rollbackToMessage(rollbackIdx);
+      } else {
+        s.messages = [];
+        var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === s.openingId; }) || window.KENSHI_OPENINGS[0];
+        varMgr.setState(varMgr.buildInitialForOpening(op, s.character || null), false);
+      }
+      await sendMessage(promptText);
+    },
+
+    // --- 旧版开局选择器 API：已迁移到角色创建页面 ---
+    openOpeningPicker: function() { this.openCharacterCreation(); },
+    closeOpeningPicker: function() { this.closeCharacterCreation(); },
+    startOpening: async function(id) {
+      this.openCharacterCreation();
+      if (id) this.selectCreationOpening(id);
+    },
+
+    // --- 设置 ---
+    openSettings: function() {
+      document.getElementById('stApiMode').value = settings.apiMode;
+      document.getElementById('stPrimaryUrl').value = settings.primaryUrl;
+      document.getElementById('stPrimaryKey').value = settings.primaryKey;
+      document.getElementById('stPrimaryModel').value = settings.primaryModel;
+      document.getElementById('stSecondaryUrl').value = settings.secondaryUrl;
+      document.getElementById('stSecondaryKey').value = settings.secondaryKey;
+      document.getElementById('stSecondaryModel').value = settings.secondaryModel;
+      document.getElementById('stLoreBudget').value = settings.loreBudget;
+      document.getElementById('stHistoryTurns').value = settings.historyTurns;
+      document.getElementById('stMaxTokens').value = settings.maxTokens;
+      document.getElementById('stTemperature').value = settings.temperature;
+      var topPEl = document.getElementById('stTopP'); if (topPEl) topPEl.value = settings.topP;
+      var freqEl = document.getElementById('stFrequencyPenalty'); if (freqEl) freqEl.value = settings.frequencyPenalty;
+      var presEl = document.getElementById('stPresencePenalty'); if (presEl) presEl.value = settings.presencePenalty;
+      document.getElementById('stCustomTags').value = settings.customTags;
+      document.getElementById('stOpaqueTags').value = settings.opaqueTags;
+      this.onApiModeChange();
+      document.getElementById('stSettingsModal').style.display = 'flex';
+    },
+    closeSettings: function() { document.getElementById('stSettingsModal').style.display = 'none'; },
+    switchSettingsTab: function(tab) {
+      document.querySelectorAll('.settings-tab').forEach(function(b) { b.classList.remove('active'); });
+      document.querySelectorAll('.settings-tab-panel').forEach(function(p) { p.classList.remove('active'); });
+      var map = { api: 0, game: 1, tags: 2 };
+      var btns = document.querySelectorAll('.settings-tab');
+      if (btns[map[tab]]) btns[map[tab]].classList.add('active');
+      var panel = document.getElementById('stSettingsTab-' + tab);
+      if (panel) panel.classList.add('active');
+    },
+    onApiModeChange: function() {
+      var mode = document.getElementById('stApiMode').value;
+      document.getElementById('stSecondarySection').style.display = mode === 'dual' ? 'block' : 'none';
+    },
+    saveApiSettings: function() {
+      settings.apiMode = document.getElementById('stApiMode').value;
+      settings.primaryUrl = document.getElementById('stPrimaryUrl').value.trim();
+      settings.primaryKey = document.getElementById('stPrimaryKey').value.trim();
+      settings.primaryModel = document.getElementById('stPrimaryModel').value.trim();
+      settings.secondaryUrl = document.getElementById('stSecondaryUrl').value.trim();
+      settings.secondaryKey = document.getElementById('stSecondaryKey').value.trim();
+      settings.secondaryModel = document.getElementById('stSecondaryModel').value.trim();
+      saveSettings(settings);
+      updateApiDot();
+      showToast('API 设置已保存（仅存储在本机浏览器）', 'ok');
+    },
+    testApiConnection: async function() {
+      this.saveApiSettings();
+      var out = document.getElementById('stApiTestResult');
+      out.textContent = '正在测试连接…';
+      try {
+        var r = await router.testConnection();
+        out.style.color = 'var(--green)';
+        out.textContent = '连接成功！模型返回：' + r;
+      } catch (e) {
+        out.style.color = 'var(--red)';
+        out.textContent = '连接失败：' + e.message;
+      }
+    },
+    saveGameSettings: function() {
+      function num(id, fallback) {
+        var el = document.getElementById(id);
+        if (!el || String(el.value).trim() === '') return fallback;
+        var n = Number(el.value);
+        return Number.isFinite(n) ? n : fallback;
+      }
+      settings.loreBudget = Math.max(0, num('stLoreBudget', settings.loreBudget));
+      settings.historyTurns = Math.max(0, Math.round(num('stHistoryTurns', settings.historyTurns)));
+      settings.maxTokens = Math.max(64, Math.round(num('stMaxTokens', settings.maxTokens)));
+      settings.temperature = Math.min(2, Math.max(0, num('stTemperature', settings.temperature)));
+      settings.topP = Math.min(1, Math.max(0.01, num('stTopP', settings.topP)));
+      settings.frequencyPenalty = Math.min(2, Math.max(-2, num('stFrequencyPenalty', settings.frequencyPenalty)));
+      settings.presencePenalty = Math.min(2, Math.max(-2, num('stPresencePenalty', settings.presencePenalty)));
+      if (currentPreset) { currentPreset.parameters = parametersFromSettings(); presetDirty = true; }
+      saveSettings(settings);
+      showToast('上下文与生成参数已保存；如修改了当前预设参数，请在预设管理中保存', 'ok');
+    },
+    saveTagSettings: function() {
+      settings.customTags = document.getElementById('stCustomTags').value.trim();
+      settings.opaqueTags = document.getElementById('stOpaqueTags').value.trim();
+      parser = new ST_StreamParser(
+        settings.customTags.split(',').map(function(s) { return s.trim(); }).filter(Boolean),
+        settings.opaqueTags.split(',').map(function(s) { return s.trim(); }).filter(Boolean)
+      );
+      saveSettings(settings);
+      showToast('标签协议已更新', 'ok');
+    },
+
+    // --- 世界书：参考 SillyTavern World Info 的浏览、导入与导出 ---
+    openLorebooks: function() {
+      this.renderLorebookList();
+      document.getElementById('stLorebookModal').style.display = 'flex';
+    },
+    closeLorebooks: function() { document.getElementById('stLorebookModal').style.display = 'none'; },
+    renderLorebookList: function() {
+      var q = (document.getElementById('stLoreSearch').value || '').trim().toLowerCase();
+      var filter = (document.getElementById('stLoreFilter') && document.getElementById('stLoreFilter').value) || 'all';
+      var listEl = document.getElementById('stLorebookList');
+      var statsEl = document.getElementById('stLoreStats');
+      var enabledCount = 0, constCount = 0, totalTokens = 0;
+      loreEngine.entries.forEach(function(e) {
+        if (e.enabled && !e.isHeavyRef) { enabledCount++; constCount += e.constant ? 1 : 0; totalTokens += loreEngine.estimateTokens(e.content); }
+      });
+      var filtered = loreEngine.entries.filter(function(e) {
+        if (filter === 'enabled' && (!e.enabled || e.isHeavyRef)) return false;
+        if (filter === 'constant' && (!e.constant || !e.enabled || e.isHeavyRef)) return false;
+        if (filter === 'keyword' && (e.constant || !e.enabled || e.isHeavyRef)) return false;
+        if (filter === 'disabled' && (e.enabled || e.isHeavyRef)) return false;
+        if (filter === 'heavy' && !e.isHeavyRef) return false;
+        if (!q) return true;
+        return (e.comment || '').toLowerCase().indexOf(q) !== -1 ||
+          (e.keys || []).join(',').toLowerCase().indexOf(q) !== -1 ||
+          (e.secondaryKeys || []).join(',').toLowerCase().indexOf(q) !== -1 ||
+          (e.content || '').toLowerCase().indexOf(q) !== -1;
+      });
+      if (statsEl) statsEl.textContent = '启用 ' + enabledCount + '/' + loreEngine.entries.length + ' 条（常驻 ' + constCount + '） · 约 ' + totalTokens + ' tok';
+      var logicLabel = { and_any: '主关键词 + 任一辅助词', not_all: '主关键词 + 非全部辅助词', not_any: '主关键词 + 无辅助词', and_all: '主关键词 + 全部辅助词' };
+      if (!filtered.length) { listEl.innerHTML = '<div class="form-hint" style="padding:20px;text-align:center;">没有匹配的世界书条目。</div>'; return; }
+      listEl.innerHTML = filtered.map(function(e) {
+        var tok = loreEngine.estimateTokens(e.content);
+        var keys = e.keys || [];
+        var sec = e.secondaryKeys || [];
+        var tag = e.isHeavyRef ? '超大参考·不注入' : (e.constant ? '常驻' : (keys.length ? '关键词触发' : '无关键词'));
+        var badgeCls = e.constant ? 'ok' : (e.isHeavyRef ? 'warn' : (e.enabled ? '' : 'err'));
+        var keyHtml = keys.length ? keys.map(function(k) { return '<span class="lore-key">' + esc(k) + '</span>'; }).join('') : '<span class="lore-key empty">无关键词</span>';
+        var secHtml = sec.length ? '<div class="lore-keys-line"><span class="lore-keys-label">辅助词</span><span class="lore-key secondary">' + sec.map(function(k) { return esc(k); }).join('</span><span class="lore-key secondary">') + '</span><span class="lore-logic">逻辑：' + esc(logicLabel[e.selectiveLogic] || e.selectiveLogic || 'and_any') + '</span></div>' : '';
+        var preview = String(e.content || '');
+        if (preview.length > 200) preview = preview.slice(0, 200) + '…';
+        var posLabel = e.position === 'before_char' ? '角色定义前' : '角色定义后';
+        var prob = e.probability === undefined ? 100 : e.probability;
+        return '<div class="lore-row detailed' + (e.enabled ? '' : ' off') + '">' +
+          '<input type="checkbox" title="启用/停用" ' + (e.enabled ? 'checked' : '') + (e.isHeavyRef ? ' disabled title="超大参考表不参与自动注入，仅用于离线查阅"' : (' onchange="ST.ui.toggleLoreEntry(\'' + escJsStr(e.id) + '\', this.checked)"')) + '>' +
+          '<div class="lore-row-main">' +
+            '<div class="lore-row-title"><span>' + esc(e.comment) + '</span> <span class="mvu-badge ' + badgeCls + '">' + tag + '</span><span class="mvu-badge">' + tok + ' tok</span><span class="lore-order-chip">order ' + esc(e.order === undefined ? 100 : e.order) + '</span></div>' +
+            '<div class="lore-row-meta">插入位置：' + esc(posLabel) + ' · 关键词 ' + keys.length + ' 个' + (sec.length ? ' · 辅助词 ' + sec.length + ' 个' : '') + ' · 触发概率 ' + esc(prob) + '%</div>' +
+            '<div class="lore-keys-line"><span class="lore-keys-label">关键词</span>' + keyHtml + '</div>' + secHtml +
+            '<div class="lore-content-preview">' + esc(preview) + '</div>' +
+            '<details class="lore-content-details"><summary>查看完整内容与触发设置（' + String(e.content || '').length + ' 字符）</summary>' +
+              '<div class="lore-content">' + esc(String(e.content || '')) + '</div>' +
+              '<div class="form-hint">SillyTavern 字段映射：key=' + esc(JSON.stringify(keys)) + ' · constant=' + (e.constant ? 'true' : 'false') + ' · selective=' + (e.selective ? 'true' : 'false') + ' · selectiveLogic=' + esc(e.selectiveLogic || 'and_any') + ' · position=' + esc(e.position || 'after_char') + ' · order=' + esc(e.order === undefined ? 100 : e.order) + '</div>' +
+            '</details>' +
+          '</div></div>';
+      }).join('');
+    },
+    toggleLoreEntry: async function(id, checked) {
+      var e = loreEngine.entries.find(function(x) { return String(x.id) === String(id); });
+      if (!e || e.isHeavyRef) return;
+      e.enabled = !!checked;
+      await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries });
+      this.renderLorebookList();
+    },
+    resetDefaultLorebook: async function() {
+      loreEngine.loadDefault();
+      await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries });
+      this.renderLorebookList();
+      showToast('已恢复内置精炼世界书', 'ok');
+    },
+    importWorldbook: function() {
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.json,application/json';
+      inp.onchange = async function(ev) {
+        var file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        try {
+          var txt = await file.text();
+          var obj = JSON.parse(txt);
+          var info = loreEngine.importWorldbookJson(obj);
+          await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries });
+          // Worldbook import only changes lorebook entries; it never overwrites the corrected base character template.
+          ST.ui.renderLorebookList();
+          showToast('已导入世界书《' + loreEngine.name + '》：' + info.importedCount + ' 条（跳过停用 ' + info.skippedDisabled + '、内置规则 ' + info.skippedMeta + '；超大默认只读 ' + info.heavyCount + '）', 'ok');
+        } catch (err) {
+          showToast('导入世界书失败：' + err.message, 'err');
+        }
+      };
+      inp.click();
+    },
+    exportWorldbook: function() {
+      var obj = loreEngine.toSillyTavernWorldbook();
+      var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'kenshi_worldbook_' + (loreEngine.name || 'world').replace(/[\\/:*?"<>|]/g, '_') + '.json';
+      a.click();
+      showToast('已导出 SillyTavern 风格世界书 JSON', 'ok');
+    },
+
+    // --- 预设：SillyTavern 风格的提示词栈 + 采样参数 ---
+    openPresets: async function() {
+      if (!window.KenshiPresets) { showToast('预设模块未加载', 'err'); return; }
+      await refreshPresetCatalog();
+      if (!currentPreset) await loadActivePromptSettings();
+      if (!presetDirty) currentPreset.parameters = parametersFromSettings();
+      presetEditingId = null;
+      this.renderPresetManager();
+      document.getElementById('stPresetModal').style.display = 'flex';
+    },
+    closePresets: function() { document.getElementById('stPresetModal').style.display = 'none'; },
+    selectPreset: async function(id) {
+      if (!currentPreset || id === currentPreset.id) { this.renderPresetManager(); return; }
+      if (presetDirty && !confirm('当前预设的提示词修改尚未保存，切换后将丢失。继续？')) { this.renderPresetManager(); return; }
+      if (!(await loadPresetRuntime(id))) { showToast('预设不存在或读取失败', 'err'); return; }
+      await refreshPresetCatalog();
+      this.renderPresetManager();
+      showToast('已加载预设：' + currentPreset.name, 'ok');
+    },
+    renderPresetManager: function() {
+      if (!currentPreset) return;
+      var K = window.KenshiPresets;
+      var sel = document.getElementById('stPresetSelect');
+      if (sel) {
+        sel.innerHTML = presetCatalog.map(function(p) {
+          return '<option value="' + esc(p.id) + '"' + (p.id === currentPreset.id ? ' selected' : '') + '>' +
+            esc(p.name) + (p.builtin ? '（内置）' : '（自定义）') + '</option>';
+        }).join('');
+      }
+      var label = document.getElementById('stPresetCurrentLabel');
+      if (label) label.innerHTML = '当前预设：<strong style="color:var(--accent);">' + esc(currentPreset.name) + '</strong>' +
+        (currentPreset.builtin ? ' <span class="mvu-badge ok">内置·只读底稿</span>' : ' <span class="mvu-badge ok">自定义</span>') +
+        (presetDirty ? ' <span class="mvu-badge err">有未保存修改</span>' : '');
+      var nameEl = document.getElementById('stPresetName'); if (nameEl) nameEl.value = currentPreset.name || '';
+      var descEl = document.getElementById('stPresetDesc'); if (descEl) descEl.value = currentPreset.description || '';
+      var p = currentPreset.parameters || {};
+      ['stPresetTemperature','stPresetTopP','stPresetFrequencyPenalty','stPresetPresencePenalty','stPresetMaxTokens','stPresetLoreBudget','stPresetHistoryTurns'].forEach(function(id, idx) {
+        var key = ['temperature','topP','frequencyPenalty','presencePenalty','maxTokens','loreBudget','historyTurns'][idx];
+        var el = document.getElementById(id); if (el) el.value = p[key] !== undefined ? p[key] : '';
+      });
+      var delBtn = document.getElementById('stPresetDeleteBtn'); if (delBtn) delBtn.disabled = !!currentPreset.builtin;
+      this.renderPresetPromptList();
+      this.fillPresetPromptEditor();
+    },
+    renderPresetPromptList: function() {
+      if (!currentPreset) return;
+      var K = window.KenshiPresets;
+      var ordered = K.sortedPrompts(currentPreset);
+      if (!presetEditingId || !ordered.some(function(p) { return p.id === presetEditingId; })) presetEditingId = ordered.length ? ordered[0].id : null;
+      var el = document.getElementById('stPresetPromptList');
+      if (!el) return;
+      el.innerHTML = ordered.map(function(p) {
+        var isMarker = !!p.marker;
+        var badgeCls = isMarker ? 'dynamic' : (p.role === 'system' ? 'sys' : (p.role === 'user' ? 'usr' : 'ast'));
+        var badge = isMarker ? ('动态 · ' + p.marker) : p.role;
+        var cls = 'preset-prompt-row' + (p.id === presetEditingId ? ' active' : '') + (p.enabled === false ? ' off' : '');
+        return '<div class="' + cls + '" data-prompt-id="' + esc(p.id) + '">' +
+          '<input type="checkbox" title="启用/停用此提示词" ' + (p.enabled !== false ? 'checked' : '') + ' onchange="ST.ui.togglePresetPrompt(\'' + escJsStr(p.id) + '\', this.checked)">' +
+          '<span class="preset-order" title="排序权重，小号在前">' + esc(p.order) + '</span>' +
+          '<span class="preset-pname">' + esc(p.name) + '</span>' +
+          '<span class="preset-badge ' + badgeCls + '">' + esc(badge) + '</span>' +
+          '<button class="btn btn-outline btn-sm" onclick="ST.ui.editPresetPrompt(\'' + escJsStr(p.id) + '\')">编辑</button>' +
+          '</div>';
+      }).join('') || '<div class="form-hint">没有提示词块，点击「+ 新增提示词」。</div>';
+    },
+    fillPresetPromptEditor: function() {
+      if (!currentPreset) return;
+      var p = currentPreset.prompts.find(function(x) { return x.id === presetEditingId; });
+      var nameEl = document.getElementById('stPresetPromptName');
+      var roleEl = document.getElementById('stPresetPromptRole');
+      var orderEl = document.getElementById('stPresetPromptOrder');
+      var contentEl = document.getElementById('stPresetPromptContent');
+      var hintEl = document.getElementById('stPresetMarkerHint');
+      var delBtn = document.getElementById('stPresetPromptDeleteBtn');
+      var applyBtn = document.getElementById('stPresetPromptApplyBtn');
+      if (!p) {
+        if (nameEl) { nameEl.value = ''; nameEl.disabled = true; }
+        if (roleEl) roleEl.disabled = true;
+        if (orderEl) orderEl.value = ''; if (orderEl) orderEl.disabled = true;
+        if (contentEl) { contentEl.value = ''; contentEl.disabled = true; }
+        if (hintEl) hintEl.textContent = '从左侧选择一个提示词块。';
+        if (delBtn) delBtn.disabled = true;
+        if (applyBtn) applyBtn.disabled = true;
+        return;
+      }
+      var isMarker = !!p.marker;
+      var markerHelp = {
+        worldInfoBefore: '动态注入：按关键词/常驻从世界书检索，位置 before_char 的条目（只读内容，可改排序或开关）。',
+        worldInfoAfter: '动态注入：按关键词/常驻从世界书检索，位置 after_char 的条目（只读内容，可改排序或开关）。',
+        state: '动态注入：当前存档的 stat_data 实时 JSON；模型据此推演，勿手动删除。',
+        chatHistory: '动态注入：按“携带最近对话楼层数”注入历史消息，只含可见剧情，自动剥离旧 <update> 标签。'
+      };
+      if (nameEl) { nameEl.value = p.name || ''; nameEl.disabled = isMarker; }
+      if (roleEl) { roleEl.value = isMarker ? 'system' : (p.role || 'system'); roleEl.disabled = isMarker; }
+      if (orderEl) { orderEl.value = p.order; orderEl.disabled = false; }
+      if (contentEl) {
+        contentEl.value = isMarker ? '' : (p.content || '');
+        contentEl.disabled = isMarker;
+        contentEl.placeholder = isMarker ? '此块由前端动态注入，不需要填写内容。' : '输入提示词内容…';
+      }
+      if (hintEl) hintEl.textContent = isMarker ? markerHelp[p.marker] || '动态注入块' : ('普通提示词 · identifier: ' + p.identifier + '（生效顺序由 order 数字决定，可配置 role）');
+      if (delBtn) delBtn.disabled = p.deletable === false;
+      if (applyBtn) applyBtn.disabled = false;
+      var idEl = document.getElementById('stPresetPromptId'); if (idEl) idEl.value = p.id;
+    },
+    editPresetPrompt: function(id) {
+      presetEditingId = id;
+      this.renderPresetPromptList();
+      this.fillPresetPromptEditor();
+    },
+    togglePresetPrompt: function(id, checked) {
+      if (!currentPreset) return;
+      var p = currentPreset.prompts.find(function(x) { return x.id === id; });
+      if (!p) return;
+      p.enabled = !!checked;
+      presetDirty = true;
+      this.renderPresetPromptList();
+      this.fillPresetPromptEditor();
+      var lbl = document.getElementById('stPresetCurrentLabel');
+      if (lbl) lbl.innerHTML = '当前预设：<strong style="color:var(--accent);">' + esc(currentPreset.name) + '</strong> ' + (currentPreset.builtin ? '<span class="mvu-badge ok">内置预设</span>' : '<span class="mvu-badge ok">自定义</span>') + ' <span class="mvu-badge err">有未保存修改</span>';
+    },
+    newPresetPrompt: function() {
+      if (!currentPreset) return;
+      var K = window.KenshiPresets;
+      var maxOrder = currentPreset.prompts.reduce(function(m, p) { return Math.max(m, Number(p.order) || 0); }, 0);
+      var id = K.newId('prompt');
+      var p = K.normalizePrompt({ id: id, identifier: id, name: '新提示词 ' + (currentPreset.prompts.length + 1), role: 'system', order: maxOrder + 10, enabled: true, builtin: false, deletable: true, marker: '', content: '' }, currentPreset.prompts.length);
+      currentPreset.prompts.push(p);
+      presetEditingId = id;
+      presetDirty = true;
+      this.renderPresetPromptList();
+      this.fillPresetPromptEditor();
+      var el = document.getElementById('stPresetPromptName'); if (el) el.focus();
+    },
+    applyPresetPromptChanges: function(opts) {
+      opts = opts || {};
+      if (!currentPreset) return false;
+      var p = currentPreset.prompts.find(function(x) { return x.id === presetEditingId; });
+      if (!p) return false;
+      var nameEl = document.getElementById('stPresetPromptName');
+      var roleEl = document.getElementById('stPresetPromptRole');
+      var orderEl = document.getElementById('stPresetPromptOrder');
+      var contentEl = document.getElementById('stPresetPromptContent');
+      if (!p.marker) {
+        var nm = nameEl ? nameEl.value.trim() : '';
+        if (!nm) { showToast('提示词名称不能为空', 'err'); return false; }
+        p.name = nm;
+        p.role = roleEl && ['system','user','assistant'].indexOf(roleEl.value) !== -1 ? roleEl.value : 'system';
+        p.content = contentEl ? contentEl.value : '';
+      }
+      var ord = Number(orderEl ? orderEl.value : p.order);
+      if (!Number.isFinite(ord)) { showToast('排序必须是数字', 'err'); return false; }
+      p.order = ord;
+      presetDirty = true;
+      this.renderPresetPromptList();
+      this.fillPresetPromptEditor();
+      var lbl = document.getElementById('stPresetCurrentLabel');
+      if (lbl) lbl.innerHTML = '当前预设：<strong style="color:var(--accent);">' + esc(currentPreset.name) + '</strong> ' + (currentPreset.builtin ? '<span class="mvu-badge ok">内置预设</span>' : '<span class="mvu-badge ok">自定义</span>') + ' <span class="mvu-badge err">有未保存修改</span>';
+      if (!opts.silent) showToast('提示词修改已写入当前预设草稿；点击「保存当前预设」后持久化', 'ok');
+      return true;
+    },
+    deletePresetPrompt: function() {
+      if (!currentPreset || !presetEditingId) return;
+      var idx = currentPreset.prompts.findIndex(function(x) { return x.id === presetEditingId; });
+      if (idx === -1) return;
+      var p = currentPreset.prompts[idx];
+      if (p.deletable === false || p.marker || p.builtin) { showToast('这个动态/内置块不能删除，可以停用或修改排序', 'err'); return; }
+      if (!confirm('删除提示词块「' + p.name + '」？')) return;
+      currentPreset.prompts.splice(idx, 1);
+      presetEditingId = null;
+      presetDirty = true;
+      this.renderPresetPromptList();
+      this.fillPresetPromptEditor();
+      showToast('提示词块已从草稿删除', 'ok');
+    },
+    saveCurrentPreset: async function() {
+      if (!currentPreset) return;
+      if (!this.applyPresetPromptChanges({ silent: true })) return;
+      var K = window.KenshiPresets;
+      var num = function(id, fallback) {
+        var el = document.getElementById(id);
+        if (!el || String(el.value).trim() === '') return fallback;
+        var n = Number(el.value);
+        return Number.isFinite(n) ? n : fallback;
+      };
+      var params = {
+        temperature: num('stPresetTemperature', currentPreset.parameters.temperature),
+        topP: num('stPresetTopP', currentPreset.parameters.topP),
+        frequencyPenalty: num('stPresetFrequencyPenalty', currentPreset.parameters.frequencyPenalty),
+        presencePenalty: num('stPresetPresencePenalty', currentPreset.parameters.presencePenalty),
+        maxTokens: Math.max(64, Math.round(num('stPresetMaxTokens', currentPreset.parameters.maxTokens))),
+        loreBudget: Math.max(0, Math.round(num('stPresetLoreBudget', currentPreset.parameters.loreBudget))),
+        historyTurns: Math.max(0, Math.round(num('stPresetHistoryTurns', currentPreset.parameters.historyTurns)))
+      };
+      if (currentPreset.builtin) {
+        var suggested = currentPreset.name + ' · 自定义';
+        var newName = prompt('内置预设不会被覆盖。另存为自定义副本，输入名称：', suggested);
+        if (!newName || !newName.trim()) return;
+        currentPreset = K.clone(currentPreset);
+        currentPreset.id = K.newId('preset');
+        currentPreset.builtin = false;
+        settings.customSystemPrompt = ''; // migrated into the custom prompt block above
+        currentPreset.name = newName.trim();
+        currentPreset.prompts.forEach(function(p) { p.builtin = false; if (!p.marker) p.deletable = true; });
+      } else {
+        var nmEl = document.getElementById('stPresetName');
+        var nm = nmEl ? nmEl.value.trim() : '';
+        if (!nm) { showToast('预设名称不能为空', 'err'); return; }
+        currentPreset.name = nm;
+        var descEl = document.getElementById('stPresetDesc');
+        currentPreset.description = descEl ? descEl.value.trim() : '';
+      }
+      currentPreset.parameters = params;
+      await idb.put('presets', K.clone(currentPreset));
+      settings.activePresetId = currentPreset.id;
+      applyPresetParametersToSettings(params);
+      saveSettings(settings);
+      presetDirty = false;
+      await refreshPresetCatalog();
+      this.renderPresetManager();
+      showToast('预设已保存：' + currentPreset.name, 'ok');
+    },
+    deleteSelectedPreset: async function() {
+      if (!currentPreset || currentPreset.builtin) { showToast('内置预设不能删除', 'err'); return; }
+      if (!confirm('删除预设「' + currentPreset.name + '」？')) return;
+      await idb.del('presets', currentPreset.id);
+      await loadPresetRuntime('builtin_wasteland');
+      await refreshPresetCatalog();
+      this.renderPresetManager();
+      showToast('已删除预设并回到内置标准预设', 'ok');
+    },
+    exportPreset: function() {
+      if (!currentPreset) return;
+      var blob = new Blob([JSON.stringify(window.KenshiPresets.toSTPreset(currentPreset), null, 2)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'kenshi_preset_' + String(currentPreset.name || 'preset').replace(/[\\/:*?"<>|]/g, '_') + '.json';
+      a.click();
+      showToast('已导出 ST 风格预设 JSON', 'ok');
+    },
+    importPreset: function() {
+      var inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.json,application/json';
+      inp.onchange = async function(ev) {
+        var f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        try {
+          var obj = JSON.parse(await f.text());
+          var res = window.KenshiPresets.fromSTPreset(obj, window.KENSHI_CARD_META, window.KENSHI_MVU_RULES);
+          await idb.put('presets', window.KenshiPresets.clone(res.preset));
+          await loadPresetRuntime(res.preset.id);
+          await refreshPresetCatalog();
+          ST.ui.renderPresetManager();
+          if (res.warnings.length) alert('预设已导入并自动适配：\n\n' + res.warnings.join('\n'));
+          showToast('已导入预设：' + res.preset.name, 'ok');
+        } catch (e) { showToast('导入预设失败：' + e.message, 'err'); }
+      };
+      inp.click();
+    },
+
+    // --- MVU 变量浏览器 ---
+    openMvuViewer: function() {
+      document.getElementById('stMvuJsonView').textContent = JSON.stringify(varMgr.getState(), null, 2);
+      document.getElementById('stMvuModal').style.display = 'flex';
+    },
+    closeMvuViewer: function() { document.getElementById('stMvuModal').style.display = 'none'; },
+    runManualMvu: async function() {
+      var cmd = document.getElementById('stMvuCmdInput').value.trim();
+      if (!cmd) return;
+      var report = varMgr.applyMvuUpdate(cmd);
+      document.getElementById('stMvuJsonView').textContent = JSON.stringify(varMgr.getState(), null, 2);
+      var s = chatMgr.getActive();
+      if (s) await chatMgr.saveSession(s);
+      if (report.errors.length) {
+        showToast('失败 ' + report.errors.length + ' 条：' + report.errors[0], 'err');
+      } else {
+        showToast('成功执行 ' + report.applied.length + ' 条 MVU 命令', 'ok');
+      }
+      renderAll();
+    },
+    exportMvuJson: function() {
+      var blob = new Blob([JSON.stringify(varMgr.getState(), null, 2)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'kenshi_stat_data.json';
+      a.click();
+    },
+    importMvuJson: function() {
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.json,application/json';
+      inp.onchange = async function(ev) {
+        var f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        try {
+          var obj = JSON.parse(await f.text());
+          varMgr.setState(obj, false);
+          var s = chatMgr.getActive();
+          if (s) await chatMgr.saveSession(s);
+          document.getElementById('stMvuJsonView').textContent = JSON.stringify(obj, null, 2);
+          renderAll();
+          showToast('已导入 stat_data', 'ok');
+        } catch (e) { showToast('导入失败：' + e.message, 'err'); }
+      };
+      inp.click();
+    },
+
+    // --- 存档管理 ---
+    openArchiveManager: function() {
+      var el = document.getElementById('stArchiveList');
+      el.innerHTML = chatMgr.sessions.map(function(s) {
+        var active = s.id === chatMgr.activeId;
+        return '<div class="archive-row ' + (active ? 'active' : '') + '">' +
+          '<div><strong>' + esc(s.title) + '</strong><div class="archive-meta">' + s.messages.length + ' 楼 · ' + new Date(s.updatedAt || s.createdAt).toLocaleString('zh-CN') + '</div></div>' +
+          '<div class="btn-row">' +
+            (active ? '<span class="mvu-badge ok">当前</span>' : '<button class="btn btn-outline btn-sm" onclick="ST.ui.switchArchive(\'' + s.id + '\')">切换</button>') +
+            '<button class="btn btn-danger btn-sm" onclick="ST.ui.deleteArchive(\'' + s.id + '\')">删除</button>' +
+          '</div>' +
+        '</div>';
+      }).join('') || '<div class="form-hint">暂无存档</div>';
+      document.getElementById('stArchiveModal').style.display = 'flex';
+    },
+    closeArchiveManager: function() { document.getElementById('stArchiveModal').style.display = 'none'; },
+    switchArchive: async function(id) {
+      await chatMgr.switchTo(id);
+      this.closeArchiveManager();
+      enterGame();
+      window.switchView('story');
+      showToast('已切换存档', 'ok');
+    },
+    deleteArchive: async function(id) {
+      if (!confirm('确定删除这个存档吗？')) return;
+      await chatMgr.deleteSession(id);
+      renderAll();
+      if (!chatMgr.getActive()) { this.closeArchiveManager(); showStartScreen(); }
+      else this.openArchiveManager();
+    },
+    cleanAllArchives: async function() {
+      if (!confirm('确定清空全部存档并回到标题画面？')) return;
+      await idb.clear('chats');
+      chatMgr.sessions = [];
+      chatMgr.activeId = null;
+      try { localStorage.removeItem(STORAGE_PREFIX + 'active_session'); } catch (e) {}
+      varMgr.setState({}, true);
+      this.closeArchiveManager();
+      showStartScreen();
+      renderAll();
+      showToast('已清空全部存档', 'ok');
+    },
+    exportActiveArchive: function() {
+      var s = chatMgr.getActive();
+      if (!s) { showToast('当前没有可导出的存档', 'err'); return; }
+      var blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'kenshi_save_' + (s.openingId || 'game') + '_' + Date.now() + '.json';
+      a.click();
+      showToast('已导出当前存档 JSON', 'ok');
+    },
+    importArchive: function() {
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.json,application/json';
+      inp.onchange = async function(ev) {
+        var f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        try {
+          var obj = JSON.parse(await f.text());
+          if (!obj || !Array.isArray(obj.messages) || !obj.stat_data) {
+            throw new Error('存档格式无效（缺少 messages 或 stat_data）');
+          }
+          obj.id = 'kenshi_imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+          obj.updatedAt = Date.now();
+          await idb.put('chats', obj);
+          await chatMgr.loadAll();
+          await chatMgr.switchTo(obj.id);
+          ST.ui.closeArchiveManager();
+          enterGame();
+          window.switchView('story');
+          showToast('已导入存档：' + (obj.title || obj.id), 'ok');
+        } catch (e) {
+          showToast('导入存档失败：' + e.message, 'err');
+        }
+      };
+      inp.click();
+    },
+
+    // --- 楼层历史抽屉 ---
+    toggleHistory: function() {
+      var drawer = document.getElementById('stHistoryDrawer');
+      var overlay = document.getElementById('stHistoryOverlay');
+      var opening = !drawer.classList.contains('open');
+      drawer.classList.toggle('open', opening);
+      overlay.classList.toggle('open', opening);
+      if (opening) {
+        var s = chatMgr.getActive();
+        var listEl = document.getElementById('stHistoryList');
+        if (!s || !s.messages.length) {
+          listEl.innerHTML = '<div class="form-hint">暂无历史楼层</div>';
+          return;
+        }
+        listEl.innerHTML = s.messages.map(function(m, idx) {
+          var preview = String(m.content || '').slice(0, 60).replace(/\n/g, ' ');
+          return '<div class="history-item">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">' +
+              '<strong style="color:var(--accent);">#' + (idx + 1) + ' ' + (m.role === 'user' ? '玩家' : '主持') + '</strong>' +
+              '<button class="btn btn-outline btn-sm" onclick="ST.ui.rollback(' + idx + ')">回退至此</button>' +
+            '</div>' +
+            '<div style="color:var(--text-secondary);">' + esc(preview) + '</div>' +
+          '</div>';
+        }).join('');
+      }
+    },
+    rollback: async function(idx) {
+      if (!confirm('确定回退到第 #' + (idx + 1) + ' 楼？（之后的楼层将被截断并恢复当时变量快照）')) return;
+      await chatMgr.rollbackToMessage(idx);
+      this.toggleHistory();
+      renderAll();
+      showToast('已回退到 #' + (idx + 1) + ' 楼', 'ok');
+    }
+  };
+
+  // ==================== 全局导出 & 初始化 ====================
+  window.ST = {
+    bus: bus,
+    idb: idb,
+    varMgr: varMgr,
+    loreEngine: loreEngine,
+    parser: parser,
+    assembler: assembler,
+    router: router,
+    chat: chatMgr,
+    ui: ST_UI,
+    getPreset: function() { return currentPreset && window.KenshiPresets ? window.KenshiPresets.clone(currentPreset) : null; },
+    getSettings: function() { return settings; },
+    equipment: {
+      classify: classifyEquipmentName,
+      equipWeapon: equipWeaponInState,
+      unequipWeapon: unequipWeaponInState,
+      equipArmor: equipArmorInState,
+      unequipArmor: unequipArmorInState,
+      armorSlots: EQUIPMENT_ARMOR_SLOTS.slice()
+    }
+  };
+
+  window.switchView = function(viewName) {
+    document.querySelectorAll('.view-panel').forEach(function(p) { p.classList.remove('active'); });
+    document.querySelectorAll('.nav-item').forEach(function(b) { b.classList.remove('active'); });
+    var panel = document.getElementById('view-' + viewName);
+    var btn = document.querySelector('.nav-item[data-view="' + viewName + '"]');
+    if (panel) panel.classList.add('active');
+    if (btn) btn.classList.add('active');
+    document.getElementById('sidebar').classList.remove('open');
+    if (viewName === 'status') renderStatus();
+    if (viewName === 'skills') renderSkills();
+    if (viewName === 'social') renderSocial();
+    if (viewName === 'map') renderMap();
+  };
+
+  window.toggleSidebar = function() {
+    document.getElementById('sidebar').classList.toggle('open');
+  };
+
+  window.sendMessage = sendMessage;
+
+  bus.on('vars:changed', function() {
+    renderStatBar();
+    renderStatus();
+    renderSkills();
+    renderSocial();
+    renderMap();
+  });
+
+  async function init() {
+    renderQuickActions();
+    try {
+      await idb.open();
+      await loadActivePromptSettings();
+      var savedLore = await idb.get('lorebooks', 'active_lorebook');
+      if (savedLore && Array.isArray(savedLore.entries) && savedLore.entries.length) {
+        loreEngine.setEntries(savedLore.entries, savedLore.name || '');
+      } else {
+        loreEngine.loadDefault();
+        await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries });
+      }
+      // Legacy card_initvar cache is ignored: new games always use the corrected base plus structured opening overrides.
+      await chatMgr.loadAll();
+      // The title screen is now the entry point. No session is created until the player finishes character creation.
+    } catch (e) {
+      console.warn('[Init] IndexedDB 降级:', e);
+      loreEngine.loadDefault();
+      if (!currentPreset) currentPreset = getDefaultPresetObject();
+      settings.activePresetId = currentPreset.id;
+      saveSettings(settings);
+      varMgr.setState(varMgr.buildInitialForOpening(window.KENSHI_OPENINGS[0]), true);
+      showToast('本地数据库初始化异常，已使用内存模式', 'err');
+    }
+    renderAll();
+    showStartScreen();
+  }
+
+  // 点击弹窗遮罩或按 Escape 关闭弹窗/抽屉
+  document.addEventListener('click', function(ev) {
+    if (ev.target && ev.target.classList && ev.target.classList.contains('modal-overlay')) {
+      ev.target.style.display = 'none';
+    }
+  });
+  document.addEventListener('keydown', function(ev) {
+    if (ev.key === 'Escape') {
+      document.querySelectorAll('.modal-overlay').forEach(function(m) { m.style.display = 'none'; });
+      var dr = document.getElementById('stHistoryDrawer');
+      var ov = document.getElementById('stHistoryOverlay');
+      if (dr) dr.classList.remove('open');
+      if (ov) ov.classList.remove('open');
+    }
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
