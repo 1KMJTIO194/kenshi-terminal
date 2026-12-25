@@ -1,0 +1,31 @@
+# Dependencies (not required by the static site)
+node_modules/
+
+# Secrets and local environment
+.env
+.env.*
+*.local
+*.secret
+secrets/
+
+# Logs / temporary files
+*.log
+*.tmp
+*.temp
+
+# Local backups (keep these outside the published repository)
+*.bak
+*.bak-*
+*.backup
+*.zip
+backup/
+backups/
+*.orig
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp

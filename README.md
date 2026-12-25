@@ -1,0 +1,151 @@
+# Kenshi 大陆 · 废土终端
+
+一个纯前端的 AI 互动文字 RPG。你选择官方开局、自定义角色，以《Kenshi（剑士）》风格的废土世界为舞台，让 AI 主持人根据实时角色状态和世界书继续生成剧情。
+
+> 不需要安装依赖，不需要后端，也没有构建步骤。把本目录放到任意静态网站托管即可分享。
+
+## 在线游玩
+
+仓库部署到 GitHub Pages 后，访问：
+
+```text
+https://<你的GitHub用户名>.github.io/<仓库名>/
+```
+
+例如仓库叫 `kenshi-terminal`：
+
+```text
+https://yourname.github.io/kenshi-terminal/
+```
+
+## 功能
+
+- **开始页面**：`开始游戏`（继续存档）、`新的游戏`、`读取存档`、`设置` 四个入口。
+- **13 个开局**：12 条官方开局 + 1 条自定义【SSS】挑战。点击开局会展开难度、风格、出生地、初始角色、初始开币、武装、详细背景等资料。
+- **两步角色创建**：先看开局详情，再到独立页面填写姓名、性别、年龄、外貌和性格。
+- **两级种族选择**：人类（绿原之子 / 焦土之子）、沙克族、蜂巢族（王子 / 兵蜂 / 工蜂）、骨人。
+- **随种族变化的初始状态**：角色创建后自动写入种族对应的七部位生命上限、特性等 MVU 初始变量。
+- **装备管理**：游戏内的武器和护甲可以卸下进入行囊，也可以从行囊重新装备；主武器、副武器、七个护甲槽分别记录，替换时旧装备回到行囊。
+- **实时 MVU 状态**：生命、七部位血量、饱食、疲劳、开币（Cats）、装备、物品、技能、声望、任务、人际关系等随剧情更新，并保存每回合快照。
+- **地图**：读取 MVU 中的当前位置和 `人际关系[*].位置`，显示当前地点的 NPC、外貌与想法。
+- **SillyTavern 风格预设**：提示词分块启停、排序、单独编辑，采样参数随预设保存；内置标准预设不可覆盖，支持副本、导入导出 ST Chat Completion 风格 JSON。
+- **SillyTavern 风格世界书**：关键词、辅助关键词、常驻/停用、顺序、概率、正文预览与完整内容；支持 ST World Info JSON 和 Character Book 导入、导出。
+- **本地存档**：IndexedDB 保存所有会话与变量快照，支持读取、切换、删除、导入和导出。
+
+## 使用前配置
+
+打开网页后点击首页的「设置」，切到 **API 配置**，填写：
+
+- **API Base URL**：兼容 OpenAI `/chat/completions` 的接口，默认是 `https://api.deepseek.com/v1`
+- **API Key**：你自己的密钥
+- **模型名**：例如 `deepseek-chat`
+
+也可以点「自动检测」尝试读取 `/models`；若接口不支持浏览器跨域请求，就直接手动填写模型名称。
+
+保存后，在首页点「新的游戏」→ 选择开局并点击详情 →「下一步：填写角色档案」→ 选择种族和分支 → 完成创建。
+
+> **API Key 只会保存在你自己的浏览器里，不会写进仓库或发送给本项目作者。**  
+> 本项目没有自己的后端，浏览器会直接向你在设置中填写的 API 服务发起请求。因此不要把自己的 Key 写进代码；别人部署后也需要各自配置自己的 Key。
+
+如果接口返回浏览器 CORS 错误，请换用允许浏览器直连的 OpenAI 兼容服务，或由部署者另行提供代理。
+
+## 本地运行
+
+直接双击 `index.html` 通常也能用，但某些浏览器对 `file://` 的存储和网络请求限制较多。更推荐在本目录打开终端后运行任意静态文件服务器，例如：
+
+```powershell
+# Python 3
+python -m http.server 8080
+```
+
+或 Node.js 已安装时：
+
+```powershell
+npx serve .
+```
+
+然后打开 `http://localhost:8080/`。
+
+## 存档与隐私
+
+- 存档保存在浏览器的 **IndexedDB**，不同玩家、不同浏览器、不同设备互不相通。
+- 清理浏览器站点数据会丢失存档；建议在「存档」弹窗定期点击「导出当前存档」。
+- 「导出当前存档」会生成 JSON；换设备时在新设备上点「导入存档 JSON」。
+- 游戏本身不上传数据到第三方，只有你配置的 AI API 会收到对话请求和组装后的提示词。
+- API Key 只由当前浏览器保存，部署到 GitHub Pages 时不会随仓库公开。
+
+## 部署到 GitHub Pages
+
+1. 在 GitHub 新建一个公开仓库，例如 `kenshi-terminal`。
+2. 把本目录的以下内容上传到**仓库根目录**（保持目录结构）：
+   - `index.html`
+   - `css/`
+   - `js/`
+   - `tests/`（可选，用于测试）
+   - `.nojekyll`
+   - `.gitignore`
+   - `README.md`
+3. 打开仓库的 **Settings → Pages**。
+4. **Build and deployment → Source** 选 `Deploy from a branch`。
+5. Branch 选 `main`，Folder 选 `/(root)`，保存。
+6. 等待约 1–2 分钟，GitHub 会给出站点地址：`https://<用户名>.github.io/<仓库名>/`。
+
+本项目使用相对路径加载 CSS 和 JS，不需要配置根路径或构建命令。`.nojekyll` 让 GitHub Pages 直接按静态文件发布，不经过 Jekyll 处理。
+
+也可以把同一目录上传到 Cloudflare Pages、Netlify 或任意支持静态文件的服务器。
+
+### 手动上传与 Git 命令
+
+如果使用 Git：
+
+```powershell
+cd D:\kenshi-terminal
+git init -b main
+git add .
+git commit -m "Initial release: Kenshi wasteland terminal"
+git remote add origin https://github.com/<你的用户名>/<仓库名>.git
+git push -u origin main
+```
+
+不要把 API Key、`.env`、备份目录、个人存档、浏览器用户数据上传到仓库。`.gitignore` 已忽略常见的本地依赖、日志和备份文件。
+
+## 运行测试
+
+需要本机有 Node.js，不需要 npm install：
+
+```powershell
+node tests/mvu-test.js
+node tests/preset-test.js
+node tests/game-feature-test.js
+```
+
+三套测试分别覆盖 MVU 引擎与开局数据、SillyTavern 风格预设模型、静态数据与界面契约。
+
+## 项目结构
+
+```text
+kenshi-terminal/
+├── index.html               # 页面结构、标题页、角色创建页、设置与各类弹窗
+├── css/style.css            # 铁锈/沙土/琥珀色主题与响应式布局
+├── js/
+│   ├── kenshi-yaml.js       # 无依赖 YAML 子集解析器（解析 [initvar]）
+│   ├── kenshi-mvu.js        # MVU 变量命令引擎
+│   ├── kenshi-data.js       # 种族、开局、图鉴、世界书、默认协议等静态数据
+│   ├── kenshi-presets.js    # SillyTavern 风格提示词预设模型
+│   └── app.js               # 页面控制、状态、提示词装配、AI 请求与存档
+├── tests/                   # Node 测试
+├── .gitignore
+├── .nojekyll
+└── README.md
+```
+
+## 说明与限制
+
+- 目前 AI 生成的剧情取决于你所使用的模型；不同模型对中文叙事和 MVU 命令的稳定程度不同。
+- 世界书目前内置精炼版；导入完整的 73k 字装备表时该超大条目默认只读，不参与自动注入，以免超出上下文预算。
+- 目前已支持种族部位血量、装备操作、预设、世界书、地图等；手动战术战斗系统尚未实装。
+- 浏览器建议使用最新版 Chrome / Edge。
+
+## License
+
+本仓库当前未附带开源许可证；如果公开给其他人复用，建议在 GitHub 仓库中补充一个 `LICENSE` 文件。

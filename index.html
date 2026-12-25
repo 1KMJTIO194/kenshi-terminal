@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kenshi 废土终端 · 互动文字 RPG</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="pre-game">
+
+<!-- ===== 开始页面：kenshi大陆 ===== -->
+<div id="startScreen" class="start-screen">
+  <div class="start-scan"></div>
+  <div class="start-panel">
+    <div class="start-kicker">WASTELAND TERMINAL // KENSHI UNIVERSE</div>
+    <h1 class="start-title">kenshi大陆</h1>
+    <p class="start-sub">尘埃之下，众生如蚁；没有英雄，只有活下去的人。<br>在这片弱肉强食的废土，你要成为谁？</p>
+    <div class="start-rule"><span></span><i>◆</i><span></span></div>
+    <nav class="start-actions" aria-label="主菜单">
+      <button id="startContinueBtn" class="start-btn primary" onclick="ST.ui.startContinue()"><span class="start-btn-label">开始游戏</span><span class="start-btn-sub" id="startContinueHint">继续上次存档</span></button>
+      <button class="start-btn" onclick="ST.ui.startNewGame()"><span class="start-btn-label">新的游戏</span><span class="start-btn-sub">选择开局 · 创建角色 · 初始化 MVU 变量</span></button>
+      <button class="start-btn" onclick="ST.ui.openArchiveManager()"><span class="start-btn-label">读取存档</span><span class="start-btn-sub">查看本地存档，切换或导入</span></button>
+      <button class="start-btn" onclick="ST.ui.openSettings()"><span class="start-btn-label">设置</span><span class="start-btn-sub">API · 模型 · 上下文与标签协议</span></button>
+    </nav>
+    <div class="start-foot">文字 RPG · SillyTavern 风格预设与世界书 · 本地 IndexedDB 存档 · MVU 实时变量</div>
+  </div>
+</div>
+
+<!-- ===== 角色创建页面（由「新的游戏」进入）：01 开局 → 02 角色档案 ===== -->
+<div id="creationScreen" class="creation-screen" style="display:none;">
+  <div class="creation-shell">
+    <header class="creation-header">
+      <div>
+        <div class="start-kicker">CHARACTER FORGE // WASTELAND ORIGIN</div>
+        <h1>角色创建 <span>· kenshi大陆</span></h1>
+        <p>先选择你的开局并查看详细介绍，再进入独立的「填写角色档案」页面。完成时会把「开局覆盖 + 角色信息」合并并写入初始 MVU 变量。</p>
+      </div>
+      <button class="btn btn-outline" onclick="ST.ui.closeCharacterCreation()">← 返回标题</button>
+    </header>
+
+    <div class="creation-progress" aria-label="角色创建步骤">
+      <span class="creation-progress-step active" id="creationProgressOpening"><b>01</b> 选择开局</span>
+      <span class="creation-progress-line"></span>
+      <span class="creation-progress-step" id="creationProgressProfile"><b>02</b> 填写角色档案</span>
+    </div>
+
+    <section id="creationOpeningStep" class="creation-step">
+      <div class="creation-step-head"><span class="step-no">01</span><h2>选择开局</h2><span>12 条官方命运线 + 1 条特殊挑战，共 13 个开局，各有不同的起点、装备与代价。点击后会在下方显示详细开局信息。</span></div>
+      <div class="opening-grid creation-opening-grid" id="creationOpeningGrid"></div>
+      <div id="creationDetails" class="creation-details" style="display:none;">
+        <div class="creation-step-head"><span class="step-no">↳</span><h2>开局详情</h2><span>详细信息已展开；确认后可前往下一页填写角色档案</span></div>
+        <div class="panel-card creation-origin" id="creationOriginSummary"></div>
+      </div>
+    </section>
+
+    <section id="creationProfileStep" class="creation-step" style="display:none;">
+      <div class="creation-step-head"><span class="step-no">02</span><h2>填写角色档案</h2><span>角色名字、性别、种族、年龄等会写入 MVU 变量；种族先选大类，有分支时再选具体分支</span></div>
+      <div class="creation-columns">
+        <div class="creation-left">
+          <div class="panel-card creation-origin" id="creationProfileOrigin"></div>
+          <div class="panel-card creation-preview-card"><div id="creationMvuPreview"></div></div>
+        </div>
+        <div class="panel-card creation-form-card">
+          <div class="creation-form-row">
+            <div class="form-group"><label class="form-label" for="creationName">角色名字</label><input class="form-input" id="creationName" maxlength="24" placeholder="例如：林七" oninput="ST.ui.renderCreationPreview()"></div>
+            <div class="form-group"><label class="form-label" for="creationGender">性别</label><select class="form-select" id="creationGender" onchange="ST.ui.renderCreationPreview()"><option value="男">男</option><option value="女">女</option></select></div>
+          </div>
+          <div class="form-group race-picker-group">
+            <label class="form-label">种族类别</label>
+            <div id="creationRaceCategories" class="race-category-grid" role="radiogroup" aria-label="种族类别"></div>
+            <input type="hidden" id="creationRace" value="">
+            <div id="creationRaceBranchesWrap" class="race-branch-wrap" style="display:none;">
+              <div class="race-branch-title">该种族有多个分支，请选择具体分支：</div>
+              <div id="creationRaceBranches" class="race-branch-grid"></div>
+            </div>
+            <div id="creationRaceInfo" class="race-info-card" aria-live="polite"></div>
+          </div>
+          <div class="creation-form-row">
+            <div class="form-group"><label class="form-label" for="creationAge">年龄</label><input class="form-input" id="creationAge" type="number" min="1" max="200" value="20" oninput="ST.ui.renderCreationPreview()"></div>
+            <div></div>
+          </div>
+          <div class="form-group"><label class="form-label" for="creationLooks">外貌特征（选填）</label><input class="form-input" id="creationLooks" placeholder="例如：浅褐短发，左脸有一道旧疤" oninput="ST.ui.renderCreationPreview()"></div>
+          <div class="form-group"><label class="form-label" for="creationPersonality">性格与来路（选填）</label><textarea class="form-input" id="creationPersonality" rows="2" placeholder="例如：寡言、谨慎，不轻易相信商人" oninput="ST.ui.renderCreationPreview()"></textarea></div>
+          <div class="form-hint">选择种族时会按开局限制自动筛查不可用类别/分支；开局的装备、属性、声望、伤势等仍按原开局覆盖。</div>
+          <div class="btn-row" style="margin-top:16px;">
+            <button class="btn btn-accent" id="creationSubmitBtn" onclick="ST.ui.confirmCharacterCreation()">完成创建，进入废土 →</button>
+            <button class="btn btn-outline" onclick="ST.ui.backToCreationOpenings()">← 返回开局详情</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<button class="mobile-menu-btn" onclick="toggleSidebar()" aria-label="菜单">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+</button>
+
+<div class="app-container">
+  <!-- ===== 侧边栏 ===== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <h1>KENSHI 终端</h1>
+      <span>Wasteland Terminal · V1.0</span>
+    </div>
+    <nav class="sidebar-nav">
+      <button class="nav-item active" data-view="story" onclick="switchView('story')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        剧情日志
+      </button>
+      <button class="nav-item" data-view="status" onclick="switchView('status')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        生存状态
+      </button>
+      <button class="nav-item" data-view="skills" onclick="switchView('skills')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        属性与背包
+      </button>
+      <button class="nav-item" data-view="social" onclick="switchView('social')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M1 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/><circle cx="17" cy="9" r="3"/><path d="M23 21v-2a3 3 0 0 0-3-3h-1"/></svg>
+        人际关系
+      </button>
+      <button class="nav-item" data-view="map" onclick="switchView('map')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        地图
+      </button>
+    </nav>
+
+    <div class="sidebar-toolbar">
+      <button class="tool-btn" onclick="ST.ui.startNewGame()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        新的游戏 / 角色创建
+      </button>
+      <button class="tool-btn" onclick="ST.ui.openSettings()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        系统设置
+        <span class="api-status-dot off" id="stApiStatus" title="API 未配置"></span>
+      </button>
+      <button class="tool-btn" onclick="ST.ui.openLorebooks()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+        世界书
+      </button>
+      <button class="tool-btn" onclick="ST.ui.openPresets()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        预设管理
+      </button>
+      <button class="tool-btn" onclick="ST.ui.openMvuViewer()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        MVU 变量
+      </button>
+      <button class="tool-btn" onclick="ST.ui.openArchiveManager()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        存档管理
+      </button>
+      <button class="tool-btn" onclick="ST.ui.toggleHistory()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        楼层历史
+      </button>
+    </div>
+
+    <div class="sidebar-footer">
+      <span class="pulse-dot"></span> 终端在线 · MVU v2
+    </div>
+  </aside>
+
+  <!-- ===== 主内容区 ===== -->
+  <main class="main-content" id="mainContent">
+
+    <!-- 1. 剧情日志 -->
+    <div class="view-panel active" id="view-story">
+      <div class="section-header">
+        <h2>[ 剧情日志 ]</h2>
+        <span class="section-meta" id="storyStatus"></span>
+      </div>
+      <div class="stat-bar" id="statBar"></div>
+      <div class="summary-strip" id="latestSummaryStrip" style="display:none;"></div>
+      <div class="story-stream" id="storyContent"></div>
+    </div>
+
+    <!-- 2. 生存状态 -->
+    <div class="view-panel" id="view-status">
+      <div class="section-header">
+        <h2>[ 生存状态 ]</h2>
+        <span class="section-meta" id="statusLocationMeta"></span>
+      </div>
+      <div id="statusContent"></div>
+    </div>
+
+    <!-- 3. 属性与背包 -->
+    <div class="view-panel" id="view-skills">
+      <div class="section-header">
+        <h2>[ 属性与背包 ]</h2>
+        <span class="section-meta">点击物品或技能可生成玩家行动指令</span>
+      </div>
+      <div id="skillsContent"></div>
+    </div>
+
+    <!-- 4. 人际关系 -->
+    <div class="view-panel" id="view-social">
+      <div class="section-header">
+        <h2>[ 人际关系 ]</h2>
+        <span class="section-meta" id="socialCount"></span>
+      </div>
+      <div id="socialContent"></div>
+    </div>
+
+    <!-- 5. 地图：当前位置 NPC 由 MVU 人际关系变量实时生成 -->
+    <div class="view-panel" id="view-map">
+      <div class="section-header">
+        <h2>[ 地图 · 当前位置 ]</h2>
+        <span class="section-meta">由 MVU 变量生成 · 位置与人物随剧情刷新</span>
+      </div>
+      <div id="mapContent"></div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ===== 底部输入栏 ===== -->
+<div class="ai-chat-bar" id="aiChatBar">
+  <div class="ai-chat-input-wrap">
+    <div class="ai-quick-actions" id="quickActions"></div>
+    <div class="session-bar">
+      <span id="stCurrentSessionLabel" class="session-label"></span>
+      <button class="btn btn-outline btn-sm" onclick="ST.ui.startNewGame()">新的游戏</button>
+      <button class="btn btn-outline btn-sm" onclick="ST.ui.regenerateLast()" id="regenBtn">重生成</button>
+      <button class="btn btn-outline btn-sm" onclick="ST.ui.openArchiveManager()">存档</button>
+    </div>
+    <div class="ai-input-row">
+      <input type="text" class="ai-input" id="aiInput" placeholder="输入行动或对话（例：走进枢纽城酒吧打听消息）…" onkeydown="if(event.key==='Enter')sendMessage()">
+      <button class="btn btn-danger" id="stopBtn" onclick="ST.ui.stopGeneration()" style="display:none;">停止</button>
+      <button class="btn btn-accent" id="sendBtn" onclick="sendMessage()">发送</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 弹窗：系统设置 ===== -->
+<div id="stSettingsModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box" style="max-width:600px;">
+    <button class="modal-close" onclick="ST.ui.closeSettings()" aria-label="Close">×</button>
+    <h3 class="modal-title">系统设置</h3>
+    <div class="settings-tabs">
+      <button class="settings-tab active" onclick="ST.ui.switchSettingsTab('api')">API 配置</button>
+      <button class="settings-tab" onclick="ST.ui.switchSettingsTab('game')">上下文与提示</button>
+      <button class="settings-tab" onclick="ST.ui.switchSettingsTab('tags')">标签协议</button>
+    </div>
+    <div class="settings-tab-panel active" id="stSettingsTab-api">
+      <div class="form-group"><label class="form-label">API 模式</label>
+        <select class="form-select" id="stApiMode" onchange="ST.ui.onApiModeChange()">
+          <option value="single">单 API（仅主 API）</option>
+          <option value="dual">双 API（主 + 辅助回退）</option>
+        </select>
+      </div>
+      <div class="form-group"><label class="form-label">主 API Base URL</label><input class="form-input" id="stPrimaryUrl" placeholder="https://api.deepseek.com/v1"><div class="form-hint">兼容所有 OpenAI /chat/completions 接口；API Key 仅保存在本机浏览器。</div></div>
+      <div class="form-group"><label class="form-label">主 API Key</label><input class="form-input" id="stPrimaryKey" type="password" placeholder="sk-..."></div>
+      <div class="form-group">
+        <label class="form-label">主 API 模型</label>
+        <div class="input-action-row">
+          <input class="form-input" id="stPrimaryModel" list="stPrimaryModelList" placeholder="deepseek-chat">
+          <button type="button" class="btn btn-outline btn-sm" id="stPrimaryDetectBtn" onclick="ST.ui.detectModels('primary')">自动检测</button>
+        </div>
+        <datalist id="stPrimaryModelList"></datalist>
+        <select class="form-select" id="stPrimaryModelSelect" style="display:none;margin-top:6px;" onchange="ST.ui.pickDetectedModel('primary', this.value)"></select>
+        <div class="form-hint" id="stPrimaryModelHint">填写 Base URL 和 API Key 后点击「自动检测」，将请求 /models 接口列出可用模型。</div>
+      </div>
+      <div id="stSecondarySection" style="display:none;">
+        <hr class="hr-dashed">
+        <div class="form-group"><label class="form-label">辅助 API Base URL</label><input class="form-input" id="stSecondaryUrl" placeholder="https://..."></div>
+        <div class="form-group"><label class="form-label">辅助 API Key</label><input class="form-input" id="stSecondaryKey" type="password"></div>
+        <div class="form-group">
+          <label class="form-label">辅助模型</label>
+          <div class="input-action-row">
+            <input class="form-input" id="stSecondaryModel" list="stSecondaryModelList" placeholder="deepseek-chat">
+            <button type="button" class="btn btn-outline btn-sm" id="stSecondaryDetectBtn" onclick="ST.ui.detectModels('secondary')">自动检测</button>
+          </div>
+          <datalist id="stSecondaryModelList"></datalist>
+          <select class="form-select" id="stSecondaryModelSelect" style="display:none;margin-top:6px;" onchange="ST.ui.pickDetectedModel('secondary', this.value)"></select>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="ST.ui.saveApiSettings()">保存配置</button>
+        <button class="btn btn-outline" onclick="ST.ui.testApiConnection()">测试连接</button>
+      </div>
+      <div id="stApiTestResult" class="hint-output"></div>
+    </div>
+    <div class="settings-tab-panel" id="stSettingsTab-game">
+      <div class="form-group"><label class="form-label">世界书 Token 预算上限（按字符近似 1.5字≈1 token）</label><input class="form-input sm" id="stLoreBudget" type="number" min="400" max="16000" value="3000" style="width:160px;"></div>
+      <div class="form-group"><label class="form-label">携带最近对话楼层数</label><input class="form-input sm" id="stHistoryTurns" type="number" min="2" max="40" value="12" style="width:120px;"></div>
+      <div class="form-group"><label class="form-label">回复最大 Token (max_tokens)</label><input class="form-input sm" id="stMaxTokens" type="number" min="512" max="16000" value="4000" style="width:140px;"></div>
+      <div class="form-group"><label class="form-label">温度 (temperature)</label><input class="form-input sm" id="stTemperature" type="number" min="0" max="2" step="0.05" value="0.85" style="width:120px;"></div>
+      <div class="form-group"><label class="form-label">Top P (top_p)</label><input class="form-input sm" id="stTopP" type="number" min="0.01" max="1" step="0.01" value="1" style="width:120px;"></div>
+      <div class="form-group"><label class="form-label">频率惩罚 (frequency_penalty)</label><input class="form-input sm" id="stFrequencyPenalty" type="number" min="-2" max="2" step="0.05" value="0" style="width:120px;"></div>
+      <div class="form-group"><label class="form-label">存在惩罚 (presence_penalty)</label><input class="form-input sm" id="stPresencePenalty" type="number" min="-2" max="2" step="0.05" value="0" style="width:120px;"></div>
+      <button class="btn btn-primary" onclick="ST.ui.saveGameSettings()">保存参数</button>
+      <div class="form-hint">这些参数属于当前活动预设；在「预设管理」中可一起另存。不同模型/服务对 Top P 和惩罚项的支持略有差异，如接口拒绝请调回默认。</div>
+    </div>
+    <div class="settings-tab-panel" id="stSettingsTab-tags">
+      <div class="form-group"><label class="form-label">XML 标签（逗号分隔）</label><input class="form-input" id="stCustomTags" value="zhengwen,maintext,update,sum,option,thinking,think,disclaimer"><div class="form-hint">默认网页协议：&lt;zhengwen&gt;正文&lt;/zhengwen&gt; + &lt;sum&gt;摘要&lt;/sum&gt; + &lt;update&gt;MVU命令&lt;/update&gt;</div></div>
+      <div class="form-group"><label class="form-label">不透明/折叠标签</label><input class="form-input" id="stOpaqueTags" value="thinking,think,disclaimer,update"></div>
+      <button class="btn btn-primary" onclick="ST.ui.saveTagSettings()">保存标签配置</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 弹窗：世界书管理（SillyTavern World Info 风格） ===== -->
+<div id="stLorebookModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box lore-modal-box">
+    <div class="modal-head-bar">
+      <span class="modal-head-title">世界书管理 · SillyTavern World Info</span>
+      <div class="btn-row" style="margin:0;">
+        <button class="btn btn-accent btn-sm" onclick="ST.ui.importWorldbook()">导入世界书</button>
+        <button class="btn btn-outline btn-sm" onclick="ST.ui.exportWorldbook()">导出世界书</button>
+        <button class="btn btn-outline btn-sm" onclick="ST.ui.resetDefaultLorebook()">恢复内置条目</button>
+        <button class="modal-close-inline" onclick="ST.ui.closeLorebooks()">×</button>
+      </div>
+    </div>
+    <div class="lore-toolbar">
+      <input class="form-input" id="stLoreSearch" placeholder="搜索条目名称、关键词、辅助词或正文内容…" oninput="ST.ui.renderLorebookList()" style="flex:1;">
+      <select class="form-select" id="stLoreFilter" onchange="ST.ui.renderLorebookList()" style="width:160px;">
+        <option value="all">全部条目</option><option value="enabled">已启用</option><option value="constant">常驻注入</option><option value="keyword">关键词触发</option><option value="disabled">已停用</option><option value="heavy">超大参考表</option>
+      </select>
+      <span id="stLoreStats" class="lore-stats"></span>
+    </div>
+    <div class="lore-import-help">支持 SillyTavern 世界书导出的 <code>entries</code> 对象格式，也兼容 Character Book 的 <code>entries</code> 数组 / V3 <code>character_book</code>（原有角色卡 JSON 仍可作为世界书导入）。每条显示关键词、辅助关键词、常驻/停用状态、插入位置、order、概率与完整内容；点击「查看完整内容」展开。</div>
+    <div class="lore-list" id="stLorebookList"></div>
+  </div>
+</div>
+
+<!-- ===== 弹窗：预设管理（SillyTavern 风格） ===== -->
+<div id="stPresetModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box preset-modal-box">
+    <button class="modal-close" onclick="ST.ui.closePresets()" aria-label="Close">×</button>
+    <h3 class="modal-title">预设管理 · SillyTavern 风格</h3>
+    <p class="modal-sub">一个预设 = 可启停、独立编辑、按 order 排序的提示词块 + 采样参数。内置标准预设不可覆盖；修改后点击「保存当前预设」会要求另存为自定义副本。可导入/导出 ST Chat Completion 风格的预设 JSON。</p>
+    <div class="preset-topbar">
+      <select class="form-select" id="stPresetSelect" onchange="ST.ui.selectPreset(this.value)" title="切换即加载预设"></select>
+      <button class="btn btn-primary btn-sm" onclick="ST.ui.saveCurrentPreset()">保存当前预设</button>
+      <button class="btn btn-outline btn-sm" id="stPresetDeleteBtn" onclick="ST.ui.deleteSelectedPreset()">删除</button>
+      <button class="btn btn-outline btn-sm" onclick="ST.ui.exportPreset()">导出 ST JSON</button>
+      <button class="btn btn-outline btn-sm" onclick="ST.ui.importPreset()">导入 ST JSON</button>
+    </div>
+    <div id="stPresetCurrentLabel" class="preset-current-label"></div>
+    <div class="preset-basic-grid">
+      <div class="form-group"><label class="form-label">预设名称（自定义预设可改）</label><input class="form-input" id="stPresetName"></div>
+      <div class="form-group"><label class="form-label">说明</label><input class="form-input" id="stPresetDesc"></div>
+    </div>
+    <div class="preset-grid">
+      <div class="panel-card">
+        <div class="preset-section-head"><span class="panel-title" style="margin:0;">提示词条目</span><button class="btn btn-outline btn-sm" onclick="ST.ui.newPresetPrompt()">+ 新增提示词</button></div>
+        <div class="preset-prompt-list" id="stPresetPromptList"></div>
+      </div>
+      <div class="panel-card">
+        <div class="preset-section-head"><span class="panel-title" style="margin:0;">编辑选中的提示词</span><input type="hidden" id="stPresetPromptId"></div>
+        <div class="form-group"><label class="form-label">名称</label><input class="form-input" id="stPresetPromptName"></div>
+        <div class="preset-editor-row">
+          <div class="form-group"><label class="form-label">角色 role</label><select class="form-select" id="stPresetPromptRole"><option value="system">system</option><option value="user">user</option><option value="assistant">assistant</option></select></div>
+          <div class="form-group"><label class="form-label">排序 order（小号在前）</label><input class="form-input" id="stPresetPromptOrder" type="number" step="1"></div>
+        </div>
+        <div class="form-group"><label class="form-label">提示词内容</label><textarea class="form-input preset-prompt-textarea" id="stPresetPromptContent" rows="12" spellcheck="false"></textarea></div>
+        <div class="form-hint" id="stPresetMarkerHint"></div>
+        <div class="btn-row" style="margin-top:10px;">
+          <button class="btn btn-primary btn-sm" id="stPresetPromptApplyBtn" onclick="ST.ui.applyPresetPromptChanges()">更新此提示词</button>
+          <button class="btn btn-danger btn-sm" id="stPresetPromptDeleteBtn" onclick="ST.ui.deletePresetPrompt()">删除此提示词</button>
+        </div>
+      </div>
+    </div>
+    <details class="preset-params" open>
+      <summary>采样与上下文参数（随预设保存；等同于 SillyTavern 的生成参数）</summary>
+      <div class="preset-param-grid">
+        <div class="form-group"><label class="form-label">temperature</label><input class="form-input" id="stPresetTemperature" type="number" step="0.05" min="0" max="2"></div>
+        <div class="form-group"><label class="form-label">top_p</label><input class="form-input" id="stPresetTopP" type="number" step="0.01" min="0.01" max="1"></div>
+        <div class="form-group"><label class="form-label">frequency_penalty</label><input class="form-input" id="stPresetFrequencyPenalty" type="number" step="0.05" min="-2" max="2"></div>
+        <div class="form-group"><label class="form-label">presence_penalty</label><input class="form-input" id="stPresetPresencePenalty" type="number" step="0.05" min="-2" max="2"></div>
+        <div class="form-group"><label class="form-label">max_tokens</label><input class="form-input" id="stPresetMaxTokens" type="number" step="64" min="64"></div>
+        <div class="form-group"><label class="form-label">世界书 Token 预算</label><input class="form-input" id="stPresetLoreBudget" type="number" step="100" min="0"></div>
+        <div class="form-group"><label class="form-label">历史消息条数</label><input class="form-input" id="stPresetHistoryTurns" type="number" step="1" min="0"></div>
+      </div>
+      <div class="form-hint">动态块：worldInfoBefore/worldInfoAfter 按关键词和 order 注入世界书；state 注入实时 stat_data；chatHistory 注入可见剧情历史（旧 &lt;update&gt; 已被剥离）。</div>
+    </details>
+  </div>
+</div>
+
+<!-- ===== 弹窗：MVU 变量浏览器 ===== -->
+<div id="stMvuModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box" style="max-width:740px;">
+    <button class="modal-close" onclick="ST.ui.closeMvuViewer()" aria-label="Close">×</button>
+    <h3 class="modal-title">MVU 变量浏览器 (stat_data)</h3>
+    <div class="form-group">
+      <label class="form-label">测试/手动执行 MVU 命令</label>
+      <textarea class="form-input mono" id="stMvuCmdInput" rows="3" placeholder="_.add('生命状态.开币', 100);&#10;_.assign('物品栏', '风干肉:2');"></textarea>
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="btn btn-accent btn-sm" onclick="ST.ui.runManualMvu()">执行命令</button>
+        <button class="btn btn-outline btn-sm" onclick="ST.ui.exportMvuJson()">导出 JSON</button>
+        <button class="btn btn-outline btn-sm" onclick="ST.ui.importMvuJson()">导入 JSON</button>
+      </div>
+    </div>
+    <pre class="mvu-json-view" id="stMvuJsonView"></pre>
+  </div>
+</div>
+
+<!-- ===== 弹窗：存档管理 ===== -->
+<div id="stArchiveModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box" style="max-width:640px;">
+    <button class="modal-close" onclick="ST.ui.closeArchiveManager()" aria-label="Close">×</button>
+    <h3 class="modal-title">存档管理</h3>
+    <p class="modal-sub">所有会话与每楼层变量快照保存在本地 IndexedDB (<code>KenshiTerminal</code>)。</p>
+    <div id="stArchiveList" class="archive-list"></div>
+    <div class="btn-row" style="margin-top:12px;">
+      <button class="btn btn-primary btn-sm" onclick="ST.ui.startNewGame()">+ 新的游戏（角色创建）</button>
+      <button class="btn btn-outline btn-sm" onclick="ST.ui.exportActiveArchive()">导出当前存档</button>
+      <button class="btn btn-outline btn-sm" onclick="ST.ui.importArchive()">导入存档 JSON</button>
+      <button class="btn btn-danger btn-sm" onclick="ST.ui.cleanAllArchives()">清空全部存档</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 抽屉：楼层历史 ===== -->
+<div class="history-overlay" id="stHistoryOverlay" onclick="ST.ui.toggleHistory()"></div>
+<div class="history-drawer" id="stHistoryDrawer">
+  <div class="history-drawer-header">
+    <h3>[ 楼层历史 / 快照回退 ]</h3>
+    <button class="modal-close-inline" onclick="ST.ui.toggleHistory()">×</button>
+  </div>
+  <div class="history-drawer-list" id="stHistoryList"></div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script src="js/kenshi-yaml.js"></script>
+<script src="js/kenshi-mvu.js"></script>
+<script src="js/kenshi-data.js"></script>
+<script src="js/kenshi-presets.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
