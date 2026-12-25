@@ -6,17 +6,11 @@
 
 ## 在线游玩
 
-仓库部署到 GitHub Pages 后，访问：
+**立即游玩：** <https://1kmjtio194.github.io/kenshi-terminal/>
 
-```text
-https://<你的GitHub用户名>.github.io/<仓库名>/
-```
+源代码仓库：<https://github.com/1KMJTIO194/kenshi-terminal>
 
-例如仓库叫 `kenshi-terminal`：
-
-```text
-https://yourname.github.io/kenshi-terminal/
-```
+如果你 fork 或复制了本项目，把网页部署到自己的 GitHub Pages 后，访问地址通常是 `https://<你的GitHub用户名>.github.io/<仓库名>/`。
 
 ## 功能
 
