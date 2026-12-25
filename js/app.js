@@ -55,6 +55,59 @@
     return value;
   }
 
+  // Skeletons do not eat or sleep: their hunger/fatigue fields and related statuses are invariant,
+  // even when an eligible opening (such as Rock Bottom) normally starts a living character hungry.
+  function normalizeSkeletonMetabolism(state) {
+    if (!state || !state['角色信息'] || state['角色信息']['种族'] !== '骨人') return state;
+    if (!state['生命状态'] || typeof state['生命状态'] !== 'object') return state;
+    var vitals = state['生命状态'];
+    function fractionMax(text, fallback) {
+      var parts = String(text === undefined || text === null ? '' : text).split('/');
+      var max = parts.length > 1 ? parseFloat(parts[1]) : parseFloat(parts[0]);
+      if (!Number.isFinite(max) || max <= 0) max = fallback;
+      return max;
+    }
+    var hungerMax = fractionMax(vitals['饱食度'], 250);
+    var fatigueMax = fractionMax(vitals['疲劳度'], 100);
+    vitals['饱食度'] = hungerMax.toFixed(1) + '/' + hungerMax.toFixed(1);
+    vitals['疲劳度'] = '0.0/' + fatigueMax.toFixed(1);
+    if (typeof vitals['身体状态'] === 'string') {
+      var statusParts = vitals['身体状态'].split(/\s*[\/、，,]\s*/).map(function(x) { return x.trim(); }).filter(Boolean)
+        .filter(function(x) { return !/(饥饿|挨饿|饥肠|饱食|疲劳|力竭|疲惫|困倦)/.test(x); });
+      vitals['身体状态'] = statusParts.length ? statusParts.join('/') : '正常';
+    }
+    if (Array.isArray(state['当前状态效果'])) {
+      state['当前状态效果'] = state['当前状态效果'].filter(function(effect) {
+        return !/(饥饿|挨饿|饥肠|饱食度|疲劳|力竭|疲惫|困倦)/.test(String(effect));
+      });
+    }
+    return state;
+  }
+
+  // Some opening narratives mention the default (living) starter being hungry. Bones need a variant.
+  function skeletonGreeting(openingId, greeting) {
+    var text = String(greeting || '');
+    if (openingId === 'son_of_captain') {
+      return text.replace('你发现自己身无分文且饥肠辘辘', '你发现自己身无分文；作为骨人，你不会饥饿也不会疲劳');
+    }
+    if (openingId === 'rock_bottom') {
+      return text
+        .replace('你孤身一人、没有武器、赤身裸体、饥肠辘辘，迷失在满是奴隶主的荒漠之中，而且你刚刚失去了一条手臂。祝你好运。', '你孤身一人、没有武器、赤身裸体，迷失在满是奴隶主的荒漠之中，而且你刚刚失去了一条手臂。骨人不会饥饿也不会疲劳，但断臂和奴隶主不会因此手下留情。祝你好运。')
+        .replace('所有的人物数据都是 1，并且已经处于饥饿状态。', '所有人物的数据都是 1；作为骨人，你不需要进食，也不会疲劳，但失去的左臂仍处于截肢状态。');
+    }
+    if (openingId === 'guy_with_dog') {
+      return text.replace('一个无家可归、饥肠辘辘的漂泊者救了一只被遗弃的小狗。它似乎非常没用。也许他只会吃了它。', '一个无家可归的漂泊者救了一只被遗弃的小狗。它似乎非常没用。作为骨人，你不需要进食，也不用担心多一张嘴——也许它只是派不上用场。');
+    }
+    return text;
+  }
+
+  function openingSummaryForRace(opening, race) {
+    if (opening && opening.id === 'rock_bottom' && race === '骨人') {
+      return '赤身裸体、左臂截肢、0开币（Cats），迷失在满是奴隶主的大沙漠；骨人不需要进食，也不会疲劳，全属性 1。';
+    }
+    return opening ? opening.summary : '';
+  }
+
   // ==================== 1. ST_EventBus ====================
   function ST_EventBus() {
     var listeners = {};
@@ -255,11 +308,11 @@
           }
         }
       }
-      return base;
+      return normalizeSkeletonMetabolism(base);
     };
 
     this.setState = function(nextData, silent) {
-      this.stat_data = window.Kenshi_MVUEngine.deepClone(nextData || {});
+      this.stat_data = normalizeSkeletonMetabolism(window.Kenshi_MVUEngine.deepClone(nextData || {}));
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
     };
@@ -272,6 +325,7 @@
       var report = window.Kenshi_MVUEngine.applyUpdate(this.stat_data, updateText, { mutate: false });
       if (report.applied.length > 0) {
         this.setState(report.data, false);
+        report.data = window.Kenshi_MVUEngine.deepClone(this.stat_data);
       }
       return report;
     };
@@ -780,8 +834,12 @@
       // Seamlessly upgrade old saves whose variable key was 开币（Cats） instead of 开币.
       list.forEach(function(session) {
         if (!session) return;
-        if (session.stat_data) session.stat_data = migrateLegacyCurrency(session.stat_data);
-        if (Array.isArray(session.messages)) session.messages.forEach(function(m) { if (m && m.variablesAfter) m.variablesAfter = migrateLegacyCurrency(m.variablesAfter); });
+        if (session.stat_data) session.stat_data = normalizeSkeletonMetabolism(migrateLegacyCurrency(session.stat_data));
+        if (Array.isArray(session.messages)) session.messages.forEach(function(m) { if (m && m.variablesAfter) m.variablesAfter = normalizeSkeletonMetabolism(migrateLegacyCurrency(m.variablesAfter)); });
+        if (session.stat_data && session.stat_data['角色信息'] && session.stat_data['角色信息']['种族'] === '骨人' &&
+            Array.isArray(session.messages) && session.messages[0] && session.messages[0].role === 'assistant') {
+          session.messages[0].content = skeletonGreeting(session.openingId, session.messages[0].content);
+        }
       });
       list.sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
       this.sessions = list;
@@ -813,6 +871,7 @@
       var greeting = opening ? String(opening.greeting || '') : '欢迎来到 Kenshi 废土。';
       // Character creation has replaced the old "type 选择种族" onboarding text.
       greeting = greeting.replace(/\n?（可输入[^\n]*?选择种族[^\n]*?）/g, '').trim();
+      if (character && character.race === '骨人') greeting = skeletonGreeting(opening ? opening.id : '', greeting);
       if (character) {
         greeting += '\n\n—— 角色档案 ——\n姓名：' + character.name + '　性别：' + character.gender + '　种族：' + character.race + '　年龄：' + character.age + ' 岁';
       }
@@ -1372,6 +1431,7 @@
     var wpn = equip['武器'] || {};
     var arm = equip['护甲'] || {};
     var effects = Array.isArray(s['当前状态效果']) ? s['当前状态效果'] : [];
+    var isSkeleton = info['种族'] === '骨人';
 
     if (meta) meta.textContent = (info['位置'] || '--') + ' · ' + (info['天气'] || '--');
 
@@ -1433,8 +1493,9 @@
           '<div class="panel-card">' +
             '<div class="panel-title"><span>生命体征</span><span class="mono" style="font-size:0.78rem;color:var(--green);">' + esc(vitals['身体状态'] || '正常') + '</span></div>' +
             '<div class="bar-row"><span class="bar-label">健康</span><div class="bar-track"><div class="bar-fill hp" style="width:' + hp.pct + '%"></div><div class="bar-text">' + esc(hp.txt) + '</div></div></div>' +
-            '<div class="bar-row"><span class="bar-label">饱食</span><div class="bar-track"><div class="bar-fill hunger" style="width:' + hunger.pct + '%"></div><div class="bar-text">' + esc(hunger.txt) + '</div></div></div>' +
-            '<div class="bar-row"><span class="bar-label">疲劳</span><div class="bar-track"><div class="bar-fill fatigue" style="width:' + fatigue.pct + '%"></div><div class="bar-text">' + esc(fatigue.txt) + '</div></div></div>' +
+            '<div class="bar-row"><span class="bar-label">饱食</span><div class="bar-track"><div class="bar-fill hunger" style="width:' + hunger.pct + '%"></div><div class="bar-text">' + esc(isSkeleton ? '无需进食（骨人不会饥饿）' : hunger.txt) + '</div></div></div>' +
+            '<div class="bar-row"><span class="bar-label">疲劳</span><div class="bar-track"><div class="bar-fill fatigue" style="width:' + fatigue.pct + '%"></div><div class="bar-text">' + esc(isSkeleton ? '不会疲劳（骨人）' : fatigue.txt) + '</div></div></div>' +
+            (isSkeleton ? '<div class="form-hint" style="margin-top:5px;">骨人是机械生命：无需进食与睡眠，饱食度永不下降，疲劳度始终为 0。</div>' : '') +
             '<div class="info-row" style="margin-top:8px;"><span class="k">开币（Cats）</span><span class="v amber mono">' + esc(vitals['开币'] !== undefined ? vitals['开币'] : 0) + ' c.</span></div>' +
             '<div class="info-row"><span class="k">负重</span><span class="v mono">' + esc(vitals['负重状态'] || '--') + '</span></div>' +
           '</div>' +
@@ -1938,6 +1999,11 @@
       var weapon = ov['装备状态.武器.主武器'] || '赤手空拳';
       var effects = Array.isArray(ov['当前状态效果']) ? ov['当前状态效果'] : [];
       var detailText = String(op.greeting || '').replace(/\n?（可输入[^\n]*?选择种族[^\n]*?）/g, '').trim();
+      if (creationState.race === '骨人') {
+        effects = effects.filter(function(x) { return !/(饥饿|挨饿|饥肠|饱食|疲劳|力竭|疲惫|困倦)/.test(String(x)); });
+        detailText = skeletonGreeting(op.id, detailText);
+      }
+      var summaryText = openingSummaryForRace(op, creationState.race);
       var effectHtml = effects.length ? '<div class="opening-effect-tags">' + effects.map(function(x) { return '<span class="opening-effect-tag">' + esc(x) + '</span>'; }).join('') + '</div>' : '';
       var techHtml = op.initialTech ? '<div class="opening-tech-note"><span>初始科技</span><b>' + esc(op.initialTech) + '</b>' + (op.techUnlocks && op.techUnlocks.length ? '<em>解锁：' + esc(op.techUnlocks.join('、')) + '</em>' : '') + '</div>' : '';
       el.innerHTML =
@@ -1945,7 +2011,7 @@
           '<div class="opening-detail-main">' +
             '<div class="creation-origin-kicker">SELECTED ORIGIN // 已选择开局</div>' +
             '<div class="creation-origin-headline"><h3>' + esc(op.title) + '</h3><span class="opening-diff">' + esc(op.difficulty) + '</span></div>' +
-            '<p class="opening-desc">' + esc(op.summary) + '</p>' +
+            '<p class="opening-desc">' + esc(summaryText) + '</p>' +
             '<div class="opening-fact-grid">' +
               '<div class="opening-fact"><span>难度</span><b>' + esc(op.difficulty) + '</b></div>' +
               '<div class="opening-fact"><span>游戏风格</span><b>' + esc(op.playStyle || '—') + '</b></div>' +
@@ -2007,7 +2073,7 @@
       el.innerHTML = '<div class="creation-origin-kicker">ACTIVE ORIGIN // 当前开局</div>' +
         '<div class="creation-origin-headline"><h3>' + esc(op.title) + '</h3><span class="opening-diff">' + esc(op.difficulty) + '</span></div>' +
         '<div class="creation-profile-origin-meta">' + esc(op.location) + ' · 初始开币 ' + esc(cats === undefined ? '—' : Number(cats).toLocaleString('en-US') + ' Cats') + '</div>' +
-        '<p class="opening-desc">' + esc(op.summary) + '</p>' +
+        '<p class="opening-desc">' + esc(openingSummaryForRace(op, creationState.race)) + '</p>' +
         '<button class="btn btn-outline btn-sm" style="margin-top:9px;" onclick="ST.ui.backToCreationOpenings()">← 返回开局详情 / 重新选择</button>';
     },
     getRaceInfo: function(race) {

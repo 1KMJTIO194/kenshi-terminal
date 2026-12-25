@@ -79,6 +79,13 @@ assert.ok(W.KENSHI_MVU_RULES.includes('蜂巢族可吃生肉') && W.KENSHI_MVU_R
 assert.ok(!W.KENSHI_MVU_RULES.includes('信息素') && !W.KENSHI_MVU_RULES.includes('费洛蒙'));
 assert.ok(W.KENSHI_LOREBOOK_ENTRIES.find(e => e.id === 0).content.includes('可吃生肉甚至肮脏生肉'));
 assert.ok(!W.KENSHI_OPENINGS.find(o => o.id === 'hiver_exile').greeting.match(/信息素|费洛蒙/));
+const skeletonInfo = W.KENSHI_CODEX.races.find(r => r.value === '骨人');
+assert.ok(skeletonInfo.traits.includes('不会饥饿或疲劳') && skeletonInfo.detail.includes('也不会累积疲劳'));
+assert.ok(W.KENSHI_MVU_RULES.includes('仅非骨人会随时间下降') && W.KENSHI_MVU_RULES.includes('仅非骨人会随清醒活动增加'));
+assert.ok(W.KENSHI_MVU_RULES.includes('骨人不受饥饿与疲劳影响') && W.KENSHI_MVU_RULES.includes('饱食度始终保持 "250.0/250.0"') && W.KENSHI_MVU_RULES.includes('疲劳度始终保持 "0.0/100.0"'));
+assert.ok(W.KENSHI_LOREBOOK_ENTRIES.find(e => e.id === 0).content.includes('不饥饿也不会疲劳'));
+assert.ok(app.includes('function normalizeSkeletonMetabolism(') && app.includes('normalizeSkeletonMetabolism(base)') && app.includes("character.race === '骨人'"));
+assert.ok(app.includes('无需进食（骨人不会饥饿）') && app.includes('不会疲劳（骨人）'));
 
 // Migration hooks exist for old saves/worldbooks.
 assert.ok(app.includes("k === '信用点' ? '开币' : k"));
