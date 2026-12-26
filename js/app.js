@@ -310,6 +310,7 @@
         }
       }
       if (window.KenshiLimbs) base = window.KenshiLimbs.ensure(base);
+      ensureEquipmentContainers(base);
       return normalizeSkeletonMetabolism(base);
     };
 
@@ -318,6 +319,7 @@
       if (window.KenshiSkills) next = window.KenshiSkills.migrateState(next);
       if (window.KenshiCombatNpc && window.KenshiCombatNpc.ensureRelationProfiles) next = window.KenshiCombatNpc.ensureRelationProfiles(next);
       if (window.KenshiLimbs) next = window.KenshiLimbs.ensure(next);
+      ensureEquipmentContainers(next);
       this.stat_data = normalizeSkeletonMetabolism(next);
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
@@ -1231,10 +1233,16 @@
     return '';
   }
 
+  function isBackpackEquipmentName(name) {
+    var s = String(name === undefined || name === null ? '' : name).trim();
+    return !!s && !/^无/.test(s) && /背包|货物包|货包|行囊/.test(s);
+  }
+
   function classifyEquipmentName(name) {
     var limb = window.KenshiLimbs && window.KenshiLimbs.get(name);
     if (limb) return { kind: 'limb', label: '机械假肢', slot: limb.slot };
     if (isWeaponEquipmentName(name)) return { kind: 'weapon', label: '武器', canSecondary: canUseSecondaryWeapon(name) };
+    if (isBackpackEquipmentName(name)) return { kind: 'backpack', label: '背包', slot: '背包' };
     var slot = inferArmorSlot(name);
     if (slot) return { kind: 'armor', label: '护甲', slot: slot };
     return { kind: 'misc', label: '物品' };
@@ -1272,6 +1280,7 @@
     if (!state['装备状态']['武器'] || typeof state['装备状态']['武器'] !== 'object') state['装备状态']['武器'] = { '主武器': '无装备', '副武器': '无装备', '当前使用': '无使用装备' };
     if (!state['装备状态']['护甲'] || typeof state['装备状态']['护甲'] !== 'object') state['装备状态']['护甲'] = {};
     EQUIPMENT_ARMOR_SLOTS.forEach(function(slot) { if (state['装备状态']['护甲'][slot] === undefined) state['装备状态']['护甲'][slot] = '无'; });
+    if (state['装备状态']['背包'] === undefined || state['装备状态']['背包'] === null || typeof state['装备状态']['背包'] !== 'string') state['装备状态']['背包'] = '无';
   }
 
   function equipWeaponInState(state, itemName, slot) {
@@ -1340,6 +1349,34 @@
     state['物品栏'] = inv;
     eq[slot] = '无';
     return { ok: true, message: '已卸下' + slot + '护甲「' + old + '」并放入行囊' };
+  }
+
+  function equipBackpackInState(state, itemName) {
+    var name = String(itemName === undefined || itemName === null ? '' : itemName).trim();
+    if (!isBackpackEquipmentName(name)) return { ok: false, message: '「' + name + '」不是可装备的背包' };
+    if (!state || typeof state !== 'object') return { ok: false, message: '当前没有角色状态' };
+    var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
+    if (!removeInventoryItemFromList(inv, name)) return { ok: false, message: '行囊中没有这件背包' };
+    ensureEquipmentContainers(state);
+    var old = state['装备状态']['背包'];
+    if (!noEquipmentValue(old)) {
+      if (!addInventoryItemToList(inv, old)) return { ok: false, message: '行囊已满（最多 20 种物品），无法替换下来的背包' };
+    }
+    state['物品栏'] = inv;
+    state['装备状态']['背包'] = name;
+    return { ok: true, message: '已将「' + name + '」装备到背包槽位' };
+  }
+
+  function unequipBackpackInState(state) {
+    if (!state || typeof state !== 'object') return { ok: false, message: '当前没有角色状态' };
+    ensureEquipmentContainers(state);
+    var old = state['装备状态']['背包'];
+    if (noEquipmentValue(old)) return { ok: false, message: '背包槽本来就是空的' };
+    var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
+    if (!addInventoryItemToList(inv, old)) return { ok: false, message: '行囊已满（最多 20 种物品），无法卸下背包' };
+    state['物品栏'] = inv;
+    state['装备状态']['背包'] = '无';
+    return { ok: true, message: '已从背包槽卸下「' + old + '」并放回行囊' };
   }
 
   function installLimbInState(state, slot, itemName) {
@@ -1672,6 +1709,7 @@
     var equip = s['装备状态'] || {};
     var wpn = equip['武器'] || {};
     var arm = equip['护甲'] || {};
+    var backpackVal = equip['背包'] || '无';
     var weaponSlots = [['主武器', '主武器（背负）'], ['副武器', '副武器（腰间）']];
     var weaponHtml = weaponSlots.map(function(pair) {
       var slot = pair[0], label = pair[1], val = wpn[slot] || '无装备';
@@ -1691,8 +1729,11 @@
       var description = name ? '机械假肢 · ' + name : (Number(part.value) <= 0 ? '断肢（未安装）' : '天然肢体');
       return '<div class="equip-slot-row"><span class="k">' + esc(slot) + '</span><span class="v amber">' + esc(description) + '</span></div>';
     }).join('');
+    var backpackHtml = '<div class="equip-slot-row"><span class="k">背包</span><span class="v amber">' + esc(backpackVal) + '</span>' +
+      (!noEquipmentValue(backpackVal) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipBackpack()">卸下</button>' : '') + '</div>' +
+      '<div class="form-hint">背包槽可装备行囊中的背包类物品（名称含背包/货物包）；卸下会回到行囊。容量与减重效果尚未接入战斗数值。</div>';
     return '<div class="panel-card equip-slots-panel"><div class="panel-title"><span>装备槽位</span><span class="mono" style="font-size:0.7rem;color:var(--text-dim);">卸下装备会回到背包</span></div>' +
-      '<div class="equip-slots-groups"><div class="equip-slots-group"><h4>武器</h4>' + weaponHtml + '</div><div class="equip-slots-group"><h4>护甲</h4>' + armorHtml + '</div><div class="equip-slots-group"><h4>四肢</h4>' + limbHtml + '<div class="form-hint">安装或卸下机械假肢请点击上方「四肢」按钮。</div></div></div>' +
+      '<div class="equip-slots-groups"><div class="equip-slots-group"><h4>武器</h4>' + weaponHtml + '</div><div class="equip-slots-group"><h4>护甲</h4>' + armorHtml + '</div><div class="equip-slots-group"><h4>背包</h4>' + backpackHtml + '</div><div class="equip-slots-group"><h4>四肢</h4>' + limbHtml + '<div class="form-hint">安装或卸下机械假肢请点击上方「四肢」按钮。</div></div></div>' +
       '<div class="form-hint">点击「详情」可查看在线装备库中的完整武器/护甲数据；护甲按头部、上半身、下半身、鞋子、腰部、内衣、内裤分槽。</div></div>';
   }
 
@@ -1743,8 +1784,10 @@
     var tab = inventorySubView;
     var tabs = '<div class="inventory-subnav"><div class="inventory-subnav-main">' +
       '<button type="button" class="inventory-tab' + (tab === 'equipment' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'equipment\')">装备槽位</button>' +
-      '<button type="button" class="inventory-tab' + (tab === 'backpack' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'backpack\')">背包</button>' +
-      '</div><button type="button" class="inventory-tab limbs-tab' + (tab === 'limbs' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'limbs\')">四肢</button></div>';
+      '</div><div class="inventory-subnav-side">' +
+      '<button type="button" class="inventory-tab side-tab backpack-tab' + (tab === 'backpack' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'backpack\')">背包</button>' +
+      '<button type="button" class="inventory-tab side-tab limbs-tab' + (tab === 'limbs' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'limbs\')">四肢</button>' +
+      '</div></div>';
     var body = '';
     if (tab === 'equipment') body = renderEquipmentSlotsInBackpack(s);
     else if (tab === 'limbs') body = renderLimbsInBackpack(s);
@@ -1778,6 +1821,9 @@
           } else if (eqInfo.kind === 'limb') {
             cardTitle = '机械假肢：点击「四肢」菜单安装到对应断肢';
             actionHtml = '<div class="inv-equip-actions"><button type="button" class="inv-equip-btn armor-btn" onclick="ST.ui.switchInventoryTab(\'limbs\')">四肢 · ' + esc(eqInfo.slot) + '</button></div>';
+          } else if (eqInfo.kind === 'backpack') {
+            cardTitle = '可装备背包：点击后装备到装备槽位的背包槽';
+            actionHtml = '<div class="inv-equip-actions"><button type="button" class="inv-equip-btn armor-btn" onclick="ST.ui.equipBackpackFromInventory(\'' + escJsStr(it.name) + '\')">装备 · 背包</button></div>';
           } else {
             cardAttrs = ' onclick="window.ST.ui.fillAction(\'检查或使用物品：' + escJsStr(it.name) + '\')"';
           }
@@ -2676,6 +2722,12 @@
     },
     unequipArmor: async function(slot) {
       return commitEquipmentChange(function(st) { return unequipArmorInState(st, slot); });
+    },
+    equipBackpackFromInventory: async function(itemName) {
+      return commitEquipmentChange(function(st) { return equipBackpackInState(st, itemName); });
+    },
+    unequipBackpack: async function() {
+      return commitEquipmentChange(function(st) { return unequipBackpackInState(st); });
     },
     switchInventoryTab: function(tab) {
       if (['equipment', 'backpack', 'limbs'].indexOf(tab) === -1) return;
@@ -3811,6 +3863,9 @@
       unequipWeapon: unequipWeaponInState,
       equipArmor: equipArmorInState,
       unequipArmor: unequipArmorInState,
+      equipBackpack: equipBackpackInState,
+      unequipBackpack: unequipBackpackInState,
+      isBackpack: isBackpackEquipmentName,
       installLimb: installLimbInState,
       unequipLimb: unequipLimbInState,
       armorSlots: EQUIPMENT_ARMOR_SLOTS.slice()

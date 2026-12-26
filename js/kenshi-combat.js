@@ -18,11 +18,12 @@
 
   // Prototype balance controls. Values are intentionally explicit so simulation tests can tune them.
   var TUNING = {
-    hitBase: 0.66, hitSkillAttack: 0.011, hitSkillDefense: 0.006, hitAgility: 0.006, hitWeaponBonus: 0.009, hitDefenderWeaponBonus: 0.004,
+    hitBase: 0.66, hitWeaponBonus: 0.009, hitDefenderWeaponBonus: 0.004,
     powerHitPenalty: 0.18, guardHitPenalty: 0.35, guardDamageMultiplier: 0.42, counterHitBonus: 0.20, counterDamageMultiplier: 1.40,
     damageBase: 24, damageScale: 34, damageSkill: 0.40, damageStrength: 0.30, powerMultiplier: 1.6, damageVariance: 0.2,
     rawMainBase: 20, rawMainScale: 0.4, rawSecondaryCutBase: 8, rawSecondaryCutScale: 0.46, rawSecondaryBluntScale: 0.5,
     toughnessResistSlope: 0.013, globalDamageMultiplier: 0.65,
+    defenseAdvantagePerLevel: 0.012, defenseDisadvantagePerLevel: 0.015, minHitChance: 0.05, maxHitChance: 0.95,
     defeatHealthPercent: 35
   };
 
@@ -165,23 +166,40 @@
     return createBattleWithEnemyDef(playerState, enemyDef, opts);
   }
 
+  function isUnarmedUnit(unit) {
+    var weapon = Data.getWeapon(unit && unit.weaponName);
+    return !weapon || weapon.id === 'unarmed' || !weapon.slug || weapon.missing;
+  }
+
+  // Correct defense-skill routing (source: user-supplied Kenshi skill notes):
+  // - a defender holding a melee weapon blocks with 近战防御;
+  // - an unarmed defender evades with 躲闪 (dodge is not also used by an armed defender).
+  // An armed attacker rolls 近战攻击; an unarmed attacker rolls 武术.
+  // The provided notes give a 70% block baseline; this fast turn-based prototype keeps its old
+  // 66% base hit pace and adopts the corrected skill routing + level slopes (+1.2% advantage /
+  // -1.5% disadvantage per level for the defender). Situational modifiers apply afterward.
   function hitChanceFor(battle, attackerId, defenderId, options) {
     options = options || {};
     var attacker = battle[attackerId], defender = battle[defenderId];
     if (!attacker || !defender) return 0;
-    var aAct = num(attacker.skills['近战攻击'], 1), dDodge = num(defender.skills['闪避'], 1), dDef = num(defender.skills['近战防御'], 1);
-    var aAgi = num(attacker.attributes['敏捷'], 1), dAgi = num(defender.attributes['敏捷'], 1);
+    var attackerUnarmed = isUnarmedUnit(attacker), defenderUnarmed = isUnarmedUnit(defender);
+    var attackSkillName = attackerUnarmed ? '武术' : '近战攻击';
+    var defenseSkillName = defenderUnarmed ? '闪避' : '近战防御';
+    var aSkill = num(attacker.skills[attackSkillName], 1), dSkill = num(defender.skills[defenseSkillName], 1);
+    var chance = TUNING.hitBase;
+    if (dSkill >= aSkill) chance -= (dSkill - aSkill) * TUNING.defenseAdvantagePerLevel;
+    else chance += (aSkill - dSkill) * TUNING.defenseDisadvantagePerLevel;
     var weapon = Data.getWeapon(attacker.weaponName);
     var defenderWeapon = Data.getWeapon(defender.weaponName);
     var aim = options.aim || 'random';
-    var chance = TUNING.hitBase + (aAct - dDodge) * TUNING.hitSkillAttack + (aAct - dDef) * TUNING.hitSkillDefense + (aAgi - dAgi) * TUNING.hitAgility + num(weapon.attackBonus, 0) * TUNING.hitWeaponBonus;
+    chance += num(weapon.attackBonus, 0) * TUNING.hitWeaponBonus;
     chance -= num(defenderWeapon.defenceBonus, 0) * TUNING.hitDefenderWeaponBonus;
     chance -= AIM_PENALTY[aim] || 0;
     chance -= Math.max(0, num(weapon.strengthRequired, 0) - num(attacker.attributes['力量'], 1)) * 0.005;
     if (options.power) chance -= TUNING.powerHitPenalty;
     if (defender.guarding) chance -= TUNING.guardHitPenalty;
     if (attacker.counterReady) chance += TUNING.counterHitBonus;
-    return clamp(chance, 0.08, 0.95);
+    return clamp(chance, TUNING.minHitChance, TUNING.maxHitChance);
   }
 
   function previewHitChance(battle, aim, power) { return Math.round(hitChanceFor(battle, 'player', 'enemy', { aim: aim, power: power }) * 100); }
@@ -498,6 +516,7 @@
     createBattle: createBattle, createBattleWithEnemyDef: createBattleWithEnemyDef, playerAction: playerAction, previewHitChance: previewHitChance, previewFleeChance: function(battle) { return Math.round(fleeChanceFor(battle) * 100); },
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
-    rawDamageParts: rawDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor
+    rawDamageParts: rawDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor,
+    hitChanceFor: hitChanceFor, isUnarmedUnit: isUnarmedUnit
   };
 });

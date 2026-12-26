@@ -116,6 +116,11 @@ assert.ok(app.includes("switchInventoryTab") && app.includes('switchInventoryTab
 assert.ok(app.includes('function installLimbInState') && app.includes('function unequipLimbInState'));
 assert.ok(app.includes("if (viewName === 'skills') viewName = 'inventory'") && app.includes("if (viewName === 'attributes') renderAttributes()") && app.includes("if (viewName === 'inventory') renderInventory()"));
 assert.ok(app.includes('安装后不计入负重') && app.includes('四肢 · 机械假肢') && app.includes('装备槽位') && app.includes('角色卡收录 20 种左右型号'));
+assert.ok(app.includes('function equipBackpackInState') && app.includes('function unequipBackpackInState') && app.includes('function isBackpackEquipmentName'));
+assert.ok(app.includes("state['装备状态']['背包'] = name") && app.includes("state['装备状态']['背包'] = '无'") && app.includes("equipBackpackFromInventory") && app.includes('ST.ui.unequipBackpack()'));
+assert.ok(app.includes('inventory-subnav-side') && app.includes('side-tab backpack-tab') && app.indexOf('side-tab backpack-tab') < app.indexOf('side-tab limbs-tab'), 'backpack button sits immediately left of the limbs button on the right side');
+assert.ok(app.includes('<h4>背包</h4>') && app.includes('var backpackVal = equip[\'背包\']') && app.includes('背包槽可装备行囊中的背包类物品'));
+assert.ok(css.includes('.inventory-subnav-side') && css.includes('.inventory-tab.side-tab'));
 assert.ok(css.includes('.inventory-subnav') && css.includes('.limb-card') && css.includes('.equip-slots-groups'));
 assert.ok(ctx.window.KENSHI_MVU_RULES.includes('- 机械假肢：') && ctx.window.KENSHI_MVU_RULES.includes('「背包 → 四肢」'));
 
