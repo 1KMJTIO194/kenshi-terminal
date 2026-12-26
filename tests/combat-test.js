@@ -1,0 +1,167 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const root = path.join(__dirname, '..');
+const C = require(path.join(root, 'js', 'kenshi-combat.js'));
+const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
+const dataCtx = { window: {}, globalThis: {} };
+vm.runInNewContext(fs.readFileSync(path.join(root, 'js', 'kenshi-data.js'), 'utf8'), dataCtx);
+const W = dataCtx.window;
+const clone = x => JSON.parse(JSON.stringify(x));
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const appSrc = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
+
+const ATTRS = ['力量', '敏捷', '韧性', '感知', '智力', '魅力'];
+function makeState(race, weaponName, armors) {
+  const attrs = {}, combat = {}, survival = {};
+  ATTRS.forEach(n => { attrs[n] = { value: 1, xp: 0 }; });
+  ['近战攻击', '近战防御', '闪避', '武术'].forEach(n => { combat[n] = { value: 1, xp: 0 }; });
+  ['奔跑', '急救'].forEach(n => { survival[n] = { value: 1, xp: 0 }; });
+  const limbs = {};
+  D.LIMB_ORDER.forEach((p, i) => { limbs[p] = { value: D.RACES[race].limbHp[i], max: D.RACES[race].limbHp[i], status: '正常' }; });
+  const armor = { '头部': '无', '上半身': '无', '下半身': '无', '鞋子': '无', '腰部': '无', '内衣': '无', '内裤': '无' };
+  Object.assign(armor, armors || {});
+  return {
+    '角色信息': { '姓名': '测试者', '种族': race, '性别': '男', '年龄': 24, '位置': '边境之地 - 枢纽城', '时间': '4676年07月12日 16:00', '天气': '晴朗' },
+    '生命状态': { '健康值': '100.0/100.0', '饱食度': '250.0/250.0', '疲劳度': '0.0/100.0', '身体状态': '正常', '负重状态': '5.5/35.0 kg', '开币': 1000 },
+    '身体部位状态': limbs,
+    '装备状态': { '武器': { '主武器': weaponName, '副武器': '无装备', '当前使用': weaponName }, '护甲': armor },
+    '属性与技能': { '基础属性': attrs, '战斗技能': combat, '生存与劳动技能': survival },
+    '当前状态效果': [], '任务与声望': { '当前任务': '无进行中任务', '阵营声望': {} }, '物品栏': [], '人际关系': []
+  };
+}
+function sim(state, enemyId, seed, policy) {
+  let b = C.createBattle(state, enemyId, { seed });
+  let guard = 0;
+  while (b.status === 'active' && guard < 200) { const [action, aim] = policy(b); b = C.playerAction(b, action, aim); guard++; }
+  assert.ok(guard < 200, 'battle should terminate');
+  return b;
+}
+function rate(state, enemyId, policy, n) {
+  let wins = 0, rounds = 0;
+  for (let seed = 1; seed <= n; seed++) { const b = sim(state, enemyId, seed * 7919, policy); if (b.status === 'victory') wins++; rounds += b.roundsPlayed; }
+  return { wins, n, rate: wins / n, avgRounds: rounds / n };
+}
+const wanderer = makeState('绿原之子', '铁棒 - 制造者未知', { '下半身': '破烂缠腰布' });
+const holy = makeState('绿原之子', '野太刀 - 刃行者', { '上半身': '粗布衣', '下半身': '破旧布裤' });
+const normalRandom = () => ['attack', 'random'];
+const normalTorso = () => ['attack', '躯干'];
+const powerTorso = () => ['power', '躯干'];
+const guardThenPower = b => b.round % 2 === 1 ? ['guard', 'random'] : ['power', '躯干'];
+
+// 1. Normalized database: coverage, provenance, and complete resolution of every opening's equipment.
+assert.strictEqual(Object.keys(D.WEAPONS).length, 222);
+assert.strictEqual(Object.keys(D.ARMORS).length, 15);
+assert.strictEqual(D.ENEMIES.length, 3);
+assert.ok(html.includes('data-view="battle"') && html.includes('id="view-battle"') && html.includes('js/kenshi-combat-data.js') && html.includes('js/kenshi-combat.js'));
+assert.ok(html.indexOf('js/kenshi-combat-data.js') < html.indexOf('js/kenshi-combat.js') && html.indexOf('js/kenshi-combat.js') < html.indexOf('js/app.js'));
+assert.ok(appSrc.includes('startPrototypeBattle: async function') && appSrc.includes('combatAction: async function') && appSrc.includes('applyOutcomeToState') && appSrc.includes("'battles'"));
+assert.ok(W.KENSHI_MVU_RULES.includes('【战斗记录 · 试炼场】是本地规则引擎已经结算的既成事实'));
+assert.strictEqual(D.RACES['绿原之子'].limbHp.length, 7);
+assert.strictEqual(D.getWeapon('铁棒 - 制造者未知').aliasApplied, '改装刀');
+assert.strictEqual(D.getWeapon('铁棒 - 制造者未知').missing, false);
+assert.strictEqual(D.getWeapon('九环刀 - 古人制造').aliasApplied, '骨人铁匠');
+assert.strictEqual(D.getWeapon('野太刀 - 刃行者').derived, true);
+assert.ok(D.getWeapon('野太刀 - 刃行者').damage > D.getWeapon('铁棒 - 制造者未知').damage);
+assert.strictEqual(D.getWeapon('不存在的武器 - 未知').missing, true);
+for (const op of W.KENSHI_OPENINGS) {
+  for (const [key, value] of Object.entries(op.overrides || {})) {
+    if (key.startsWith('装备状态.武器.') && typeof value === 'string' && !/^无/.test(value)) {
+      assert.strictEqual(D.getWeapon(value).missing, false, op.id + ' weapon should resolve: ' + value);
+    }
+    if (key.startsWith('装备状态.护甲.') && typeof value === 'string' && !/^无/.test(value)) {
+      assert.strictEqual(D.hasArmor(value), true, op.id + ' armor should resolve: ' + value);
+    }
+  }
+}
+for (const r of W.KENSHI_CODEX.races) {
+  const order = ['头部', '躯干', '腹部', '左臂', '右臂', '左腿', '右腿'];
+  assert.deepStrictEqual(Array.from(D.RACES[r.value].limbHp), order.map(p => r.limbHpParts[p]), r.value + ' combat HP table matches KENSHI_CODEX');
+}
+
+// 2. Pure, deterministic, immutable turn engine.
+const b1 = C.createBattle(wanderer, 'hungry_bandit', { seed: 7919 });
+const b2 = C.createBattle(wanderer, 'hungry_bandit', { seed: 7919 });
+assert.strictEqual(JSON.stringify(b1), JSON.stringify(b2));
+assert.strictEqual(b1.round, 1); assert.strictEqual(b1.roundsPlayed, 0); assert.strictEqual(b1.status, 'active');
+let afterOne = C.playerAction(b1, 'attack', '躯干');
+assert.strictEqual(b1.roundsPlayed, 0, 'input battle is not mutated');
+assert.strictEqual(afterOne.roundsPlayed, 1);
+assert.ok(afterOne.log.length >= 2);
+assert.ok(afterOne.player && afterOne.enemy);
+assert.throws(() => C.createBattle(wanderer, 'not-an-enemy', { seed: 1 }), /未知的对手/);
+
+// 3. Guarding is a real tactical action: it loads a counter-stance and lowers incoming pressure.
+let guardBattle = C.createBattle(wanderer, 'hungry_bandit', { seed: 12 });
+guardBattle.enemy.ai.guardChance = 0; guardBattle.enemy.ai.heavyChance = 0;
+const beforeCounterChance = C.previewHitChance(guardBattle, '躯干', false);
+let guarded = C.playerAction(guardBattle, 'guard', 'random');
+assert.strictEqual(guarded.player.guarding, false, 'guard is consumed after the enemy turn');
+assert.strictEqual(guarded.player.counterReady, true, 'guard loads a counter-stance');
+assert.ok(C.previewHitChance(guarded, '躯干', false) >= beforeCounterChance, 'counter stance should not reduce next hit chance');
+let afterCounter = C.playerAction(guarded, 'attack', '躯干');
+assert.strictEqual(afterCounter.player.counterReady, false, 'counter-stance is consumed by the next attack');
+assert.ok(afterCounter.log.some(e => e.kind === 'guard'));
+
+// 4. Flee can succeed when speed is high; the battle ends as fled.
+let fleeBattle = C.createBattle(wanderer, 'hungry_bandit', { seed: 1 });
+fleeBattle.player.skills['奔跑'] = 100; fleeBattle.player.attributes['敏捷'] = 40;
+assert.strictEqual(C.previewFleeChance(fleeBattle), 90);
+let fled = C.playerAction(fleeBattle, 'flee', 'random');
+assert.strictEqual(fled.status, 'fled'); assert.strictEqual(fled.turn, 'ended');
+assert.ok(fled.log.some(e => e.kind === 'flee'));
+
+// 5. Balance metrics (deterministic seeds, not wall-clock random).
+const banditRandom = rate(wanderer, 'hungry_bandit', normalRandom, 100);
+const banditTorso = rate(wanderer, 'hungry_bandit', normalTorso, 100);
+assert.ok(banditTorso.rate >= 0.9, 'targeted basic attack should reliably clear the entry opponent: ' + JSON.stringify(banditTorso));
+assert.ok(banditTorso.avgRounds >= 4 && banditTorso.avgRounds <= 15, 'entry fight should be short enough: ' + banditTorso.avgRounds);
+assert.ok(banditTorso.rate > banditRandom.rate, 'choosing a weak spot should beat uninformed random attacks');
+const shekPlain = rate(wanderer, 'shek_swordsman', normalTorso, 140);
+const shekTactic = rate(wanderer, 'shek_swordsman', guardThenPower, 140);
+assert.ok(shekPlain.rate < 0.5 && shekTactic.rate > shekPlain.rate, 'Shek opponent should require tactics, not auto-win: ' + JSON.stringify({ shekPlain, shekTactic }));
+assert.ok(shekTactic.rate >= 0.2, 'Shek opponent should still be beatable by a starting wanderer with sensible guard/power rhythm: ' + shekTactic.rate);
+const skelPlain = rate(wanderer, 'skeleton_sentinel', normalTorso, 140);
+const skelTactic = rate(wanderer, 'skeleton_sentinel', guardThenPower, 140);
+assert.ok(skelPlain.rate < 0.4 && skelTactic.rate > skelPlain.rate, 'skeleton high-threat fight rewards defense/counter timing');
+assert.ok(skelTactic.rate >= 0.25, 'skeleton high-threat fight is achievable for a starter: ' + skelTactic.rate);
+const holyShek = rate(holy, 'shek_swordsman', normalTorso, 100);
+assert.ok(holyShek.rate >= 0.55, 'legendary sword build should feel meaningfully stronger: ' + holyShek.rate);
+
+// 6. Victory/defeat writeback: no input mutation, injuries become MVU state, report is plain text.
+const victory = sim(wanderer, 'hungry_bandit', 7919, normalTorso);
+assert.strictEqual(victory.status, 'victory');
+const before = clone(wanderer);
+const next = C.applyOutcomeToState(wanderer, victory);
+assert.deepStrictEqual(wanderer, before, 'applyOutcomeToState must not mutate the input state');
+assert.strictEqual(next['生命状态']['健康值'], '83.1/100.0');
+assert.strictEqual(next['身体部位状态']['头部'].status, '受伤');
+assert.strictEqual(next['身体部位状态']['腹部'].status, '受伤');
+assert.ok(next['当前状态效果'].some(e => e.startsWith('战斗伤势：')));
+const report = C.formatReport(victory);
+assert.ok(report.includes('【战斗记录 · 试炼场】') && report.includes('结果：胜利') && report.includes('共 14 回合'));
+
+const weak = makeState('绿原之子', '铁棒 - 制造者未知', { '下半身': '破烂缠腰布' });
+D.LIMB_ORDER.forEach(p => { weak['身体部位状态'][p].value = 40; });
+let defeatBattle = C.createBattle(weak, 'skeleton_sentinel', { seed: 222 });
+let guard = 0;
+while (defeatBattle.status === 'active' && guard < 30) { defeatBattle = C.playerAction(defeatBattle, 'guard', 'random'); guard++; }
+assert.strictEqual(defeatBattle.status, 'defeat');
+const downed = C.applyOutcomeToState(weak, defeatBattle);
+assert.strictEqual(downed['生命状态']['健康值'], '0.0/100.0');
+assert.ok(downed['生命状态']['身体状态'].includes('昏迷') || downed['生命状态']['身体状态'].includes('濒危'));
+assert.ok(downed['当前状态效果'].some(e => e.startsWith('战败昏迷：')));
+
+// 7. Skeleton metabolism remains invariant after combat writeback (the existing race rule still wins).
+const skeleton = makeState('骨人', '铁棒 - 制造者未知', { '下半身': '破烂缠腰布' });
+let skeletonBattle = sim(skeleton, 'hungry_bandit', 7919, normalTorso);
+let skeletonOut = C.applyOutcomeToState(skeleton, skeletonBattle);
+assert.strictEqual(skeletonOut['角色信息']['种族'], '骨人');
+assert.ok(!skeletonOut['当前状态效果'].some(e => /饥饿|疲劳|力竭/.test(e)));
+
+console.log('COMBAT PROTOTYPE TESTS PASSED!');
+console.log(' - normalized database: 222 weapons, 15 armors, 7 races, 3 preset enemies: OK');
+console.log(' - deterministic pure 1v1 turn engine: attacks, guard/counter, flee: OK');
+console.log(' - balance: entry easy, Shek and Skeleton reward tactics/gear: OK');
+console.log(' - victory/defeat writeback, injuries, report and skeleton invariant: OK');

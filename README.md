@@ -22,6 +22,7 @@
 - **装备管理**：游戏内的武器和护甲可以卸下进入行囊，也可以从行囊重新装备；主武器、副武器、七个护甲槽分别记录，替换时旧装备回到行囊。
 - **实时 MVU 状态**：生命、七部位血量、饱食、疲劳、开币（Cats）、装备、物品、技能、声望、任务、人际关系等随剧情更新，并保存每回合快照。
 - **地图**：读取 MVU 中的当前位置和 `人际关系[*].位置`，显示当前地点的 NPC、外貌与想法。
+- **1v1 回合制战斗原型（本地实验分支）**：在「战斗原型」页用当前角色挑战 3 个本地预设对手，可随机/指定部位攻击、重击、防守蓄势、撤离；本地规则引擎按种族部位、武器、护甲、技能计算，结果写回 MVU 与存档，并生成战斗记录供后续剧情参考。详见 [docs/combat-prototype.md](docs/combat-prototype.md)。此功能尚未上线，原型数值不是原版 Kenshi 精确公式。
 - **SillyTavern 风格预设**：提示词分块启停、排序、单独编辑，采样参数随预设保存；内置标准预设不可覆盖，支持副本、导入导出 ST Chat Completion 风格 JSON。
 - **SillyTavern 风格世界书**：关键词、辅助关键词、常驻/停用、顺序、概率、正文预览与完整内容；支持 ST World Info JSON 和 Character Book 导入、导出。
 - **本地存档**：IndexedDB 保存所有会话与变量快照，支持读取、切换、删除、导入和导出。
@@ -111,9 +112,10 @@ git push -u origin main
 node tests/mvu-test.js
 node tests/preset-test.js
 node tests/game-feature-test.js
+node tests/combat-test.js
 ```
 
-三套测试分别覆盖 MVU 引擎与开局数据、SillyTavern 风格预设模型、静态数据与界面契约。
+四套测试分别覆盖 MVU 引擎与开局数据、SillyTavern 风格预设模型、静态数据与界面契约、战斗数据库/1v1引擎与平衡模拟。
 
 ## 项目结构
 
@@ -126,8 +128,11 @@ kenshi-terminal/
 │   ├── kenshi-mvu.js        # MVU 变量命令引擎
 │   ├── kenshi-data.js       # 种族、开局、图鉴、世界书、默认协议等静态数据
 │   ├── kenshi-presets.js    # SillyTavern 风格提示词预设模型
+│   ├── kenshi-combat-data.js # 战斗数据库：武器、护甲、种族受击权重、预设对手
+│   ├── kenshi-combat.js     # 1v1 回合制纯函数引擎与结算写回
 │   └── app.js               # 页面控制、状态、提示词装配、AI 请求与存档
 ├── tests/                   # Node 测试
+├── docs/combat-prototype.md # 战斗原型设计、规则、模拟结果与后续阶段
 ├── .gitignore
 ├── .nojekyll
 └── README.md

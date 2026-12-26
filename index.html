@@ -124,6 +124,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
         地图
       </button>
+      <button class="nav-item" data-view="battle" onclick="switchView('battle')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg>
+        战斗原型
+      </button>
     </nav>
 
     <div class="sidebar-toolbar">
@@ -211,6 +215,15 @@
         <span class="section-meta">由 MVU 变量生成 · 位置与人物随剧情刷新</span>
       </div>
       <div id="mapContent"></div>
+    </div>
+
+    <!-- 6. 战斗原型：数据库 + 1v1 回合制（本地规则引擎，非 AI 判定） -->
+    <div class="view-panel" id="view-battle">
+      <div class="section-header">
+        <h2>[ 试炼场 · 1v1 战斗原型 ]</h2>
+        <span class="section-meta">本地规则引擎 · 结果写回 MVU · 不调用 AI</span>
+      </div>
+      <div id="battleContent"></div>
     </div>
 
   </main>
@@ -430,6 +443,8 @@
 <script src="js/kenshi-mvu.js"></script>
 <script src="js/kenshi-data.js"></script>
 <script src="js/kenshi-presets.js"></script>
+<script src="js/kenshi-combat-data.js"></script>
+<script src="js/kenshi-combat.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

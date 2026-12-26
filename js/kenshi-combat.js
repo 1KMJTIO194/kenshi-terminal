@@ -1,0 +1,389 @@
+/* =================================================================================
+   KenshiCombat — 1v1 turn-based prototype engine
+   纯函数、可序列化、可复现随机。玩家操作在浏览器本地结算，不调用 AI。
+   伤害公式是本项目的简化原型规则，不是原版 Kenshi 的精确公式。
+   ================================================================================= */
+(function(root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'));
+  else root.KenshiCombat = factory(root.KenshiCombatData);
+})(typeof self !== 'undefined' ? self : this, function(Data) {
+  'use strict';
+  if (!Data) throw new Error('KenshiCombat requires KenshiCombatData');
+
+  var PART_ORDER = Data.LIMB_ORDER.slice();
+  var VITAL_PARTS = ['头部', '躯干', '腹部'];
+  var ATTRIBUTE_NAMES = ['力量', '敏捷', '韧性', '感知', '智力', '魅力'];
+  var SKILL_NAMES = ['近战攻击', '近战防御', '闪避', '武术', '奔跑'];
+  var AIM_PENALTY = { random: 0, '躯干': 0.06, '腹部': 0.12, '头部': 0.22, '左臂': 0.18, '右臂': 0.18, '左腿': 0.14, '右腿': 0.14 };
+
+  // Prototype balance controls. Values are intentionally explicit so simulation tests can tune them.
+  var TUNING = {
+    hitBase: 0.66, hitSkillAttack: 0.011, hitSkillDefense: 0.006, hitAgility: 0.006, hitWeaponBonus: 0.009,
+    powerHitPenalty: 0.18, guardHitPenalty: 0.30, guardDamageMultiplier: 0.50, counterHitBonus: 0.15, counterDamageMultiplier: 1.25,
+    damageBase: 13, damageScale: 27, damageSkill: 0.33, damageStrength: 0.25, powerMultiplier: 1.5, damageVariance: 0.2,
+    defeatHealthPercent: 35
+  };
+
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  function num(v, fallback) { var n = Number(v); return Number.isFinite(n) ? n : fallback; }
+  function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+  function round1(v) { return Math.round(v * 10) / 10; }
+  function partPct(limb) { var m = num(limb.max, 100); return m > 0 ? clamp(num(limb.value, 0) / m, 0, 1) : 0; }
+  function getLimbStatus(value, max) {
+    if (value <= 0) return '残废';
+    var ratio = max > 0 ? value / max : 0;
+    if (ratio >= 0.75) return '正常';
+    if (ratio >= 0.25) return '受伤';
+    return '重伤';
+  }
+  function getLimb(unit, part) { return unit.limbs[part]; }
+  function isDefeated(unit) {
+    if (!unit || !unit.limbs) return true;
+    if (VITAL_PARTS.some(function(p) { return !unit.limbs[p] || unit.limbs[p].value <= 0; })) return true;
+    if (healthPercent(unit) <= TUNING.defeatHealthPercent) return true;
+    return ['左臂', '右臂', '左腿', '右腿'].every(function(p) { return !unit.limbs[p] || unit.limbs[p].value <= 0; });
+  }
+  function freshLimb(value, max) { return { value: value, max: max, status: getLimbStatus(value, max) }; }
+
+  function unitFromState(state) {
+    if (!state || !state['角色信息'] || !state['身体部位状态']) throw new Error('当前没有可进入战斗的角色');
+    var info = state['角色信息'];
+    var race = Data.getRace(info['种族']) ? info['种族'] : '绿原之子';
+    var raceDef = Data.getRace(race);
+    var attrs = {}, skills = {};
+    ATTRIBUTE_NAMES.forEach(function(n) {
+      var g = state['属性与技能'] && state['属性与技能']['基础属性'] && state['属性与技能']['基础属性'][n];
+      attrs[n] = num(g && g.value, 1);
+    });
+    SKILL_NAMES.forEach(function(n) {
+      var source = n === '奔跑'
+        ? (state['属性与技能'] && state['属性与技能']['生存与劳动技能'] && state['属性与技能']['生存与劳动技能'][n])
+        : (state['属性与技能'] && state['属性与技能']['战斗技能'] && state['属性与技能']['战斗技能'][n]);
+      skills[n] = num(source && source.value, 1);
+    });
+    var limbs = {};
+    PART_ORDER.forEach(function(part, i) {
+      var src = state['身体部位状态'][part];
+      var fallback = raceDef.limbHp[i];
+      var max = Math.max(1, num(src && src.max, fallback));
+      var value = clamp(num(src && src.value, max), 0, max);
+      limbs[part] = freshLimb(value, max);
+    });
+    var eq = state['装备状态'] || {};
+    var wpn = eq['武器'] || {};
+    var weaponName = wpn['当前使用'];
+    if (!weaponName || /^无/.test(weaponName)) weaponName = wpn['主武器'];
+    if (!weaponName || /^无/.test(weaponName)) weaponName = '赤手空拳';
+    var armors = [];
+    var armorObj = eq['护甲'] || {};
+    ['头部', '上半身', '下半身', '鞋子', '腰部', '内衣', '内裤'].forEach(function(slot) {
+      var n = armorObj[slot];
+      if (n && !/^无/.test(n) && Data.hasArmor(n)) armors.push(n);
+    });
+    return {
+      id: 'player', team: 'player', name: String(info['姓名'] || '流浪者'), race: race,
+      weaponName: String(weaponName), armorNames: armors,
+      attributes: attrs, skills: skills, limbs: limbs, guarding: false, counterReady: false, defeated: false
+    };
+  }
+
+  function unitFromEnemy(def) {
+    if (!def) throw new Error('找不到对手预设');
+    var raceDef = Data.getRace(def.race);
+    if (!raceDef) throw new Error('对手种族没有战斗数据：' + def.race);
+    var attrs = {}, skills = {}, limbs = {};
+    ATTRIBUTE_NAMES.forEach(function(n) { attrs[n] = num(def.attributes && def.attributes[n], 1); });
+    SKILL_NAMES.forEach(function(n) { skills[n] = num(def.skills && def.skills[n], 1); });
+    PART_ORDER.forEach(function(part, i) { limbs[part] = freshLimb(raceDef.limbHp[i], raceDef.limbHp[i]); });
+    return {
+      id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
+      title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
+      description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), armorNames: (def.armors || []).slice(),
+      attributes: attrs, skills: skills, limbs: limbs, guarding: false, counterReady: false, defeated: false, ai: clone(def.ai || {})
+    };
+  }
+
+  function nextRandom(battle) {
+    battle.rngState = (battle.rngState + 0x6D2B79F5) | 0;
+    var t = battle.rngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  function addLog(battle, actor, kind, text, meta) {
+    var entry = { round: battle.round, actor: actor, kind: kind, text: text };
+    if (meta) Object.keys(meta).forEach(function(k) { entry[k] = meta[k]; });
+    battle.log.push(entry);
+    return entry;
+  }
+
+  function createBattleWithEnemyDef(playerState, enemyDef, opts) {
+    opts = opts || {};
+    if (!enemyDef) throw new Error('缺少对手数据');
+    var player = unitFromState(playerState);
+    if (isDefeated(player)) throw new Error('你当前已经倒下了，无法进入试炼场');
+    var enemy = unitFromEnemy(enemyDef);
+    var seed = num(opts.seed, (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) >>> 0;
+    var battle = {
+      version: 1, id: 'active_battle', battleId: 'battle_' + seed.toString(36), sessionId: opts.sessionId || null,
+      seed: seed, rngState: seed | 0, round: 1, roundsPlayed: 0, status: 'active', turn: 'player',
+      enemyId: enemyDef.id || 'custom_enemy', player: player, enemy: enemy, log: [], applied: false
+    };
+    addLog(battle, 'system', 'start', '试炼开始：' + player.name + ' 对阵 ' + enemy.title + '（' + enemy.race + '）。');
+    return battle;
+  }
+
+  function createBattle(playerState, enemyId, opts) {
+    var enemyDef = Data.getEnemy(enemyId);
+    if (!enemyDef) throw new Error('未知的对手：' + enemyId);
+    return createBattleWithEnemyDef(playerState, enemyDef, opts);
+  }
+
+  function hitChanceFor(battle, attackerId, defenderId, options) {
+    options = options || {};
+    var attacker = battle[attackerId], defender = battle[defenderId];
+    if (!attacker || !defender) return 0;
+    var aAct = num(attacker.skills['近战攻击'], 1), dDodge = num(defender.skills['闪避'], 1), dDef = num(defender.skills['近战防御'], 1);
+    var aAgi = num(attacker.attributes['敏捷'], 1), dAgi = num(defender.attributes['敏捷'], 1);
+    var weapon = Data.getWeapon(attacker.weaponName);
+    var aim = options.aim || 'random';
+    var chance = TUNING.hitBase + (aAct - dDodge) * TUNING.hitSkillAttack + (aAct - dDef) * TUNING.hitSkillDefense + (aAgi - dAgi) * TUNING.hitAgility + num(weapon.attackBonus, 0) * TUNING.hitWeaponBonus;
+    chance -= AIM_PENALTY[aim] || 0;
+    chance -= Math.max(0, num(weapon.strengthRequired, 0) - num(attacker.attributes['力量'], 1)) * 0.005;
+    if (options.power) chance -= TUNING.powerHitPenalty;
+    if (defender.guarding) chance -= TUNING.guardHitPenalty;
+    if (attacker.counterReady) chance += TUNING.counterHitBonus;
+    return clamp(chance, 0.08, 0.95);
+  }
+
+  function previewHitChance(battle, aim, power) { return Math.round(hitChanceFor(battle, 'player', 'enemy', { aim: aim, power: power }) * 100); }
+
+  function choosePart(battle, defender, aim) {
+    if (aim && aim !== 'random' && defender.limbs[aim] && defender.limbs[aim].value > 0) return aim;
+    var race = Data.getRace(defender.race) || Data.RACES['绿原之子'];
+    var weights = race.hitWeights;
+    var total = 0;
+    PART_ORDER.forEach(function(part) { if (defender.limbs[part].value > 0) total += Math.max(0, num(weights[part], 1)); });
+    if (total <= 0) return PART_ORDER[0];
+    var r = nextRandom(battle) * total;
+    for (var i = 0; i < PART_ORDER.length; i++) {
+      var part = PART_ORDER[i];
+      if (defender.limbs[part].value <= 0) continue;
+      r -= Math.max(0, num(weights[part], 1));
+      if (r <= 0) return part;
+    }
+    return PART_ORDER.filter(function(p) { return defender.limbs[p].value > 0; }).slice(-1)[0];
+  }
+
+  function weaponShares(weapon) {
+    var cut = Math.max(0, num(weapon.cut, 0)), blunt = Math.max(0, num(weapon.blunt, 0)), pierce = Math.max(0, num(weapon.pierce, 0));
+    var total = cut + blunt + pierce;
+    if (total <= 0) return { cut: 0, blunt: 1, pierce: 0, total: 1 };
+    return { cut: cut / total, blunt: blunt / total, pierce: pierce / total, total: total };
+  }
+
+  function armorMitigation(defender, part, shares) {
+    var pieces = defender.armorNames.map(function(n) { return Data.getArmor(n); }).filter(Boolean);
+    var protection = 0;
+    pieces.forEach(function(armor) {
+      var cov = num(armor.coverage && armor.coverage[part], 0);
+      if (cov <= 0) return;
+      var res = armor.resist || {};
+      var weightedResist = shares.cut * num(res.cut, 0) + shares.blunt * num(res.blunt, 0) + shares.pierce * num(res.pierce, 0);
+      var layer = clamp(cov * weightedResist, 0, 0.75);
+      protection = 1 - (1 - protection) * (1 - layer);
+    });
+    return clamp(protection, 0, 0.8);
+  }
+
+  function damageFor(battle, attacker, defender, part, power) {
+    var weapon = Data.getWeapon(attacker.weaponName);
+    var shares = weaponShares(weapon);
+    var raw = TUNING.damageBase + num(weapon.damage, 0.3) * TUNING.damageScale + num(attacker.skills['近战攻击'], 1) * TUNING.damageSkill + num(attacker.attributes['力量'], 1) * TUNING.damageStrength;
+    if (power) raw *= TUNING.powerMultiplier;
+    if (attacker.counterReady) raw *= TUNING.counterDamageMultiplier;
+    raw *= (1 - TUNING.damageVariance / 2) + nextRandom(battle) * TUNING.damageVariance;
+    var mitigation = armorMitigation(defender, part, shares);
+    var damage = raw * (1 - mitigation);
+    if (defender.guarding) damage *= TUNING.guardDamageMultiplier;
+    damage = Math.max(1, Math.round(damage));
+    return { damage: damage, raw: raw, mitigation: mitigation, shares: shares, weapon: weapon };
+  }
+
+  function logAttack(battle, actorId, defender, part, hit, chance, result, power) {
+    var attacker = battle[actorId];
+    var actorLabel = actorId === 'player' ? '你' : attacker.name;
+    var targetLabel = actorId === 'player' ? defender.name + '的' + part : '你的' + part;
+    var weapon = Data.getWeapon(attacker.weaponName);
+    var weaponLabel = weapon.requestedName || weapon.name || attacker.weaponName;
+    var verb = power ? '蓄力重击' : '挥动';
+    if (!hit) {
+      addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：未命中（命中率 ' + Math.round(chance * 100) + '%）。', { part: part, hit: false, chance: chance });
+      return;
+    }
+    var before = result.before, after = result.after, status = result.afterStatus;
+    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。', { part: part, hit: true, chance: chance, damage: result.damage });
+  }
+
+  function resolveAttack(battle, attackerId, aim, power) {
+    var attacker = battle[attackerId];
+    var defenderId = attackerId === 'player' ? 'enemy' : 'player';
+    var defender = battle[defenderId];
+    if (!attacker || !defender || attacker.defeated || defender.defeated) return;
+    var aimPart = (aim && aim !== 'random') ? aim : 'random';
+    if (aimPart !== 'random' && (!defender.limbs[aimPart] || defender.limbs[aimPart].value <= 0)) aimPart = 'random';
+    var chance = hitChanceFor(battle, attackerId, defenderId, { aim: aimPart, power: !!power });
+    var hit = nextRandom(battle) <= chance;
+    var part = choosePart(battle, defender, aimPart);
+    if (!hit) {
+      logAttack(battle, attackerId, defender, part, false, chance, null, !!power);
+      return;
+    }
+    var limb = defender.limbs[part];
+    var before = limb.value;
+    var result = damageFor(battle, attacker, defender, part, !!power);
+    limb.value = Math.max(0, before - result.damage);
+    limb.status = getLimbStatus(limb.value, limb.max);
+    result.before = before; result.after = limb.value; result.afterStatus = limb.status;
+    logAttack(battle, attackerId, defender, part, true, chance, result, !!power);
+    if (before > 0 && limb.value <= 0) addLog(battle, attackerId, 'down', (attackerId === 'player' ? defender.name + '的' : '你的') + part + '被彻底击毁，失去机能。', { part: part });
+    if (isDefeated(defender)) {
+      defender.defeated = true;
+      battle.status = defenderId === 'enemy' ? 'victory' : 'defeat';
+      battle.turn = 'ended';
+      addLog(battle, defenderId === 'enemy' ? 'player' : 'enemy', defenderId === 'enemy' ? 'victory' : 'defeat', defenderId === 'enemy' ? defender.name + '倒下了。你赢下了这场试炼。' : '你眼前一黑，倒在了地上。');
+    }
+  }
+
+  function fleeChanceFor(battle) {
+    var p = battle.player, e = battle.enemy;
+    var chance = 0.5 + (num(p.skills['奔跑'], 1) - num(e.skills['奔跑'], 1)) * 0.02 + (num(p.attributes['敏捷'], 1) - num(e.attributes['敏捷'], 1)) * 0.012;
+    return clamp(chance, 0.15, 0.9);
+  }
+
+  function attemptFlee(battle) {
+    var chance = fleeChanceFor(battle);
+    if (nextRandom(battle) <= chance) {
+      battle.status = 'fled'; battle.turn = 'ended';
+      addLog(battle, 'player', 'flee', '你抓住空隙脱离战斗：逃跑成功（成功率 ' + Math.round(chance * 100) + '%）。');
+      return true;
+    }
+    addLog(battle, 'player', 'flee', '你试图脱离战斗：逃跑失败（成功率 ' + Math.round(chance * 100) + '%），露出了破绽。');
+    return false;
+  }
+
+  function enemyTurn(battle) {
+    var e = battle.enemy, p = battle.player;
+    if (!e || e.defeated || battle.status !== 'active') return;
+    var ai = e.ai || {};
+    var roll = nextRandom(battle);
+    if (roll < num(ai.guardChance, 0)) {
+      e.guarding = true;
+      addLog(battle, 'enemy', 'guard', e.name + '稳住重心，架起防御姿势。\n下一回合你的命中率与伤害会降低。');
+      return;
+    }
+    var power = nextRandom(battle) < num(ai.heavyChance, 0);
+    var aim = ai.aim || 'random';
+    resolveAttack(battle, 'enemy', aim, power);
+  }
+
+  function playerAction(inputBattle, action, aim) {
+    if (!inputBattle || inputBattle.status !== 'active') return clone(inputBattle);
+    if (['attack', 'power', 'guard', 'flee'].indexOf(action) === -1) return clone(inputBattle);
+    var b = clone(inputBattle);
+    b.roundsPlayed = num(b.roundsPlayed, 0) + 1;
+    var enemyWasGuarding = !!b.enemy.guarding;
+    if (action === 'attack' || action === 'power') {
+      // b.enemy.guarding is intentionally kept while resolving this attack, then consumed.
+      resolveAttack(b, 'player', aim || 'random', action === 'power');
+      b.player.counterReady = false;
+      b.enemy.guarding = false;
+      b.player.guarding = false;
+    } else if (action === 'guard') {
+      b.player.guarding = true;
+      b.player.counterReady = true;
+      b.enemy.guarding = false;
+      addLog(b, 'player', 'guard', '你稳住重心，架起武器防守并蓄势。\n本回合敌人的命中率与伤害会降低；你下一次攻击命中 +15%、伤害 +25%。');
+    } else if (action === 'flee') {
+      b.enemy.guarding = false;
+      b.player.guarding = false;
+      b.player.counterReady = false;
+      attemptFlee(b);
+    }
+    if (b.status === 'active') {
+      enemyTurn(b);
+      b.player.guarding = false;
+    }
+    if (b.status === 'active') {
+      b.round += 1;
+      b.turn = 'player';
+    } else {
+      b.turn = 'ended';
+    }
+    return b;
+  }
+
+  function healthPercent(unit) {
+    var sum = 0, total = 0;
+    PART_ORDER.forEach(function(p) { var l = unit.limbs[p]; sum += Math.max(0, Math.min(num(l.value, 0), num(l.max, 100))); total += Math.max(1, num(l.max, 100)); });
+    return total ? (sum / total) * 100 : 0;
+  }
+
+  function applyOutcomeToState(original, battle) {
+    var state = clone(original || {});
+    if (!battle || !battle.player) return state;
+    if (!state['生命状态']) state['生命状态'] = {};
+    if (!state['身体部位状态']) state['身体部位状态'] = {};
+    var vit = state['生命状态'];
+    var oldBody = String(vit['身体状态'] || '正常');
+    var nonCombat = oldBody.split(/\s*[\/、]\s*/).filter(function(x) { return x && ['正常', '受伤', '重伤', '残废', '濒危', '昏迷'].indexOf(x) === -1; });
+    PART_ORDER.forEach(function(part) {
+      var src = battle.player.limbs[part];
+      if (!src) return;
+      var max = Math.max(1, num(src.max, 100));
+      var value = clamp(Math.round(num(src.value, max)), 0, max);
+      state['身体部位状态'][part] = { value: value, max: max, status: getLimbStatus(value, max) };
+    });
+    var health = battle.status === 'defeat' ? 0 : healthPercent(battle.player);
+    vit['健康值'] = health.toFixed(1) + '/100.0';
+    var worst = '';
+    if (battle.status === 'defeat') worst = '濒危/昏迷';
+    else {
+      var statuses = PART_ORDER.map(function(p) { return battle.player.limbs[p].status; });
+      if (statuses.indexOf('残废') !== -1) worst = '残废';
+      else if (statuses.indexOf('重伤') !== -1) worst = '重伤';
+      else if (statuses.indexOf('受伤') !== -1) worst = '受伤';
+    }
+    var bodyTokens = nonCombat.slice();
+    if (worst) worst.split('/').forEach(function(x) { if (bodyTokens.indexOf(x) === -1) bodyTokens.push(x); });
+    vit['身体状态'] = bodyTokens.length ? bodyTokens.join('/') : '正常';
+    var effects = Array.isArray(state['当前状态效果']) ? state['当前状态效果'] : [];
+    effects = effects.filter(function(x) { return !/^(战斗伤势|战败昏迷)：/.test(String(x)); });
+    var injured = PART_ORDER.filter(function(p) { return battle.player.limbs[p].status !== '正常'; }).map(function(p) { return p + battle.player.limbs[p].status; });
+    if (injured.length) effects.push('战斗伤势：' + injured.join('、'));
+    if (battle.status === 'defeat') effects.push('战败昏迷：试炼失利，需要救治与休养');
+    state['当前状态效果'] = effects;
+    return state;
+  }
+
+  function resultLabel(status) { return { victory: '胜利', defeat: '战败', fled: '成功撤离', active: '进行中' }[status] || status; }
+
+  function formatReport(battle) {
+    if (!battle) return '';
+    var lines = ['【战斗记录 · 试炼场】', '对手：' + battle.enemy.name + '（' + battle.enemy.race + '）', '结果：' + resultLabel(battle.status) + ' · 共 ' + battle.roundsPlayed + ' 回合', '', '战斗经过：'];
+    battle.log.forEach(function(entry) { lines.push('· ' + entry.text.replace(/\n/g, ' ')); });
+    var after = PART_ORDER.map(function(p) { var l = battle.player.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
+    lines.push('', '战后状态：健康 ' + (battle.status === 'defeat' ? '0.0' : healthPercent(battle.player).toFixed(1)) + '/100.0');
+    lines.push(after);
+    return lines.join('\n');
+  }
+
+  return {
+    VERSION: 'combat-prototype-0.1', PARTS: PART_ORDER.slice(), VITAL_PARTS: VITAL_PARTS.slice(),
+    getLimbStatus: getLimbStatus, isDefeated: isDefeated, unitFromState: unitFromState, unitFromEnemy: unitFromEnemy,
+    createBattle: createBattle, createBattleWithEnemyDef: createBattleWithEnemyDef, playerAction: playerAction, previewHitChance: previewHitChance, previewFleeChance: function(battle) { return Math.round(fleeChanceFor(battle) * 100); },
+    applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
+    healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY
+  };
+});

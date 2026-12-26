@@ -8,7 +8,7 @@
 
   var STORAGE_PREFIX = 'kenshi_';
   var DB_NAME = 'KenshiTerminal';
-  var DB_VERSION = 1;
+  var DB_VERSION = 2;
 
   function esc(str) {
     return String(str === undefined || str === null ? '' : str)
@@ -134,7 +134,7 @@
 
   // ==================== 2. ST_IDBManager (KenshiTerminal) ====================
   function ST_IDBManager() {
-    var STORES = ['chats', 'lorebooks', 'settings', 'presets', 'session_meta'];
+    var STORES = ['chats', 'lorebooks', 'settings', 'presets', 'session_meta', 'battles'];
     var _db = null;
 
     this.open = function() {
@@ -1314,6 +1314,7 @@
   }
 
   async function commitEquipmentChange(mutator) {
+    if (activeBattleInProgress()) { showToast('战斗进行中，无法更换装备。请先完成或撤离战斗。', 'err'); return { ok: false, message: '战斗进行中' }; }
     var session = chatMgr.getActive();
     if (!session) { showToast('当前没有存档，无法操作装备', 'err'); return { ok: false, message: '当前没有存档' }; }
     var next = window.Kenshi_MVUEngine.deepClone(varMgr.getState());
@@ -1809,6 +1810,143 @@
       '</div>';
   }
 
+  // ==================== 战斗原型：浏览器 UI、存档与结果写回 ====================
+  var combatRuntime = { battle: null, aim: '躯干', busy: false };
+
+  function activeBattleInProgress() {
+    return !!(combatRuntime.battle && combatRuntime.battle.status === 'active');
+  }
+
+  function renderBattleUnitCard(unit, side, battle) {
+    var C = window.KenshiCombat, D = window.KenshiCombatData;
+    var hp = unit.defeated ? 0 : C.healthPercent(unit);
+    var weapon = D.getWeapon(unit.weaponName);
+    var weaponLabel = weapon.requestedName || weapon.name || unit.weaponName;
+    var armorLabel = unit.armorNames && unit.armorNames.length ? unit.armorNames.join('、') : '无';
+    var limbs = C.PARTS.map(function(part) {
+      var limb = unit.limbs[part];
+      var pct = limb.max > 0 ? Math.max(0, Math.min(100, limb.value / limb.max * 100)) : 0;
+      var tone = limb.value <= 0 ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
+      return '<div class="battle-limb ' + tone + '"><span class="bl-name">' + esc(part) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div><span class="bl-state">' + esc(limb.status) + '</span></div>';
+    }).join('');
+    var badges = '';
+    if (unit.guarding) badges += '<span class="battle-flag defense">防御姿态</span>';
+    if (unit.counterReady) badges += '<span class="battle-flag counter">反击蓄势</span>';
+    if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
+    return '<div class="battle-unit ' + side + (unit.defeated ? ' defeated' : '') + '">' +
+      '<div class="battle-unit-head"><div><div class="battle-unit-name">' + esc(unit.name) + '</div><div class="battle-unit-sub">' + esc(unit.race) + (unit.title ? ' · ' + esc(unit.title) : '') + '</div></div><div class="battle-unit-flags">' + badges + '</div></div>' +
+      '<div class="battle-health"><span>综合生命状态</span><div class="battle-health-track"><div class="battle-health-fill" style="width:' + Math.max(0, Math.min(100, hp)).toFixed(1) + '%;"></div><b>' + hp.toFixed(0) + '%</b></div></div>' +
+      '<div class="battle-limb-grid">' + limbs + '</div>' +
+      '<div class="battle-gear"><div><span>武器</span><b>' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>+' + esc(weapon.attackBonus || 0) + '</b></div><div><span>出手</span><b>' + esc(weapon.speedLabel || '中') + '</b></div></div>' +
+      '<div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + '</div>' +
+      '<div class="battle-stat-line">力量 ' + esc(unit.attributes['力量']) + ' · 敏捷 ' + esc(unit.attributes['敏捷']) + ' · 韧性 ' + esc(unit.attributes['韧性']) + ' · 近战攻击 ' + esc(unit.skills['近战攻击']) + ' · 闪避 ' + esc(unit.skills['闪避']) + ' · 近战防御 ' + esc(unit.skills['近战防御']) + '</div>' +
+    '</div>';
+  }
+
+  function renderBattleLobby() {
+    var C = window.KenshiCombat, D = window.KenshiCombatData;
+    var session = chatMgr.getActive();
+    if (!session) return '<div class="panel-card battle-empty"><h3>还没有可以参战的角色</h3><p>先在标题页选择「新的游戏」创建角色，或「读取存档」继续已有冒险，再回到试炼场。</p></div>';
+    var unit;
+    try { unit = C.unitFromState(varMgr.getState()); } catch (e) { return '<div class="panel-card battle-empty"><h3>无法读取角色状态</h3><p>' + esc(e.message) + '</p></div>'; }
+    var opponents = D.ENEMIES.map(function(e) {
+      var w = D.getWeapon(e.weapon);
+      var stars = ''; for (var i = 0; i < 3; i++) stars += i < e.threat ? '★' : '☆';
+      return '<button type="button" class="battle-enemy-card threat-' + esc(e.threat) + '" onclick="ST.ui.startPrototypeBattle(\'' + escJsStr(e.id) + '\')">' +
+        '<div class="bec-top"><span class="bec-threat">' + stars + '</span><span class="bec-diff">' + esc(e.difficultyLabel) + '</span></div>' +
+        '<div class="bec-name">' + esc(e.name) + '</div><div class="bec-race">' + esc(e.race) + ' · ' + esc(w.name) + '</div>' +
+        '<div class="bec-desc">' + esc(e.description) + '</div>' +
+        '<div class="bec-go">进入试炼 →</div></button>';
+    }).join('');
+    return '<div class="battle-intro panel-card"><div class="battle-kicker">COMBAT LAB // PROTOTYPE 0.1</div><h3>试炼场 · 1v1 回合制</h3>' +
+      '<p>你选择行动与瞄准部位，本地规则引擎结算命中、伤害、护甲、部位破坏与胜负。AI 不参与战斗判定；战斗结束后结果会写回当前 MVU 存档，并留下一条战斗记录供后续剧情参考。</p>' +
+      '<p class="battle-warning">原型对手为本地预设，尚不是 AI 生成 NPC。战斗会真实影响当前存档的伤势，建议先导出一份存档备份。</p></div>' +
+      '<div class="battle-lobby-grid"><div class="panel-card"><div class="panel-title"><span>你的角色</span><span class="mvu-badge ok">由当前 MVU 快照生成</span></div>' + renderBattleUnitCard(unit, 'player', null) + '</div>' +
+      '<div class="panel-card"><div class="panel-title"><span>选择试炼对手</span><span class="mvu-badge">1v1</span></div><div class="battle-enemy-grid">' + opponents + '</div></div></div>';
+  }
+
+  function renderBattleResult(battle) {
+    var label = window.KenshiCombat.resultLabel(battle.status);
+    var tone = battle.status === 'victory' ? 'win' : (battle.status === 'defeat' ? 'lose' : 'flee');
+    var limbs = window.KenshiCombat.PARTS.map(function(part) {
+      var l = battle.player.limbs[part];
+      return '<div class="battle-result-limb"><span>' + esc(part) + '</span><b>' + Math.round(l.value) + ' / ' + l.max + '</b><em>' + esc(l.status) + '</em></div>';
+    }).join('');
+    var actions = '';
+    if (!battle.applied) actions += '<button type="button" class="btn btn-primary" onclick="ST.ui.finalizeCurrentBattle()">应用战斗结果</button>';
+    else actions += '<button type="button" class="btn btn-accent" onclick="ST.ui.leaveBattle()">返回剧情</button>';
+    actions += '<button type="button" class="btn btn-outline" onclick="ST.ui.startPrototypeBattle(\'' + escJsStr(battle.enemyId) + '\')">再战此对手</button><button type="button" class="btn btn-outline" onclick="ST.ui.clearBattleResult()">更换对手</button>';
+    return '<div class="battle-result ' + tone + '"><div class="battle-result-kicker">TRIAL COMPLETE</div><h3>' + esc(label) + '</h3><p>' + esc(battle.enemy.name) + ' · 共 ' + esc(battle.roundsPlayed) + ' 回合 · ' + (battle.applied ? '结果已写入当前存档' : '结果尚未写入') + '</p>' +
+      '<div class="battle-result-limbs">' + limbs + '</div><div class="btn-row battle-result-actions">' + actions + '</div></div>' +
+      '<div class="panel-card"><div class="panel-title"><span>战斗记录</span></div><div class="battle-log" id="battleLog">' + battle.log.map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('') + '</div></div>';
+  }
+
+  function renderBattle() {
+    var el = document.getElementById('battleContent');
+    if (!el) return;
+    var b = combatRuntime.battle;
+    if (!b) { el.innerHTML = renderBattleLobby(); return; }
+    if (b.status !== 'active') { el.innerHTML = renderBattleResult(b); return; }
+    var C = window.KenshiCombat, D = window.KenshiCombatData;
+    var aims = [['random', '随机部位'], ['躯干', '躯干'], ['腹部', '腹部'], ['头部', '头部'], ['左臂', '左臂'], ['右臂', '右臂'], ['左腿', '左腿'], ['右腿', '右腿']];
+    var aimBtns = aims.map(function(a) {
+      var k = a[0], disabled = k !== 'random' && (!b.enemy.limbs[k] || b.enemy.limbs[k].value <= 0);
+      return '<button type="button" class="battle-aim-btn' + (combatRuntime.aim === k ? ' active' : '') + '" ' + (disabled ? 'disabled' : 'onclick="ST.ui.setCombatAim(\'' + escJsStr(k) + '\')"') + '>' + esc(a[1]) + (disabled ? '（已毁）' : '') + '</button>';
+    }).join('');
+    var hitNormal = C.previewHitChance(b, combatRuntime.aim, false), hitPower = C.previewHitChance(b, combatRuntime.aim, true);
+    var flee = C.previewFleeChance(b);
+    var disabled = combatRuntime.busy ? ' disabled' : '';
+    var actionBtns = '<button type="button" class="battle-action-btn primary" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>普通攻击</span><small>命中 ' + hitNormal + '% · 当前瞄准：' + esc(combatRuntime.aim === 'random' ? '随机部位' : combatRuntime.aim) + '</small></button>' +
+      '<button type="button" class="battle-action-btn power" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>重击</span><small>命中 ' + hitPower + '% · 伤害 ×1.5</small></button>' +
+      '<button type="button" class="battle-action-btn guard" onclick="ST.ui.combatAction(\'guard\')"' + disabled + '><span>防守蓄势</span><small>对方命中 −30% · 伤害 ×0.5 · 下一击命中 +15%、伤害 +25%</small></button>' +
+      '<button type="button" class="battle-action-btn flee" onclick="ST.ui.combatAction(\'flee\')"' + disabled + '><span>撤离</span><small>成功率 ' + flee + '% · 失败会让对手白打一轮</small></button>';
+    var logs = b.log.slice(-14).map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('');
+    var hint = '';
+    if (b.enemy.guarding) hint += '<div class="battle-tip defend">对手正在防御姿态：本回合命中率 −30%，受到的伤害 ×0.5。</div>';
+    if (b.player.counterReady) hint += '<div class="battle-tip ready">你已蓄势：下一次攻击命中 +15%、伤害 +25%。</div>';
+    el.innerHTML = '<div class="battle-arena">' +
+      '<div class="battle-arena-head"><div><span class="battle-round-label">ROUND ' + esc(b.round) + '</span><span class="battle-arena-subtitle">试炼场 · ' + esc(b.enemy.title || b.enemy.name) + '</span></div><span class="battle-arena-subtitle">战斗进行中 · 暂时无法操作其他页面</span></div>' +
+      '<div class="battle-field">' + renderBattleUnitCard(b.player, 'player', b) + '<div class="battle-vs">VS</div>' + renderBattleUnitCard(b.enemy, 'enemy', b) + '</div>' +
+      '<div class="battle-command-panel panel-card"><div class="battle-aim-label">瞄准部位 <span>（非随机瞄准会降低命中率；点击选择后使用普通攻击 / 重击）</span></div><div class="battle-aim-grid">' + aimBtns + '</div>' + hint + '<div class="battle-action-grid">' + actionBtns + '</div></div>' +
+      '<div class="battle-log-panel panel-card"><div class="panel-title"><span>战斗日志</span><span class="mono" style="font-size:.68rem;color:var(--text-dim);">种子 ' + esc(String(b.seed).slice(-6)) + ' · 本地结算</span></div><div class="battle-log" id="battleLog">' + (logs || '<div class="battle-log-line system">战斗即将开始。</div>') + '</div></div>' +
+      '</div>';
+    var logEl = document.getElementById('battleLog'); if (logEl) logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  async function saveBattleRecord(battle) {
+    try { await idb.put('battles', battle); }
+    catch (e) { console.warn('[Battle] persist failed:', e); }
+  }
+
+  async function loadBattleRecord() {
+    try {
+      var saved = await idb.get('battles', 'active_battle');
+      if (!saved || saved.version !== 1 || !saved.player || !saved.enemy) return null;
+      if (saved.sessionId && (!chatMgr.getActive() || saved.sessionId !== chatMgr.activeId)) return null;
+      combatRuntime.battle = saved;
+      return saved;
+    } catch (e) { console.warn('[Battle] load failed:', e); return null; }
+  }
+
+  async function finalizeBattleOutcome(battle) {
+    if (!battle || battle.applied) return;
+    var session = chatMgr.getActive();
+    if (!session || (battle.sessionId && session.id !== battle.sessionId)) { showToast('找不到这场战斗对应的存档，结果尚未应用', 'err'); return; }
+    var newState = window.KenshiCombat.applyOutcomeToState(varMgr.getState(), battle);
+    varMgr.setState(newState, true);
+    var report = window.KenshiCombat.formatReport(battle);
+    battle.applied = true;
+    session.messages.push({
+      role: 'assistant', content: report, raw: report,
+      sum: '试炼场战斗：' + window.KenshiCombat.resultLabel(battle.status) + '（' + battle.enemy.name + '，' + battle.roundsPlayed + ' 回合）',
+      variablesAfter: window.Kenshi_MVUEngine.deepClone(newState), timestamp: Date.now(),
+      generatedBy: 'combat-engine', combatReport: true
+    });
+    try { await chatMgr.saveSession(session); } catch (e) { console.warn('[Battle] chat save failed:', e); }
+    await saveBattleRecord(battle);
+    renderAll();
+  }
+
   function renderQuickActions() {
     var box = document.getElementById('quickActions');
     if (!box) return;
@@ -1830,6 +1968,7 @@
     renderSkills();
     renderSocial();
     renderMap();
+    renderBattle();
     updateStartScreenState();
     updateApiDot();
   }
@@ -1837,6 +1976,7 @@
   // ==================== 发送消息 & 流式生成 ====================
   async function sendMessage(overrideText) {
     if (isGenerating) return;
+    if (activeBattleInProgress()) { showToast('战斗进行中，请先完成或撤离战斗，再让 AI 继续剧情', 'err'); window.switchView('battle'); return; }
     var inputEl = document.getElementById('aiInput');
     var text = overrideText !== undefined ? String(overrideText).trim() : (inputEl ? inputEl.value.trim() : '');
     if (!text) return;
@@ -1918,6 +2058,63 @@
 
   // ==================== 弹窗与交互控制器 (ST.ui) ====================
   var ST_UI = {
+    setCombatAim: function(aim) {
+      if (!combatRuntime.battle || combatRuntime.battle.status !== 'active') return;
+      combatRuntime.aim = aim || 'random';
+      renderBattle();
+    },
+    startPrototypeBattle: async function(enemyId, seed) {
+      if (isGenerating) { showToast('AI 正在生成剧情，请稍后再进入试炼场', 'err'); return; }
+      if (activeBattleInProgress()) { showToast('当前已有一场进行中的战斗', 'err'); window.switchView('battle'); return; }
+      var session = chatMgr.getActive();
+      if (!session) { showToast('当前没有存档角色，无法进入试炼场', 'err'); return; }
+      try {
+        var opts = { sessionId: session.id };
+        if (typeof seed === 'number' && Number.isFinite(seed)) opts.seed = seed;
+        var battle = window.KenshiCombat.createBattle(varMgr.getState(), enemyId, opts);
+        combatRuntime.battle = battle;
+        combatRuntime.aim = '躯干';
+        await saveBattleRecord(battle);
+        window.switchView('battle');
+        renderBattle();
+        showToast('进入试炼场：' + battle.enemy.name, 'ok');
+      } catch (e) { showToast('无法进入战斗：' + e.message, 'err'); }
+    },
+    combatAction: async function(action) {
+      if (combatRuntime.busy) return;
+      var b = combatRuntime.battle;
+      if (!b || b.status !== 'active') return;
+      combatRuntime.busy = true;
+      try {
+        var next = window.KenshiCombat.playerAction(b, action, combatRuntime.aim);
+        combatRuntime.battle = next;
+        if (combatRuntime.aim !== 'random' && (!next.enemy.limbs[combatRuntime.aim] || next.enemy.limbs[combatRuntime.aim].value <= 0)) combatRuntime.aim = 'random';
+        if (next.status === 'active') await saveBattleRecord(next);
+        else { await saveBattleRecord(next); await finalizeBattleOutcome(next); }
+      } catch (e) { showToast('战斗结算失败：' + e.message, 'err'); }
+      finally { combatRuntime.busy = false; renderBattle(); }
+    },
+    finalizeCurrentBattle: async function() {
+      var b = combatRuntime.battle;
+      if (!b || b.status === 'active') return;
+      combatRuntime.busy = true;
+      try { await finalizeBattleOutcome(b); } catch (e) { showToast('战斗结算失败：' + e.message, 'err'); }
+      finally { combatRuntime.busy = false; renderBattle(); renderAll(); }
+    },
+    leaveBattle: async function() {
+      var b = combatRuntime.battle;
+      if (b && b.status === 'active') { showToast('战斗尚未结束。请继续战斗，或用「撤离」结束。', 'err'); return; }
+      combatRuntime.battle = null; combatRuntime.aim = '躯干';
+      try { await idb.del('battles', 'active_battle'); } catch (e) {}
+      renderBattle(); window.switchView('story'); renderAll();
+    },
+    clearBattleResult: async function() {
+      var b = combatRuntime.battle;
+      if (!b || b.status === 'active') return;
+      combatRuntime.battle = null; combatRuntime.aim = '躯干';
+      try { await idb.del('battles', 'active_battle'); } catch (e) {}
+      renderBattle();
+    },
     equipWeaponFromInventory: async function(itemName, slot) {
       return commitEquipmentChange(function(st) { return equipWeaponInState(st, itemName, slot); });
     },
@@ -1934,10 +2131,12 @@
       var active = chatMgr.getActive();
       if (!active) { showToast('还没有可继续的存档，请先选择「新的游戏」', 'err'); return; }
       enterGame();
-      window.switchView('story');
-      showToast('继续冒险：' + active.title, 'ok');
+      window.switchView(activeBattleInProgress() ? 'battle' : 'story');
+      showToast(activeBattleInProgress() ? '继续试炼场战斗：' + active.title : '继续冒险：' + active.title, 'ok');
     },
     startNewGame: function() {
+      if (activeBattleInProgress()) { showToast('战斗进行中，不能开始新游戏。请先完成或撤离当前战斗。', 'err'); window.switchView('battle'); return; }
+      if (combatRuntime.battle) { combatRuntime.battle = null; try { idb.del('battles', 'active_battle').catch(function() {}); } catch (e) {} }
       this.closeArchiveManager();
       this.openCharacterCreation();
     },
@@ -2289,6 +2488,7 @@
     },
     regenerateLast: async function() {
       if (isGenerating) return;
+      if (activeBattleInProgress()) { showToast('战斗进行中，无法重新生成剧情', 'err'); return; }
       var s = chatMgr.getActive();
       if (!s || s.messages.length < 2) {
         showToast('没有可重生成的回合', 'err');
@@ -2777,6 +2977,7 @@
     },
     closeMvuViewer: function() { document.getElementById('stMvuModal').style.display = 'none'; },
     runManualMvu: async function() {
+      if (activeBattleInProgress()) { showToast('战斗进行中，无法手动改动变量。请先完成或撤离战斗。', 'err'); return; }
       var cmd = document.getElementById('stMvuCmdInput').value.trim();
       if (!cmd) return;
       var report = varMgr.applyMvuUpdate(cmd);
@@ -2834,6 +3035,8 @@
     },
     closeArchiveManager: function() { document.getElementById('stArchiveModal').style.display = 'none'; },
     switchArchive: async function(id) {
+      if (activeBattleInProgress()) { showToast('战斗进行中，无法切换存档。请先结束并应用或撤离战斗。', 'err'); return; }
+      if (combatRuntime.battle) { combatRuntime.battle = null; try { await idb.del('battles', 'active_battle'); } catch (e) {} }
       await chatMgr.switchTo(id);
       this.closeArchiveManager();
       enterGame();
@@ -2841,6 +3044,7 @@
       showToast('已切换存档', 'ok');
     },
     deleteArchive: async function(id) {
+      if (activeBattleInProgress()) { showToast('战斗进行中，无法删除存档。请先结束并应用或撤离战斗。', 'err'); return; }
       if (!confirm('确定删除这个存档吗？')) return;
       await chatMgr.deleteSession(id);
       renderAll();
@@ -2848,8 +3052,11 @@
       else this.openArchiveManager();
     },
     cleanAllArchives: async function() {
+      if (activeBattleInProgress()) { showToast('战斗进行中，无法清空存档。请先结束并应用或撤离战斗。', 'err'); return; }
       if (!confirm('确定清空全部存档并回到标题画面？')) return;
       await idb.clear('chats');
+      try { await idb.clear('battles'); } catch (e) {}
+      combatRuntime.battle = null; combatRuntime.aim = '躯干';
       chatMgr.sessions = [];
       chatMgr.activeId = null;
       try { localStorage.removeItem(STORAGE_PREFIX + 'active_session'); } catch (e) {}
@@ -2924,6 +3131,7 @@
       }
     },
     rollback: async function(idx) {
+      if (activeBattleInProgress()) { showToast('战斗进行中，无法回退楼层。请先完成或撤离战斗。', 'err'); return; }
       if (!confirm('确定回退到第 #' + (idx + 1) + ' 楼？（之后的楼层将被截断并恢复当时变量快照）')) return;
       await chatMgr.rollbackToMessage(idx);
       this.toggleHistory();
@@ -2945,6 +3153,8 @@
     ui: ST_UI,
     getPreset: function() { return currentPreset && window.KenshiPresets ? window.KenshiPresets.clone(currentPreset) : null; },
     getSettings: function() { return settings; },
+    getBattle: function() { return combatRuntime.battle ? window.KenshiCombat ? JSON.parse(JSON.stringify(combatRuntime.battle)) : null : null; },
+    reloadBattle: loadBattleRecord,
     equipment: {
       classify: classifyEquipmentName,
       equipWeapon: equipWeaponInState,
@@ -2956,6 +3166,10 @@
   };
 
   window.switchView = function(viewName) {
+    if (activeBattleInProgress() && viewName !== 'battle') {
+      showToast('战斗进行中。请先完成或撤离当前战斗，再切回其他页面。', 'err');
+      viewName = 'battle';
+    }
     document.querySelectorAll('.view-panel').forEach(function(p) { p.classList.remove('active'); });
     document.querySelectorAll('.nav-item').forEach(function(b) { b.classList.remove('active'); });
     var panel = document.getElementById('view-' + viewName);
@@ -2967,6 +3181,7 @@
     if (viewName === 'skills') renderSkills();
     if (viewName === 'social') renderSocial();
     if (viewName === 'map') renderMap();
+    if (viewName === 'battle') renderBattle();
   };
 
   window.toggleSidebar = function() {
@@ -2997,6 +3212,7 @@
       }
       // Legacy card_initvar cache is ignored: new games always use the corrected base plus structured opening overrides.
       await chatMgr.loadAll();
+      await loadBattleRecord();
       // The title screen is now the entry point. No session is created until the player finishes character creation.
     } catch (e) {
       console.warn('[Init] IndexedDB 降级:', e);
