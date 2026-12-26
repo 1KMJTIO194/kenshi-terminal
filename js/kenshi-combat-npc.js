@@ -151,6 +151,28 @@
     return def;
   }
 
+  // ---- stage 2D: post-victory character interaction (recruit a defeated generated challenger) ----
+  function recruitDefeatedEnemy(state, battle) {
+    if (!battle || battle.status !== 'victory') return { ok: false, error: '只有赢下试炼后才能向对手发出同行邀请' };
+    var def = battle.enemyDef;
+    if (!def || !def.generated) return { ok: false, error: '这个预设对手没有可招揽的生成人物档案' };
+    if (!def.name) return { ok: false, error: '对手缺少姓名，无法加入人际关系' };
+    var next = clone(state || {});
+    var rels = Array.isArray(next['人际关系']) ? next['人际关系'] : [];
+    var exists = rels.some(function(r) { return r && r['姓名'] === def.name && r['来源'] === '试炼场招募'; });
+    if (exists) return { ok: false, error: '这名对手已经是你招募的同伴了' };
+    var info = next['角色信息'] || {};
+    var rel = {
+      '姓名': clip(def.name, 40), '关系类型': '同伴', '好感度': 35,
+      '描述': clip('曾在试炼场败给你的' + (def.title || '对手') + '。' + (def.description || '如今愿意与你同行。'), 220),
+      '位置': info['位置'] || '未知', '外貌': clip(def.title || def.race || '废土来客', 80),
+      '想法': '在试炼中输给了你，决定暂时跟着你走一段路。', '来源': '试炼场招募'
+    };
+    rels.push(rel);
+    next['人际关系'] = rels;
+    return { ok: true, state: next, relationIndex: rels.length - 1, relation: rel };
+  }
+
   function validate(def) {
     var errors = [];
     if (!def || typeof def !== 'object') return { ok: false, errors: ['定义不是对象'] };
@@ -172,5 +194,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy };
 });

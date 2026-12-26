@@ -64,6 +64,8 @@ assert.ok(appSrc.includes('generateNpcCandidate: function') && appSrc.includes('
 assert.ok(appSrc.includes('generateAiNpc: async function') && appSrc.includes('renderAiNpcControls') && appSrc.includes('KenshiCombatNpcAi.buildMessages') && appSrc.includes('KenshiCombatNpcAi.parseResponse'));
 assert.ok(appSrc.includes('renderCompanionSelector') && appSrc.includes('buildSelectedAllyDef') && appSrc.includes('setBattleAlly: function') && appSrc.includes('allyDef') && appSrc.includes('battle-party'));
 assert.ok(W.KENSHI_MVU_RULES.includes('可选的「战斗状态」') && W.KENSHI_MVU_RULES.includes('助战同伴'));
+assert.ok(appSrc.includes('renderPostBattleInteraction') && appSrc.includes('recruitDefeatedEnemy: async function') && appSrc.includes('dismissDefeatedEnemy: async function') && appSrc.includes("generatedBy: 'combat-interaction'"));
+assert.ok(require('fs').readFileSync(path.join(root, 'js', 'kenshi-combat-npc.js'), 'utf8').includes('recruitDefeatedEnemy'));
 assert.ok(W.KENSHI_MVU_RULES.includes('【战斗记录 · 试炼场】是本地规则引擎已经结算的既成事实'));
 assert.strictEqual(D.RACES['绿原之子'].limbHp.length, 7);
 assert.ok(D.SOURCE.license === 'MIT' && D.SOURCE.weaponPages === 32 && D.SOURCE.armorPages === 48 && D.SOURCE.commit);

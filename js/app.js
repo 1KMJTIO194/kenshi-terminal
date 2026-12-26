@@ -2005,6 +2005,22 @@
       renderBattleStatsPanel();
   }
 
+  function renderPostBattleInteraction(battle) {
+    if (battle.status !== 'victory' || !battle.enemyDef || !battle.enemyDef.generated) return '';
+    var def = battle.enemyDef;
+    if (battle.recruitDecision === 'recruited') {
+      var idx = battle.recruitedRelationIndex;
+      return '<div class="battle-interaction done panel-card"><div class="panel-title"><span>角色互动 · 战后招揽</span><span class="mvu-badge ok">已加入队伍</span></div><p><b>' + esc(def.name) + '</b> 已被你收为同伴，加入「人际关系」（关系类型：同伴，好感度 35）。回到大厅可在「助战同伴」里选择其参加下一场试炼。</p><p class="battle-stats-note">新增人际关系索引：' + esc(idx) + '。已写入当前存档与剧情记录。</p></div>';
+    }
+    if (battle.recruitDecision === 'dismissed') {
+      return '<div class="battle-interaction done panel-card"><div class="panel-title"><span>角色互动 · 战后招揽</span><span class="mvu-badge">已放行</span></div><p>你让 <b>' + esc(def.name) + '</b> 离开了。人际关系没有变化。</p></div>';
+    }
+    return '<div class="battle-interaction panel-card"><div class="panel-title"><span>角色互动 · 战后招揽</span><span class="mvu-badge">试炼场生成人物</span></div>' +
+      '<p><b>' + esc(def.name) + '</b>（' + esc(def.title) + '）败在你的手下。对方喘着气，等待你决定如何处置这场相遇。</p>' +
+      '<div class="btn-row"><button type="button" class="btn btn-accent" onclick="ST.ui.recruitDefeatedEnemy()">伸手拉起，收为同伴</button><button type="button" class="btn btn-outline" onclick="ST.ui.dismissDefeatedEnemy()">放对方离开</button></div>' +
+      '<div class="battle-stats-note">招揽会把此人加入「人际关系」（同伴，好感度 35），回到大厅可选为助战同伴。仅此一次：放走或直接返回剧情会错过这次机会。</div></div>';
+  }
+
   function renderBattleResult(battle) {
     var label = window.KenshiCombat.resultLabel(battle.status);
     var tone = battle.status === 'victory' ? 'win' : (battle.status === 'defeat' ? 'lose' : 'flee');
@@ -2023,6 +2039,7 @@
     actions += '<button type="button" class="btn btn-outline" onclick="ST.ui.rematchBattle()">再战此对手</button><button type="button" class="btn btn-outline" onclick="ST.ui.clearBattleResult()">更换对手</button>';
     return '<div class="battle-result ' + tone + '"><div class="battle-result-kicker">TRIAL COMPLETE</div><h3>' + esc(label) + '</h3><p>' + esc(battle.enemy.name) + ' · 共 ' + esc(battle.roundsPlayed) + ' 回合 · ' + (battle.applied ? '结果已写入当前存档' : '结果尚未写入') + '</p>' +
       '<div class="battle-result-limbs">' + limbs + '</div>' + allyResult + '<div class="btn-row battle-result-actions">' + actions + '</div></div>' +
+      renderPostBattleInteraction(battle) +
       '<div class="panel-card"><div class="panel-title"><span>战斗记录</span></div><div class="battle-log" id="battleLog">' + battle.log.map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('') + '</div></div>';
   }
 
@@ -2295,6 +2312,36 @@
       var def = b.enemyDef || (b.enemyId ? window.KenshiCombatData.getEnemy(b.enemyId) : null);
       if (!def) { showToast('找不到原对手的定义，无法重赛', 'err'); return; }
       await launchBattleFromDef(def, undefined, b.allyDef || null);
+    },
+    recruitDefeatedEnemy: async function() {
+      var b = combatRuntime.battle;
+      if (!b || b.status !== 'victory') { showToast('只有赢下试炼后，才能向生成对手发出同行邀请', 'err'); return; }
+      if (b.recruitDecision) { showToast(b.recruitDecision === 'recruited' ? '这名对手已经加入队伍' : '你已经放对方离开了', 'err'); return; }
+      if (!b.applied) { showToast('请先完成战斗结算', 'err'); return; }
+      var session = chatMgr.getActive();
+      if (!session || (b.sessionId && session.id !== b.sessionId)) { showToast('找不到对应的当前存档', 'err'); return; }
+      var result = window.KenshiCombatNpc.recruitDefeatedEnemy(varMgr.getState(), b);
+      if (!result.ok) { showToast(result.error, 'err'); return; }
+      var newState = result.state;
+      varMgr.setState(newState, true);
+      var content = '【角色互动 · 试炼后招揽】\n' + b.enemy.name + '（' + b.enemy.title + '）在试炼中败下阵来。你伸手把对方拉起，邀请其同行。\n对方沉默片刻，最终点头，加入了你的旅途。\n新增同伴：' + result.relation['姓名'] + '；关系类型：同伴；好感度：35；位置：' + result.relation['位置'] + '。可在试炼场选择为助战同伴。';
+      session.messages.push({ role: 'assistant', content: content, raw: content, sum: '试炼后招揽：' + result.relation['姓名'] + ' 成为同伴', variablesAfter: window.Kenshi_MVUEngine.deepClone(newState), timestamp: Date.now(), generatedBy: 'combat-interaction' });
+      b.recruitDecision = 'recruited';
+      b.recruitedRelationIndex = result.relationIndex;
+      try { await chatMgr.saveSession(session); } catch (e) { console.warn('[Battle] recruit chat save failed:', e); }
+      await saveBattleRecord(b);
+      renderAll();
+      renderBattle();
+      showToast('已将 ' + result.relation['姓名'] + ' 收为同伴', 'ok');
+    },
+    dismissDefeatedEnemy: async function() {
+      var b = combatRuntime.battle;
+      if (!b || b.status !== 'victory') return;
+      if (b.recruitDecision) return;
+      b.recruitDecision = 'dismissed';
+      await saveBattleRecord(b);
+      renderBattle();
+      showToast('你放 ' + b.enemy.name + ' 离开了', '');
     },
     combatAction: async function(action) {
       if (combatRuntime.busy) return;
