@@ -18,9 +18,9 @@
 
   // Prototype balance controls. Values are intentionally explicit so simulation tests can tune them.
   var TUNING = {
-    hitBase: 0.66, hitSkillAttack: 0.011, hitSkillDefense: 0.006, hitAgility: 0.006, hitWeaponBonus: 0.009,
-    powerHitPenalty: 0.18, guardHitPenalty: 0.30, guardDamageMultiplier: 0.50, counterHitBonus: 0.15, counterDamageMultiplier: 1.25,
-    damageBase: 13, damageScale: 27, damageSkill: 0.33, damageStrength: 0.25, powerMultiplier: 1.5, damageVariance: 0.2,
+    hitBase: 0.66, hitSkillAttack: 0.011, hitSkillDefense: 0.006, hitAgility: 0.006, hitWeaponBonus: 0.009, hitDefenderWeaponBonus: 0.004,
+    powerHitPenalty: 0.18, guardHitPenalty: 0.35, guardDamageMultiplier: 0.42, counterHitBonus: 0.20, counterDamageMultiplier: 1.40,
+    damageBase: 24, damageScale: 34, damageSkill: 0.40, damageStrength: 0.30, powerMultiplier: 1.6, damageVariance: 0.2,
     defeatHealthPercent: 35
   };
 
@@ -147,8 +147,10 @@
     var aAct = num(attacker.skills['近战攻击'], 1), dDodge = num(defender.skills['闪避'], 1), dDef = num(defender.skills['近战防御'], 1);
     var aAgi = num(attacker.attributes['敏捷'], 1), dAgi = num(defender.attributes['敏捷'], 1);
     var weapon = Data.getWeapon(attacker.weaponName);
+    var defenderWeapon = Data.getWeapon(defender.weaponName);
     var aim = options.aim || 'random';
     var chance = TUNING.hitBase + (aAct - dDodge) * TUNING.hitSkillAttack + (aAct - dDef) * TUNING.hitSkillDefense + (aAgi - dAgi) * TUNING.hitAgility + num(weapon.attackBonus, 0) * TUNING.hitWeaponBonus;
+    chance -= num(defenderWeapon.defenceBonus, 0) * TUNING.hitDefenderWeaponBonus;
     chance -= AIM_PENALTY[aim] || 0;
     chance -= Math.max(0, num(weapon.strengthRequired, 0) - num(attacker.attributes['力量'], 1)) * 0.005;
     if (options.power) chance -= TUNING.powerHitPenalty;
@@ -183,15 +185,18 @@
     return { cut: cut / total, blunt: blunt / total, pierce: pierce / total, total: total };
   }
 
-  function armorMitigation(defender, part, shares) {
+  function armorMitigation(defender, part, shares, weapon) {
     var pieces = defender.armorNames.map(function(n) { return Data.getArmor(n); }).filter(Boolean);
     var protection = 0;
+    // Online wiki: armour penetration is subtracted from the target's armour percentage.
+    // Negative penetration therefore makes the target's armour more effective (cap 90%).
+    var penetrationMultiplier = 1 - num(weapon && weapon.armorPenetration, 0) / 100;
     pieces.forEach(function(armor) {
       var cov = num(armor.coverage && armor.coverage[part], 0);
       if (cov <= 0) return;
       var res = armor.resist || {};
       var weightedResist = shares.cut * num(res.cut, 0) + shares.blunt * num(res.blunt, 0) + shares.pierce * num(res.pierce, 0);
-      var layer = clamp(cov * weightedResist, 0, 0.75);
+      var layer = clamp(cov * weightedResist * penetrationMultiplier, 0, 0.9);
       protection = 1 - (1 - protection) * (1 - layer);
     });
     return clamp(protection, 0, 0.8);
@@ -204,7 +209,7 @@
     if (power) raw *= TUNING.powerMultiplier;
     if (attacker.counterReady) raw *= TUNING.counterDamageMultiplier;
     raw *= (1 - TUNING.damageVariance / 2) + nextRandom(battle) * TUNING.damageVariance;
-    var mitigation = armorMitigation(defender, part, shares);
+    var mitigation = armorMitigation(defender, part, shares, weapon);
     var damage = raw * (1 - mitigation);
     if (defender.guarding) damage *= TUNING.guardDamageMultiplier;
     damage = Math.max(1, Math.round(damage));
@@ -216,7 +221,7 @@
     var actorLabel = actorId === 'player' ? '你' : attacker.name;
     var targetLabel = actorId === 'player' ? defender.name + '的' + part : '你的' + part;
     var weapon = Data.getWeapon(attacker.weaponName);
-    var weaponLabel = weapon.requestedName || weapon.name || attacker.weaponName;
+    var weaponLabel = weapon.name || attacker.weaponName;
     var verb = power ? '蓄力重击' : '挥动';
     if (!hit) {
       addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：未命中（命中率 ' + Math.round(chance * 100) + '%）。', { part: part, hit: false, chance: chance });
@@ -304,7 +309,7 @@
       b.player.guarding = true;
       b.player.counterReady = true;
       b.enemy.guarding = false;
-      addLog(b, 'player', 'guard', '你稳住重心，架起武器防守并蓄势。\n本回合敌人的命中率与伤害会降低；你下一次攻击命中 +15%、伤害 +25%。');
+      addLog(b, 'player', 'guard', '你稳住重心，架起武器防守并蓄势。\n本回合敌人的命中率与伤害会降低；你下一次攻击命中 +20%、伤害 +40%。');
     } else if (action === 'flee') {
       b.enemy.guarding = false;
       b.player.guarding = false;

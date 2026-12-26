@@ -1821,7 +1821,8 @@
     var C = window.KenshiCombat, D = window.KenshiCombatData;
     var hp = unit.defeated ? 0 : C.healthPercent(unit);
     var weapon = D.getWeapon(unit.weaponName);
-    var weaponLabel = weapon.requestedName || weapon.name || unit.weaponName;
+    var weaponLabel = weapon.name || unit.weaponName;
+    var weaponLegacy = weapon.requestedName && weapon.requestedName !== weapon.name ? weapon.requestedName : '';
     var armorLabel = unit.armorNames && unit.armorNames.length ? unit.armorNames.join('、') : '无';
     var limbs = C.PARTS.map(function(part) {
       var limb = unit.limbs[part];
@@ -1837,7 +1838,7 @@
       '<div class="battle-unit-head"><div><div class="battle-unit-name">' + esc(unit.name) + '</div><div class="battle-unit-sub">' + esc(unit.race) + (unit.title ? ' · ' + esc(unit.title) : '') + '</div></div><div class="battle-unit-flags">' + badges + '</div></div>' +
       '<div class="battle-health"><span>综合生命状态</span><div class="battle-health-track"><div class="battle-health-fill" style="width:' + Math.max(0, Math.min(100, hp)).toFixed(1) + '%;"></div><b>' + hp.toFixed(0) + '%</b></div></div>' +
       '<div class="battle-limb-grid">' + limbs + '</div>' +
-      '<div class="battle-gear"><div><span>武器</span><b>' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>+' + esc(weapon.attackBonus || 0) + '</b></div><div><span>出手</span><b>' + esc(weapon.speedLabel || '中') + '</b></div></div>' +
+      '<div class="battle-gear"><div><span>武器 · 在线图鉴</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div>' +
       '<div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + '</div>' +
       '<div class="battle-stat-line">力量 ' + esc(unit.attributes['力量']) + ' · 敏捷 ' + esc(unit.attributes['敏捷']) + ' · 韧性 ' + esc(unit.attributes['韧性']) + ' · 近战攻击 ' + esc(unit.skills['近战攻击']) + ' · 闪避 ' + esc(unit.skills['闪避']) + ' · 近战防御 ' + esc(unit.skills['近战防御']) + '</div>' +
     '</div>';
@@ -1860,7 +1861,8 @@
     }).join('');
     return '<div class="battle-intro panel-card"><div class="battle-kicker">COMBAT LAB // PROTOTYPE 0.1</div><h3>试炼场 · 1v1 回合制</h3>' +
       '<p>你选择行动与瞄准部位，本地规则引擎结算命中、伤害、护甲、部位破坏与胜负。AI 不参与战斗判定；战斗结束后结果会写回当前 MVU 存档，并留下一条战斗记录供后续剧情参考。</p>' +
-      '<p class="battle-warning">原型对手为本地预设，尚不是 AI 生成 NPC。战斗会真实影响当前存档的伤势，建议先导出一份存档备份。</p></div>' +
+      '<p class="battle-warning">原型对手为本地预设，尚不是 AI 生成 NPC。战斗会真实影响当前存档的伤势，建议先导出一份存档备份。</p>' +
+      '<p class="battle-source">装备数据快照：<a href="' + esc(D.SOURCE.repo) + '" target="_blank" rel="noopener">Kenshi Wiki（mattresspad/kenshi-wiki，MIT）</a> commit ' + esc(String(D.SOURCE.commit).slice(0, 7)) + '（游戏 1.0.68 变体表，武器 ' + esc(Object.keys(D.WEAPONS).length) + ' 条 / 护甲 ' + esc(Object.keys(D.ARMORS).length) + ' 条）。机制参考其 Weapons/Damage、Weapons/Modifiers、Resistances 与 Game Starts；本地仍是简化原型模型。</p></div>' +
       '<div class="battle-lobby-grid"><div class="panel-card"><div class="panel-title"><span>你的角色</span><span class="mvu-badge ok">由当前 MVU 快照生成</span></div>' + renderBattleUnitCard(unit, 'player', null) + '</div>' +
       '<div class="panel-card"><div class="panel-title"><span>选择试炼对手</span><span class="mvu-badge">1v1</span></div><div class="battle-enemy-grid">' + opponents + '</div></div></div>';
   }
@@ -1898,12 +1900,12 @@
     var disabled = combatRuntime.busy ? ' disabled' : '';
     var actionBtns = '<button type="button" class="battle-action-btn primary" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>普通攻击</span><small>命中 ' + hitNormal + '% · 当前瞄准：' + esc(combatRuntime.aim === 'random' ? '随机部位' : combatRuntime.aim) + '</small></button>' +
       '<button type="button" class="battle-action-btn power" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>重击</span><small>命中 ' + hitPower + '% · 伤害 ×1.5</small></button>' +
-      '<button type="button" class="battle-action-btn guard" onclick="ST.ui.combatAction(\'guard\')"' + disabled + '><span>防守蓄势</span><small>对方命中 −30% · 伤害 ×0.5 · 下一击命中 +15%、伤害 +25%</small></button>' +
+      '<button type="button" class="battle-action-btn guard" onclick="ST.ui.combatAction(\'guard\')"' + disabled + '><span>防守蓄势</span><small>对方命中 −35% · 伤害 ×0.42 · 下一击命中 +20%、伤害 +40%</small></button>' +
       '<button type="button" class="battle-action-btn flee" onclick="ST.ui.combatAction(\'flee\')"' + disabled + '><span>撤离</span><small>成功率 ' + flee + '% · 失败会让对手白打一轮</small></button>';
     var logs = b.log.slice(-14).map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('');
     var hint = '';
-    if (b.enemy.guarding) hint += '<div class="battle-tip defend">对手正在防御姿态：本回合命中率 −30%，受到的伤害 ×0.5。</div>';
-    if (b.player.counterReady) hint += '<div class="battle-tip ready">你已蓄势：下一次攻击命中 +15%、伤害 +25%。</div>';
+    if (b.enemy.guarding) hint += '<div class="battle-tip defend">对手正在防御姿态：本回合命中率 −35%，受到的伤害 ×0.42。</div>';
+    if (b.player.counterReady) hint += '<div class="battle-tip ready">你已蓄势：下一次攻击命中 +20%、伤害 +40%。</div>';
     el.innerHTML = '<div class="battle-arena">' +
       '<div class="battle-arena-head"><div><span class="battle-round-label">ROUND ' + esc(b.round) + '</span><span class="battle-arena-subtitle">试炼场 · ' + esc(b.enemy.title || b.enemy.name) + '</span></div><span class="battle-arena-subtitle">战斗进行中 · 暂时无法操作其他页面</span></div>' +
       '<div class="battle-field">' + renderBattleUnitCard(b.player, 'player', b) + '<div class="battle-vs">VS</div>' + renderBattleUnitCard(b.enemy, 'enemy', b) + '</div>' +
