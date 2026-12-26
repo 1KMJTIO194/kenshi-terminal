@@ -55,10 +55,12 @@
       var g = state['属性与技能'] && state['属性与技能']['基础属性'] && state['属性与技能']['基础属性'][n];
       attrs[n] = num(g && g.value, 1);
     });
+    var statSkills = state['属性与技能'] || {};
     SKILL_NAMES.forEach(function(n) {
-      var source = n === '奔跑'
-        ? (state['属性与技能'] && state['属性与技能']['生存与劳动技能'] && state['属性与技能']['生存与劳动技能'][n])
-        : (state['属性与技能'] && state['属性与技能']['战斗技能'] && state['属性与技能']['战斗技能'][n]);
+      var source;
+      if (n === '奔跑') source = (statSkills['运动技能'] && statSkills['运动技能'][n]) || (statSkills['生存与劳动技能'] && statSkills['生存与劳动技能'][n]);
+      else if (n === '闪避') source = statSkills['战斗技能'] && (statSkills['战斗技能']['躲闪'] || statSkills['战斗技能']['闪避']);
+      else source = statSkills['战斗技能'] && statSkills['战斗技能'][n];
       skills[n] = num(source && source.value, 1);
     });
     var limbs = {};
@@ -235,11 +237,11 @@
     var weaponLabel = weapon.name || attacker.weaponName;
     var verb = power ? '蓄力重击' : '挥动';
     if (!hit) {
-      addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：未命中（命中率 ' + Math.round(chance * 100) + '%）。', { part: part, hit: false, chance: chance });
+      addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：未命中（命中率 ' + Math.round(chance * 100) + '%）。', { part: part, hit: false, chance: chance, attacker: actorId, defender: defender.id });
       return;
     }
     var before = result.before, after = result.after, status = result.afterStatus;
-    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。', { part: part, hit: true, chance: chance, damage: result.damage });
+    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。', { part: part, hit: true, chance: chance, damage: result.damage, attacker: actorId, defender: defender.id });
   }
 
   function resolveAttack(battle, attackerId, aim, power, targetId) {

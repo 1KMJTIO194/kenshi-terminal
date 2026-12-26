@@ -30,6 +30,7 @@
   - **助战同伴 / 2v1（阶段 2C）**：从当前 `人际关系` 选择一名友好人类同伴一起战斗；同伴自动行动、可被敌人攻击并有自己的七部位伤势，战后写回可选 `战斗状态`，再战/刷新保持。默认不选则仍是原 1v1。
   - **战后角色互动（阶段 2D）**：击败本地/AI 生成的对手后，结果页可选择「收为同伴」或「放对方离开」；收为同伴会写入人际关系、追加剧情记录，并在下一场可被选为助战同伴。串起“生成 NPC → 战斗 → 招揽 → 2v1”的闭环。
   - **可信世界场景包 / Prompt 提效（阶段 3A）**：剧情 Prompt 自动附上当前位置解析到的区域/地点/派系/邻近地点短卡；只给短文本，不下发坐标多边形。`stat_data` 改用紧凑 JSON，实测首回合总字符从 9,342 降到 8,669（应用估算 token 6,228 → 5,780），净省约 448 估算 token 并新增了世界一致性依据。
+  - **官方细分技能 Schema v2 + 战斗 XP（阶段 3B）**：`属性与技能` 扩为 8 组 35 项（含武器/远程/运动/科学/贸易细分）；旧存档自动迁移并不丢值。试炼场战斗结束后由本地 `KenshiProgression` 按结构化事件确定性结算 近战攻击/武器技能/近战防御/躲闪/武术/力量/敏捷/韧性 XP，应用资料中的种族倍率与力量公式，结果显示在结果页和战报中；AI 被禁止重复发放。详见 [skills-xp.md](docs/skills-xp.md)。
 - **SillyTavern 风格预设**：提示词分块启停、排序、单独编辑，采样参数随预设保存；内置标准预设不可覆盖，支持副本、导入导出 ST Chat Completion 风格 JSON。
 - **SillyTavern 风格世界书**：关键词、辅助关键词、常驻/停用、顺序、概率、正文预览与完整内容；支持 ST World Info JSON 和 Character Book 导入、导出。
 - **本地存档**：IndexedDB 保存所有会话与变量快照，支持读取、切换、删除、导入和导出。
@@ -126,9 +127,11 @@ node tests/combat-ally-test.js
 node tests/combat-interaction-test.js
 node tests/world-map-test.js
 node tests/world-context-test.js
+node tests/skills-test.js
+node tests/progression-test.js
 ```
 
-十套测试分别覆盖 MVU 引擎与开局数据、SillyTavern 风格预设模型、静态数据与界面契约、战斗数据库/1v1引擎与平衡模拟、本地 NPC 生成器的确定性与合法性、AI NPC 提示词/JSON 解析与校验、可选助战同伴 2v1 引擎与状态写回、战后招揽与同伴关系闭环、在线世界快照/位置解析/地图契约、场景包与 Prompt 接线。
+十二套测试分别覆盖 MVU 引擎与开局数据、SillyTavern 风格预设模型、静态数据与界面契约、战斗数据库/1v1引擎与平衡模拟、本地 NPC 生成器的确定性与合法性、AI NPC 提示词/JSON 解析与校验、可选助战同伴 2v1 引擎与状态写回、战后招揽与同伴关系闭环、在线世界快照/位置解析/地图契约、场景包与 Prompt 接线、官方细分技能迁移、战斗事件 XP 引擎。
 
 ## 项目结构
 
@@ -148,6 +151,8 @@ kenshi-terminal/
 │   ├── kenshi-world-data.js # 在线地图快照：261 地点 / 70 区域 / 派系查询（只读）
 │   ├── kenshi-world-context.js # 给剧情 Prompt 的当前场景短卡（省 token）
 │   ├── kenshi-atlas.js      # 交互 SVG 世界地图：平移缩放/搜索/筛选/详情
+│   ├── kenshi-skills.js     # 官方细分技能 schema v2、旧存档迁移、种族倍率、武器类别映射
+│   ├── kenshi-progression.js # 事件驱动战斗 XP（纯函数，含原型系数与等级差修正）
 │   └── app.js               # 页面控制、状态、提示词装配、AI 请求与存档
 ├── tests/                   # Node 测试
 ├── docs/combat-prototype.md # 战斗原型设计、规则、模拟结果与后续阶段
@@ -155,6 +160,7 @@ kenshi-terminal/
 ├── docs/research-ai-world-map-skills.md # Token/世界数据/地图/技能 XP 研究方案
 ├── docs/world-map-prompt.md # 阶段 3A：所在地、交互地图与场景包实现记录
 ├── docs/third-party-kenshi-map-notice.md # 地图快照上游许可与游戏内容版权声明
+├── docs/skills-xp.md        # 阶段 3B：技能 schema v2 与战斗 XP 规则/边界
 ├── .gitignore
 ├── .nojekyll
 └── README.md

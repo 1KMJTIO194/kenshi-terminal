@@ -255,6 +255,7 @@
     this.buildInitialForOpening = function(opening, character) {
       var base = window.KenshiYAML.parse(window.KENSHI_INITVAR_YAML);
       base = migrateLegacyCurrency(base);
+      if (window.KenshiSkills) base = window.KenshiSkills.migrateState(base);
       if (base && base['角色信息'] && (base['角色信息']['姓名'] === '{{user}}' || base['角色信息']['姓名'] === '' || base['角色信息']['姓名'] === undefined)) {
         base['角色信息']['姓名'] = '流浪者';
       }
@@ -312,7 +313,9 @@
     };
 
     this.setState = function(nextData, silent) {
-      this.stat_data = normalizeSkeletonMetabolism(window.Kenshi_MVUEngine.deepClone(nextData || {}));
+      var next = window.Kenshi_MVUEngine.deepClone(nextData || {});
+      if (window.KenshiSkills) next = window.KenshiSkills.migrateState(next);
+      this.stat_data = normalizeSkeletonMetabolism(next);
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
     };
@@ -842,6 +845,7 @@
       list.forEach(function(session) {
         if (!session) return;
         if (session.stat_data) session.stat_data = normalizeSkeletonMetabolism(migrateLegacyCurrency(session.stat_data));
+        if (session.stat_data && window.KenshiSkills) session.stat_data = window.KenshiSkills.migrateState(session.stat_data);
         if (Array.isArray(session.messages)) session.messages.forEach(function(m) { if (m && m.variablesAfter) m.variablesAfter = normalizeSkeletonMetabolism(migrateLegacyCurrency(m.variablesAfter)); });
         if (session.stat_data && session.stat_data['角色信息'] && session.stat_data['角色信息']['种族'] === '骨人' &&
             Array.isArray(session.messages) && session.messages[0] && session.messages[0].role === 'assistant') {
@@ -1612,16 +1616,13 @@
       }
     }
 
+    var skillGroups = window.KenshiSkills ? window.KenshiSkills.GROUPS : [{ key: '基础属性', label: '基础属性' }, { key: '战斗技能', label: '战斗技能' }, { key: '潜行技能', label: '潜行技能' }, { key: '生存与劳动技能', label: '生存与劳动技能' }];
+    var leftGroups = skillGroups.slice(0, 4).map(function(g) { return renderSkillGroup(g.label, stats[g.key]); }).join('');
+    var rightGroups = skillGroups.slice(4).map(function(g) { return renderSkillGroup(g.label, stats[g.key]); }).join('');
     el.innerHTML = (
       '<div class="grid-2">' +
-        '<div>' +
-          renderSkillGroup('基础属性', stats['基础属性']) +
-          renderSkillGroup('战斗技能', stats['战斗技能']) +
-        '</div>' +
-        '<div>' +
-          renderSkillGroup('潜行技能', stats['潜行技能']) +
-          renderSkillGroup('生存与劳动技能', stats['生存与劳动技能']) +
-        '</div>' +
+        '<div>' + leftGroups + '</div>' +
+        '<div>' + rightGroups + '</div>' +
       '</div>' +
       '<div class="panel-card">' +
         '<div class="panel-title"><span>行囊物品栏 (' + parsedInv.length + ' / 20 格)</span><span class="mono" style="font-size:0.74rem;color:var(--text-dim);">可装备物品点按钮 · 其他物品点卡片填入指令</span></div>' +
@@ -2084,12 +2085,13 @@
       var allyHp = battle.ally.defeated ? 0 : window.KenshiCombat.healthPercent(battle.ally);
       allyResult = '<div class="battle-ally-result">助战同伴：<b>' + esc(battle.ally.name) + '</b> · ' + (battle.ally.defeated ? '倒下' : '仍在场') + ' · 健康 ' + allyHp.toFixed(1) + '%</div>';
     }
+    var xpHtml = battle.xpSummary ? '<div class="battle-xp-result">技能成长：' + esc(battle.xpSummary) + '</div>' : '';
     var actions = '';
     if (!battle.applied) actions += '<button type="button" class="btn btn-primary" onclick="ST.ui.finalizeCurrentBattle()">应用战斗结果</button>';
     else actions += '<button type="button" class="btn btn-accent" onclick="ST.ui.leaveBattle()">返回剧情</button>';
     actions += '<button type="button" class="btn btn-outline" onclick="ST.ui.rematchBattle()">再战此对手</button><button type="button" class="btn btn-outline" onclick="ST.ui.clearBattleResult()">更换对手</button>';
     return '<div class="battle-result ' + tone + '"><div class="battle-result-kicker">TRIAL COMPLETE</div><h3>' + esc(label) + '</h3><p>' + esc(battle.enemy.name) + ' · 共 ' + esc(battle.roundsPlayed) + ' 回合 · ' + (battle.applied ? '结果已写入当前存档' : '结果尚未写入') + '</p>' +
-      '<div class="battle-result-limbs">' + limbs + '</div>' + allyResult + '<div class="btn-row battle-result-actions">' + actions + '</div></div>' +
+      '<div class="battle-result-limbs">' + limbs + '</div>' + allyResult + xpHtml + '<div class="btn-row battle-result-actions">' + actions + '</div></div>' +
       renderPostBattleInteraction(battle) +
       '<div class="panel-card"><div class="panel-title"><span>战斗记录</span></div><div class="battle-log" id="battleLog">' + battle.log.map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('') + '</div></div>';
   }
@@ -2168,8 +2170,17 @@
     var session = chatMgr.getActive();
     if (!session || (battle.sessionId && session.id !== battle.sessionId)) { showToast('找不到这场战斗对应的存档，结果尚未应用', 'err'); return; }
     var newState = window.KenshiCombat.applyOutcomeToState(varMgr.getState(), battle);
+    var xpResult = null;
+    if (window.KenshiProgression) {
+      try {
+        xpResult = window.KenshiProgression.applyBattleXP(newState, battle);
+        if (xpResult && xpResult.ok) { newState = xpResult.state; battle.xpAwards = xpResult.awards; battle.xpLevelUps = xpResult.levelUps; battle.xpSummary = xpResult.summary; }
+        else xpResult = null;
+      } catch (e) { console.warn('[Battle XP]', e); xpResult = null; }
+    }
     varMgr.setState(newState, true);
     var report = window.KenshiCombat.formatReport(battle);
+    if (xpResult && xpResult.awards && xpResult.awards.length) report += '\n\n【技能成长】\n' + xpResult.summary;
     battle.applied = true;
     session.messages.push({
       role: 'assistant', content: report, raw: report,
