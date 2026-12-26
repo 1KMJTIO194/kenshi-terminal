@@ -1030,9 +1030,7 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-aim-btn.active { background: var(--accent-soft); color: #f3d09e; border-color: var(--accent); box-shadow: inset 0 0 0 1px rgba(232,150,46,.22); }
 .battle-aim-btn:disabled { opacity: .35; cursor: not-allowed; }
 .battle-tip { padding: 5px 8px; margin-bottom: 7px; border-left: 2px solid; background: rgba(0,0,0,.18); font-size: .72rem; line-height: 1.65; }
-.battle-tip.defend { color: #a8cbe6; border-color: #5d91b8; }
-.battle-tip.ready { color: #f0c485; border-color: var(--accent); }
-.battle-action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.battle-action-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .battle-action-btn { appearance: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; min-height: 62px; padding: 8px 10px; cursor: pointer; text-align: left; font-family: var(--font); color: var(--text); background: var(--bg-card); border: 1px solid var(--border); border-bottom: 2px solid var(--border); border-radius: var(--radius-sm); transition: all .15s; }
 .battle-action-btn:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent); background: var(--bg-card-hover); }
 .battle-action-btn:disabled { opacity: .45; cursor: wait; }
@@ -1040,7 +1038,6 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-action-btn small { font-size: .64rem; line-height: 1.55; color: var(--text-dim); }
 .battle-action-btn.primary { border-bottom-color: var(--accent); background: linear-gradient(140deg, rgba(108,68,30,.45), var(--bg-card)); }
 .battle-action-btn.power { border-bottom-color: var(--red); }
-.battle-action-btn.guard { border-bottom-color: #5d91b8; }
 .battle-action-btn.flee { border-bottom-color: var(--text-dim); }
 .battle-log-panel { margin-top: 12px; }
 .battle-log { max-height: 235px; overflow-y: auto; font-size: .76rem; line-height: 1.75; padding: 7px 9px; background: var(--bg-deep); border: 1px solid var(--border-dim); border-radius: 2px; }
@@ -1281,9 +1278,6 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .inventory-tab.active { color: #f2cf99; border-bottom-color: var(--accent); background: linear-gradient(0deg, rgba(232,150,46,.09), transparent); }
 .inventory-tab.limbs-tab { border: 1px solid #6f6846; border-radius: 2px; color: #d9c995; padding: 4px 13px 5px; font-family: var(--font); font-size: .72rem; margin-bottom: 4px; }
 .inventory-tab.limbs-tab:hover, .inventory-tab.limbs-tab.active { border-color: var(--accent); color: #ffe1a9; background: var(--accent-soft); }
-.inventory-subnav-side { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
-.inventory-tab.side-tab { border: 1px solid #6f6846; border-radius: 2px; color: #d9c995; padding: 4px 13px 5px; font-family: var(--font); font-size: .72rem; margin-bottom: 0; }
-.inventory-tab.side-tab:hover, .inventory-tab.side-tab.active { border-color: var(--accent); color: #ffe1a9; background: var(--accent-soft); }
 .inventory-tab.install-btn { border: 1px solid #5b7f60; border-radius: 2px; color: #bbe0b0; padding: 3px 12px; background: rgba(99,149,108,.13); font-family: var(--font); font-size: .7rem; flex: 0 0 auto; }
 .inventory-tab.install-btn:hover { border-color: #8dc191; color: #e2ffda; }
 .equip-slots-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }

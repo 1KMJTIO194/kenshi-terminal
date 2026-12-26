@@ -1,5 +1,7 @@
 # 战斗原型分阶段验证报告
 
+> **历史快照。** 本报告覆盖阶段 1～3G；阶段 3H 的变更与最新验证见 [hit-weapon-xp-localization.md](hit-weapon-xp-localization.md)。文中 66%基础命中、防守蓄势/反击胜率、移到四肢旁的背包按钮均已过时。
+
 > 分支：`feature/combat-prototype`（仅本地）  
 > 最终提交：`a808271 Add post-victory recruitment interaction for generated NPCs`  
 > 状态：阶段 1、2A、2B、2C、2D 已完成本地实现与工程验证；**未上传 GitHub / 线上**。

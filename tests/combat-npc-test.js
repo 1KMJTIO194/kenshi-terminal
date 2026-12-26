@@ -85,7 +85,6 @@ assert.ok(after['生命状态']['健康值'] && after['身体部位状态']);
 // Rough generated-difficulty sanity using deterministic seeds: tier 1 is friendly; higher tiers need tactics.
 const defaultState = makeWanderer();
 const torso = () => ['attack', '躯干'];
-const guardPower = b => b.round % 2 === 1 ? ['guard', 'random'] : ['power', '躯干'];
 function sample(tier, policy, count) {
   let wins = 0, rounds = 0;
   for (let seed = 1; seed <= count; seed++) {
@@ -96,13 +95,13 @@ function sample(tier, policy, count) {
   }
   return { wins, count, rate: wins / count, avgRounds: rounds / count };
 }
-const t1 = sample(1, torso, 80), t2 = sample(2, guardPower, 80), t3 = sample(3, guardPower, 80);
-assert.ok(t1.rate >= 0.6, 'tier-1 generated opponents should be beginner-friendly: ' + JSON.stringify(t1));
-assert.ok(t2.rate >= 0.2 && t2.rate > 0, 'tier-2 generated opponents should need tactics but be beatable: ' + JSON.stringify(t2));
-assert.ok(t3.rate >= 0.1, 'tier-3 generated opponents should be hard but possible: ' + JSON.stringify(t3));
+const t1 = sample(1, torso, 80), t2 = sample(2, torso, 80), t3 = sample(3, torso, 80);
+assert.ok(t1.rate >= 0.8, 'tier-1 generated opponents should be beginner-friendly with torso aiming: ' + JSON.stringify(t1));
+assert.ok(t2.rate >= 0.4 && t2.rate < t1.rate, 'tier-2 generated opponents should need deliberate aim but be beatable: ' + JSON.stringify(t2));
+assert.ok(t3.rate >= 0.1 && t3.rate < t2.rate, 'tier-3 generated opponents should be hard but possible: ' + JSON.stringify(t3));
 assert.ok(t2.avgRounds > 0 && t3.avgRounds > 0);
 
 console.log('COMBAT NPC GENERATOR TESTS PASSED!');
 console.log(' - 5 archetypes x 3 tiers x 240 seeds: deterministic, validated, varied gear: OK');
 console.log(' - validator rejects bad race/weapon/armor/threat; generated battle snapshot roundtrip: OK');
-console.log(' - generated difficulty sampled: tier1 ' + Math.round(t1.rate * 100) + '%, tier2 guardPower ' + Math.round(t2.rate * 100) + '%, tier3 guardPower ' + Math.round(t3.rate * 100) + '%: OK');
+console.log(' - generated difficulty sampled (torso attack): tier1 ' + Math.round(t1.rate * 100) + '%, tier2 ' + Math.round(t2.rate * 100) + '%, tier3 ' + Math.round(t3.rate * 100) + '%: OK');

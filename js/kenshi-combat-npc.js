@@ -5,9 +5,9 @@
    it is the local, reproducible baseline that future AI NPC generation can replace.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'));
-  else root.KenshiCombatNpc = factory(root.KenshiCombatData);
-})(typeof self !== 'undefined' ? self : this, function(Data) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'));
+  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale);
+})(typeof self !== 'undefined' ? self : this, function(Data, Locale) {
   'use strict';
   if (!Data) throw new Error('KenshiCombatNpc requires KenshiCombatData');
   var VERSION = 'npc-generator-0.1';
@@ -19,7 +19,7 @@
     {
       id: 'scrap_apprentice', title: '拾荒学徒', names: ['灰耳·阿砾', '小疤·七斤', '沙眼·木棘', '瘦狼·阿麦'], tier: 1, race: '绿原之子',
       attrs: { '力量': 3, '敏捷': 3, '韧性': 2, '感知': 3, '智力': 2, '魅力': 2 }, skills: { '近战攻击': 2, '近战防御': 2, '闪避': 3, '奔跑': 4, '武术': 1, '急救': 1 },
-      ai: { aim: 'random', heavyChance: 0.12, guardChance: 0.06 }, gear: [
+      ai: { aim: 'random', heavyChance: 0.12 }, gear: [
         { weapon: 'iron-club--rusted-junk', armors: ['rag-shirt--shoddy'] },
         { weapon: 'short-cleaver--rusting-blade', armors: ['rag-shirt--shoddy'] },
         { weapon: 'wakizashi--old-refitted-blade', armors: ['dyed-robes--standard'] }
@@ -28,7 +28,7 @@
     {
       id: 'dust_nomad', title: '沙原游民', names: ['沙棘·褐袍', '砾沙·独眼', '枯麦·伊萨', '灰烬·阿图'], tier: 1, race: '焦土之子',
       attrs: { '力量': 3, '敏捷': 4, '韧性': 2, '感知': 3, '智力': 2, '魅力': 3 }, skills: { '近战攻击': 3, '近战防御': 2, '闪避': 3, '奔跑': 4, '武术': 1, '急救': 1 },
-      ai: { aim: 'random', heavyChance: 0.15, guardChance: 0.07 }, gear: [
+      ai: { aim: 'random', heavyChance: 0.15 }, gear: [
         { weapon: 'iron-stick--rusting-blade', armors: ['rag-shirt--shoddy'] },
         { weapon: 'short-cleaver--rusting-blade', armors: ['dyed-robes--standard'] },
         { weapon: 'iron-club--rusting-blade', armors: ['leather-vest--shoddy'] }
@@ -37,7 +37,7 @@
     {
       id: 'shek_exile', title: '沙克流亡剑士', names: ['裂角·拉兹', '断牙·格鲁', '红沙·乌拉', '铁颚·库克'], tier: 2, race: '沙克族',
       attrs: { '力量': 5, '敏捷': 3, '韧性': 5, '感知': 3, '智力': 3, '魅力': 3 }, skills: { '近战攻击': 3, '近战防御': 2, '闪避': 2, '奔跑': 3, '武术': 2, '急救': 1 },
-      ai: { aim: '躯干', heavyChance: 0.20, guardChance: 0.08 }, gear: [
+      ai: { aim: '躯干', heavyChance: 0.20 }, gear: [
         { weapon: 'short-cleaver--refitted-blade', armors: ['armoured-rags--shoddy', 'samurai-clothpants--standard'] },
         { weapon: 'ringed-sabre--old-refitted-blade', armors: ['armoured-rags--shoddy', 'leather-vest--shoddy'] },
         { weapon: 'katana--catun-no-1', armors: ['leather-shirt--standard', 'samurai-clothpants--standard'] }
@@ -46,7 +46,7 @@
     {
       id: 'hive_stalker', title: '蜂巢流浪猎手', names: ['细足·喀', '灰翅·缇', '无声·伊克', '薄壳·莫'], tier: 2, race: '蜂巢族兵蜂',
       attrs: { '力量': 7, '敏捷': 6, '韧性': 4, '感知': 4, '智力': 2, '魅力': 2 }, skills: { '近战攻击': 6, '近战防御': 5, '闪避': 4, '奔跑': 4, '武术': 2, '急救': 1 },
-      ai: { aim: 'random', heavyChance: 0.12, guardChance: 0.10 }, gear: [
+      ai: { aim: 'random', heavyChance: 0.12 }, gear: [
         { weapon: 'wakizashi--old-refitted-blade', armors: ['assassins-rags--standard', 'leather-turtleneck--standard'] },
         { weapon: 'ninja-blade--refitted-blade', armors: ['assassins-rags--standard', 'leather-vest--standard'] },
         { weapon: 'short-cleaver--refitted-blade', armors: ['armoured-rags--standard', 'samurai-clothpants--standard'] }
@@ -55,7 +55,7 @@
     {
       id: 'skeleton_watch', title: '锈骨巡哨', names: ['旧哨 MK-3', '锈钟-07', '灰骨·零九', '残灯·MK-2'], tier: 3, race: '骨人',
       attrs: { '力量': 8, '敏捷': 4, '韧性': 10, '感知': 6, '智力': 4, '魅力': 1 }, skills: { '近战攻击': 5, '近战防御': 5, '闪避': 2, '奔跑': 3, '武术': 2, '急救': 1 },
-      ai: { aim: 'random', heavyChance: 0.20, guardChance: 0.10 }, gear: [
+      ai: { aim: 'random', heavyChance: 0.20 }, gear: [
         { weapon: 'iron-club--catun-no-2', armors: ['samurai-armour--high', 'samurai-clothpants--standard'] },
         { weapon: 'mercenary-club--catun-no-1', armors: ['samurai-armour--high'] },
         { weapon: 'staff--catun-no-2', armors: ['dustcoat--specialist'] }
@@ -71,8 +71,8 @@
     return { next: next, pick: function(arr) { return arr[Math.floor(next() * arr.length) % arr.length]; }, int: function(a, b) { return a + Math.floor(next() * (b - a + 1)); } };
   }
   function normalizeSeed(seed) { if (typeof seed === 'number' && Number.isFinite(seed)) return seed >>> 0; if (seed !== undefined && seed !== null) { var h = 2166136261; String(seed).split('').forEach(function(ch) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }); return h >>> 0; } return (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0; }
-  function weaponName(id) { var w = Data.getWeapon(id); if (!w || w.missing) throw new Error('NPC 武器不在在线数据库：' + id); return w.name; }
-  function armorName(id) { var a = Data.getArmor(id); if (!a) throw new Error('NPC 护甲不在在线数据库：' + id); return a.name; }
+  function weaponName(id) { var w = Data.getWeapon(id); if (!w || w.missing) throw new Error('NPC 武器不在在线数据库：' + id); return Locale ? Locale.weaponName(w) : w.name; }
+  function armorName(id) { var a = Data.getArmor(id); if (!a) throw new Error('NPC 护甲不在在线数据库：' + id); return Locale ? Locale.armorName(a) : a.name; }
   function jitter(rng, n, amount) { return Math.max(1, Math.round(n + (amount ? rng.int(-amount, amount) : 0))); }
 
   function generate(options) {
@@ -93,7 +93,6 @@
     var flavor = rng.pick(arche.flavor);
     var ai = clone(arche.ai);
     ai.heavyChance = Math.round(clamp(ai.heavyChance + (rng.next() - 0.5) * 0.06, 0.05, 0.35) * 100) / 100;
-    ai.guardChance = Math.round(clamp(ai.guardChance + (rng.next() - 0.5) * 0.04, 0.02, 0.20) * 100) / 100;
     var def = {
       id: 'gen-' + arche.id + '-' + seed.toString(36), name: rng.pick(arche.names), title: arche.title, race: arche.race,
       threat: tier, difficultyLabel: TIER_LABEL[tier], weapon: weaponDisplay, armors: armorDisplay,
@@ -251,7 +250,7 @@
     if ([1, 2, 3].indexOf(def.threat) === -1) errors.push('threat 必须为 1~3');
     var ai = def.ai || {};
     if (ai.aim && ai.aim !== 'random' && !Data.LIMB_ORDER.includes(ai.aim)) errors.push('AI aim 无效');
-    ['heavyChance', 'guardChance'].forEach(function(k) { if (ai[k] !== undefined && (!Number.isFinite(Number(ai[k])) || Number(ai[k]) < 0 || Number(ai[k]) > 1)) errors.push('AI 概率无效：' + k); });
+    ['heavyChance'].forEach(function(k) { if (ai[k] !== undefined && (!Number.isFinite(Number(ai[k])) || Number(ai[k]) < 0 || Number(ai[k]) > 1)) errors.push('AI 概率无效：' + k); });
     return { ok: errors.length === 0, errors: errors };
   }
 

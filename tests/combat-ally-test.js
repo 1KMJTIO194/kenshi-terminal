@@ -69,7 +69,7 @@ assert.strictEqual(b1.roundsPlayed, 0, 'team battle action remains pure');
 let attackedAlly = 0;
 for (let seed = 1; seed <= 80; seed++) {
   let b = C.createBattle(state, 'hungry_bandit', { seed: seed * 7919 + 3, allyDef: oldSoldierDef });
-  for (let i = 0; i < 2 && b.status === 'active'; i++) b = C.playerAction(b, 'guard', 'random');
+  for (let i = 0; i < 2 && b.status === 'active'; i++) b = C.playerAction(b, 'attack', '躯干');
   if (b.log.some(e => e.actor === 'enemy' && e.text.includes('老兵'))) attackedAlly++;
 }
 assert.ok(attackedAlly > 5 && attackedAlly < 80, 'enemy target selection should vary between player and ally: ' + attackedAlly);
@@ -79,7 +79,7 @@ let allyDownBattle = null;
 for (let seed = 1; seed <= 80 && !allyDownBattle; seed++) {
   let b = C.createBattle(state, 'hungry_bandit', { seed: seed * 31 + 7, allyDef: oldSoldierDef });
   D.LIMB_ORDER.forEach(p => { b.ally.limbs[p].value = 1; b.enemy.limbs[p].max = 1000; b.enemy.limbs[p].value = 1000; });
-  for (let i = 0; i < 15 && b.status === 'active' && !b.ally.defeated; i++) b = C.playerAction(b, 'guard', 'random');
+  for (let i = 0; i < 15 && b.status === 'active' && !b.ally.defeated; i++) b = C.playerAction(b, 'attack', '躯干');
   if (b.ally.defeated) allyDownBattle = b;
 }
 assert.ok(allyDownBattle, 'a highly fragile ally should eventually fall in the sample');

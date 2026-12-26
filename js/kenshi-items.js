@@ -6,9 +6,9 @@
    return null weight (the UI shows "weight unknown" rather than inventing a number).
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'));
-  else root.KenshiItems = factory(root.KenshiCombatData, root.KenshiLimbs, root.KenshiBackpacks);
-})(typeof self !== 'undefined' ? self : this, function(Data, Limbs, Backpacks) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'));
+  else root.KenshiItems = factory(root.KenshiCombatData, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale);
+})(typeof self !== 'undefined' ? self : this, function(Data, Limbs, Backpacks, Locale) {
   'use strict';
   if (!Data) throw new Error('KenshiItems requires KenshiCombatData');
   var SOURCE = {
@@ -39,16 +39,16 @@
     var n = clean(name);
     if (!n) return null;
     var limb = Limbs && Limbs.get(n);
-    if (limb) return { kind: 'limb', name: limb.name, raw: n, weight: Number(limb.weight) || 0, value: limb.price, record: limb };
+    if (limb) return { kind: 'limb', name: limb.name, displayName: limb.name, raw: n, weight: Number(limb.weight) || 0, value: limb.price, record: limb };
     var pack = Backpacks && Backpacks.get(n);
-    if (pack) return { kind: 'backpack', name: pack.name, raw: n, weight: Number(pack.weight) || 0, value: pack.value, record: pack };
+    if (pack) return { kind: 'backpack', name: pack.name, displayName: pack.name, raw: n, weight: Number(pack.weight) || 0, value: pack.value, record: pack };
     var a = Data.getArmor(n);
-    if (a) return { kind: 'armor', name: a.name || n, raw: n, weight: Number(a.weight) || 0, value: Number(a.value) || null, record: a };
+    if (a) return { kind: 'armor', name: a.name || n, displayName: Locale && Locale.armorName ? Locale.armorName(a) : (a.name || n), raw: n, weight: Number(a.weight) || 0, value: Number(a.value) || null, record: a };
     var w = Data.getWeapon(n);
-    if (w && !w.missing && w.id !== 'unarmed') return { kind: 'weapon', name: w.name || n, raw: n, weight: Number(w.weight) || 0, value: Number(w.value) || null, record: w };
+    if (w && !w.missing && w.id !== 'unarmed') return { kind: 'weapon', name: w.name || n, displayName: Locale && Locale.weaponName ? Locale.weaponName(w) : (w.name || n), raw: n, weight: Number(w.weight) || 0, value: Number(w.value) || null, record: w };
     var cn = n;
     if (!ITEMS[cn]) { var found = Object.keys(ITEMS).filter(function(k) { return ITEMS[k].en && ITEMS[k].en.toLowerCase() === n.toLowerCase(); })[0]; if (found) cn = found; }
-    if (ITEMS[cn]) return Object.assign({ kind: ITEMS[cn].kind || 'item', name: cn, raw: n, weight: ITEMS[cn].weight === undefined ? null : ITEMS[cn].weight, value: ITEMS[cn].value === undefined ? null : ITEMS[cn].value }, ITEMS[cn]);
+    if (ITEMS[cn]) return Object.assign({ kind: ITEMS[cn].kind || 'item', name: cn, displayName: cn, raw: n, weight: ITEMS[cn].weight === undefined ? null : ITEMS[cn].weight, value: ITEMS[cn].value === undefined ? null : ITEMS[cn].value }, ITEMS[cn]);
     return null;
   }
   function getItemInfo(name) { return lookupRaw(name); }

@@ -1,9 +1,26 @@
 /* =================================================================================
-   KenshiProgression — deterministic, event-driven skill XP from a resolved battle.
-   Uses the official strength XP formula + race multipliers from kenshi-skills.js.
-   The source excerpt does not provide absolute coefficients for most skills; the
-   *_BASE values below are explicitly prototype estimates, not claimed official ones.
-   The LLM must not double-award XP for events already written by this module.
+   KenshiProgression v0.2 — event-driven combat XP from a resolved local battle.
+
+   Research basis (retrieved 2026-12-27):
+   - kenshi.zone/zh-CN/skills-stats (Chinese data-mined guide, edited 2026-12-24)
+     B = global XP multiplier 3 × 0.25 × 0.1 = 0.075 (default settings, damage ×1.0).
+     XP per action = B × event coefficient × stronger-opponent factor × race
+                     × damage multiplier × ((101 − current level) / 101)^2.
+     Hit: attack 1, weapon skill 1, dexterity = non-blunt ratio (unarmed 1).
+     Blocked: attack 0.5, weapon skill 0.4, dexterity 0.5 × ratio.
+     Hit while defending armed: melee defence 2.0; unarmed trains Dodge instead.
+     Successful block: melee defence 0.25, weapon skill 0.1.
+     Toughness when hit: 1.33 × damage-vs-toughness tier (the older supplied
+     threshold rule: +10 → ×2, +50 → ×6, otherwise ×0.1).
+     Strength is independent of opponent strength: B × 0.55 × (0.1 + (combat
+     weight − strength) / 20), clamped 0.1..1.1. Full on own hit/blocked/miss;
+     own block ×0.4; struck ×0.1; unarmed uses (1 − load freedom).
+   - The guide reports that the absolute gain is tiny at natural scale. This app
+     has its own 100×1.1^level per-level progress bar, so XP is multiplied by a
+     single transparent prototype scale of 10 to keep the existing UI curve usable.
+     Ratios between levels/events remain exactly those of the researched formula.
+   - The guide's coefficients are data-mined community findings, not an official
+     balance statement. Unknown interactions are not invented.
    ================================================================================= */
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-skills.js'), require('./kenshi-combat-data.js'));
@@ -11,36 +28,77 @@
 })(typeof self !== 'undefined' ? self : this, function(Skills, Data) {
   'use strict';
   if (!Skills || !Data) throw new Error('KenshiProgression requires KenshiSkills and KenshiCombatData');
-  // Prototype tuning for absolute base amounts not given in the supplied source excerpt.
-  // Strength attack/block coefficients ARE from the provided file (0.055 / 0.022).
+
+  var VERSION = 'progression-source-0.2';
   var TUNING = {
-    meleeAttackPerAttempt: 0.30,
-    meleeDefensePerIncoming: 0.22,
-    dodgePerIncoming: 0.25,
-    weaponSkillPerAttack: 0.22,
-    martialArtsPerAttack: 0.34,
-    dexterityWeaponBase: 0.28,
-    dexterityUnarmed: 0.32,
-    toughnessBasePerHit: 0.24
+    xpBase: 0.075,
+    xpScale: 10, // transparent UI-curve normalizer; ratios are untouched
+    damageMultiplier: 1.0,
+    maxSingleGainBeforeDecay: 20,
+    strengthMultiplier: 0.55,
+    strengthBlockFactor: 0.4,
+    strengthStruckFactor: 0.1,
+    toughnessBase: 1.33,
+    meleeDefenseBlocked: 0.25,
+    meleeDefenseHitTaken: 2.0,
+    dodgeSuccess: 0.4,
+    dodgeHitTaken: 2.0,
+    weaponSkillBlocked: 0.1,
+    dexterityBlocked: 0.5
   };
   function num(v, f) { var n = Number(v); return Number.isFinite(n) ? n : f; }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
   function round4(v) { return Math.round(v * 10000) / 10000; }
-  function relativeFactor(own, opp) { own = num(own, 1); opp = num(opp, 1); if (own > opp) return Math.max(0.1, 1 - (own - opp) * 0.04); if (own < opp) return Math.min(6, 1 + (opp - own) * 0.10); return 1; }
-  function parseLoadRate(text) { var m = String(text || '').match(/([0-9]+(?:\.[0-9]+)?)\s*\/\s*([0-9]+(?:\.[0-9]+)?)/); if (!m) return 0; var max = Number(m[2]); return max > 0 ? clamp(Number(m[1]) / max, 0, 1) : 0; }
+
+  /** (101 − level)^2 / 101^2 — the researched per-action diminishing return. */
+  function levelMultiplier(level) { var remain = 101 - num(level, 1); return Math.max(0, remain / 101) * Math.max(0, remain / 101); }
+
+  /**
+   * Stronger Opponent Logic from the data-mined guide:
+   * own higher: 1 − gap/25; own lower: 1 + gap/10; clamp 0.1..6.
+   * (Equivalent to the older +0.1x per level below / −0.04x per level above table.)
+   */
+  function relativeFactor(own, opp) {
+    own = num(own, 1); opp = num(opp, 1);
+    if (own > opp) return Math.max(0.1, 1 - (own - opp) / 25);
+    if (own < opp) return Math.min(6, 1 + (opp - own) / 10);
+    return 1;
+  }
+
+  function parseWeightState(text) {
+    var m = String(text || '').match(/([0-9]+(?:\.[0-9]+)?)\s*\/\s*([0-9]+(?:\.[0-9]+)?)/);
+    if (!m) return { current: 0, max: 0, rate: 0, freedom: 1 };
+    var cur = Number(m[1]), max = Number(m[2]);
+    var rate = max > 0 ? clamp(cur / max, 0, 1) : 0;
+    // Encumbrance freedom from the guide: (limit − 0.05×carried)/(0.95×carried), clamp 0..1.
+    var freedom = cur > 0 ? clamp((max - 0.05 * cur) / (0.95 * cur), 0, 1) : 1;
+    return { current: cur, max: max, rate: rate, freedom: freedom };
+  }
+  function parseLoadRate(text) { return parseWeightState(text).rate; }
+  function parseLoadFreedom(text) { return parseWeightState(text).freedom; }
   function asUnitSkill(battle, which, name) { var u = which === 'enemy' ? battle.enemy : battle.player; return u && u.skills ? num(u.skills[name], 1) : 1; }
   function isUnarmed(unit, weapon) { return !weapon || weapon.id === 'unarmed' || !weapon.slug || unit.weaponName === '赤手空拳'; }
+  function strengthCoefficient(unit, weapon, unarmed, loadFreedom) {
+    if (unarmed) return clamp(1 - num(loadFreedom, 1), 0, 1);
+    var strength = num(unit.attributes && unit.attributes['力量'], 1);
+    var combatWeight = Math.max(num(weapon.blunt, 0) * 40, num(weapon.weight, 0));
+    return clamp(0.1 + (combatWeight - strength) / 20, 0.1, 1.1);
+  }
 
-  /** Add XP to one skill entry, iterating level-ups. Mutates only the cloned state passed in. */
-  function addXp(nextState, skillName, amount, race, totals, levelUps) {
-    if (!(amount > 0)) return;
+  /** Add XP after the researched race, level and global-scale multipliers. Mutates cloned state only. */
+  function addXp(nextState, skillName, rawAmount, race, totals, levelUps) {
+    if (!(rawAmount > 0)) return;
     var entry = Skills.findSkill(nextState, skillName);
     if (!entry) return;
-    var mult = Skills.getRaceXpMultiplier(race, skillName);
-    var actual = amount * mult;
+    if (num(entry.value, 1) >= 100) { entry.value = 100; entry.xp = 0; return; }
+    var raceMult = Skills.getRaceXpMultiplier(race, skillName);
+    var beforeDecay = rawAmount * raceMult * TUNING.damageMultiplier;
+    if (beforeDecay > TUNING.maxSingleGainBeforeDecay) return; // guide: entire gain dropped if >20 before level multiplier
+    var level = num(entry.value, 1);
+    var actual = round4(beforeDecay * levelMultiplier(level));
     if (!(actual > 0)) return;
-    entry.value = num(entry.value, 1); entry.xp = Math.max(0, num(entry.xp, 0));
+    entry.value = level; entry.xp = Math.max(0, num(entry.xp, 0));
     entry.xp = round4(entry.xp + actual);
     var req = Skills.requiredXP(entry.value);
     while (entry.value < 100 && entry.xp >= req) {
@@ -55,6 +113,8 @@
   /**
    * Apply XP for the player's performance in a resolved battle.
    * Pure with respect to inputState and battle. Returns {ok,state,awards,levelUps,summary}.
+   * All failed attacks in this prototype's binary avoid/block resolution use the guide's
+   * "blocked" row; there is no separate whiff animation/event in the local engine.
    */
   function applyBattleXP(inputState, battle) {
     if (!battle || !battle.player || !Array.isArray(battle.log)) return { ok: false, error: '缺少已结算的战斗记录' };
@@ -64,52 +124,69 @@
     var player = battle.player, enemy = battle.enemy;
     var weapon = Data.getWeapon(player.weaponName);
     var unarmed = isUnarmed(player, weapon);
-    var strengthLevel = num(player.attributes && player.attributes['力量'], 1);
     var toughnessLevel = num(player.attributes && player.attributes['韧性'], 1);
-    var req = num(weapon.strengthRequired, 0);
-    var strengthCoeff = unarmed ? 0 : clamp(0.1 + (req - strengthLevel) / 20, 0.1, 1.1);
-    var cutShare = num(weapon.cut, 0) / Math.max(0.0001, num(weapon.damage, 0));
+    var load = parseWeightState(next['生命状态'] && next['生命状态']['负重状态']);
+    var strengthCoeff = strengthCoefficient(player, weapon, unarmed, load.freedom);
+    var weaponSkillName = unarmed ? '' : Skills.weaponSkillForSlug(weapon.slug);
+    var weaponSkillValue = unarmed ? 0 : asUnitSkill(battle, 'player', '武器技能');
     var enemyWeapon = enemy ? Data.getWeapon(enemy.weaponName) : null;
     var enemyUnarmed = enemy ? isUnarmed(enemy, enemyWeapon) : false;
     var enemyOffense = enemyUnarmed ? asUnitSkill(battle, 'enemy', '武术') : asUnitSkill(battle, 'enemy', '近战攻击');
     var enemyDefense = enemyUnarmed ? asUnitSkill(battle, 'enemy', '武术') : asUnitSkill(battle, 'enemy', '近战防御');
     var playerDefense = unarmed ? asUnitSkill(battle, 'player', '闪避') : asUnitSkill(battle, 'player', '近战防御');
     var playerAttack = unarmed ? asUnitSkill(battle, 'player', '武术') : asUnitSkill(battle, 'player', '近战攻击');
-    var loadRate = parseLoadRate(next['生命状态'] && next['生命状态']['负重状态']);
+    var cut = num(weapon.cut, 0), pierce = num(weapon.pierce, 0), blunt = num(weapon.blunt, 0);
+    var cutRatio = unarmed ? 1 : ((cut + pierce) / Math.max(0.000001, cut + blunt + pierce));
+    var B = TUNING.xpBase * TUNING.xpScale;
 
     battle.log.forEach(function(entry) {
       if (!entry || (entry.kind !== 'attack' && entry.kind !== 'power')) return;
       if (entry.actor === 'player') {
-        // Every actual attack attempt trains the attack skill; easier repeated fights train slower via relativeFactor.
-        if (unarmed) {
-          addXp(next, '武术', TUNING.martialArtsPerAttack * relativeFactor(playerAttack, enemyDefense), race, totals, levelUps);
-          addXp(next, '敏捷', TUNING.dexterityUnarmed, race, totals, levelUps);
-          addXp(next, '力量', 0.055 * loadRate, race, totals, levelUps); // official unarmed-strength coefficient × load ratio
-        } else {
-          addXp(next, '近战攻击', TUNING.meleeAttackPerAttempt * relativeFactor(playerAttack, enemyDefense), race, totals, levelUps);
-          var wSkill = Skills.weaponSkillForSlug(weapon.slug);
-          if (wSkill) addXp(next, wSkill, TUNING.weaponSkillPerAttack * relativeFactor(playerAttack, enemyDefense), race, totals, levelUps);
-          addXp(next, '敏捷', TUNING.dexterityWeaponBase * (0.15 + 0.85 * cutShare), race, totals, levelUps);
-          addXp(next, '力量', 0.055 * strengthCoeff, race, totals, levelUps); // official weapon-attack strength formula (one target)
+        var hit = !!entry.hit;
+        var solOffense = relativeFactor(playerAttack, enemyDefense);
+        // Offensive skill: 1 × B on a hit, 0.5 × B on a failed/blocked swing.
+        addXp(next, unarmed ? '武术' : '近战攻击', B * (hit ? 1 : 0.5) * solOffense, race, totals, levelUps);
+        if (!unarmed && weaponSkillName) {
+          // Weapon-category skill is chosen by the equipped weapon type (武士刀/军刀/砍刀/重型武器/钝器/长柄刀).
+          var solWeapon = relativeFactor(weaponSkillValue, enemyDefense);
+          addXp(next, weaponSkillName, B * (hit ? 1 : 0.4) * solWeapon, race, totals, levelUps);
         }
+        // Dexterity: hit uses non-blunt ratio; blocked = 0.5 × ratio; unarmed ratio = 1.
+        if (hit || entry.blocked) addXp(next, '敏捷', B * (hit ? 1 : TUNING.dexterityBlocked) * cutRatio * solOffense, race, totals, levelUps);
+        // Strength is independent of SOL: full for own hit or failed swing.
+        addXp(next, '力量', B * TUNING.strengthMultiplier * strengthCoeff, race, totals, levelUps);
       } else if (entry.actor === 'enemy' && entry.defender === 'player') {
-        // Incoming attacks: defensive skill learns from every attempt; weapon users also risk/learn strength when they stop the blow.
-        addXp(next, unarmed ? '躲闪' : '近战防御', (unarmed ? TUNING.dodgePerIncoming : TUNING.meleeDefensePerIncoming) * relativeFactor(playerDefense, enemyOffense), race, totals, levelUps);
-        if (!entry.hit && !unarmed) addXp(next, '力量', 0.022 * strengthCoeff, race, totals, levelUps); // official "block" strength coefficient
+        // Defensive skill: successful evade/block trains small; being struck trains 2×B.
+        var solDefense = relativeFactor(playerDefense, enemyOffense);
+        if (unarmed) {
+          if (entry.hit) addXp(next, '躲闪', B * TUNING.dodgeHitTaken * solDefense, race, totals, levelUps);
+          else addXp(next, '躲闪', B * TUNING.dodgeSuccess * load.freedom * solDefense, race, totals, levelUps);
+        } else if (entry.hit) {
+          addXp(next, '近战防御', B * TUNING.meleeDefenseHitTaken * solDefense, race, totals, levelUps);
+        } else {
+          addXp(next, '近战防御', B * TUNING.meleeDefenseBlocked * solDefense, race, totals, levelUps);
+          if (weaponSkillName) addXp(next, weaponSkillName, B * TUNING.weaponSkillBlocked * relativeFactor(weaponSkillValue, enemyOffense), race, totals, levelUps);
+        }
+        // Strength: struck ×0.1, successfully armed block ×0.4; no SOL.
+        if (entry.hit) addXp(next, '力量', B * TUNING.strengthMultiplier * strengthCoeff * TUNING.strengthStruckFactor, race, totals, levelUps);
+        else if (!unarmed) addXp(next, '力量', B * TUNING.strengthMultiplier * strengthCoeff * TUNING.strengthBlockFactor, race, totals, levelUps);
+        // Toughness: only real damage, multiplied by the damage-vs-toughness tier and SOL.
         var damage = num(entry.damage, 0);
         if (entry.hit && damage > 0) {
           var diff = damage - toughnessLevel;
           var tFactor = diff >= 50 ? 6 : (diff >= 10 ? 2 : 0.1);
-          addXp(next, '韧性', TUNING.toughnessBasePerHit * tFactor, race, totals, levelUps);
+          addXp(next, '韧性', B * TUNING.toughnessBase * tFactor * relativeFactor(toughnessLevel, enemyOffense), race, totals, levelUps);
         }
       }
     });
 
     var awards = Object.keys(totals).map(function(skill) { return { skill: skill, amount: totals[skill] }; }).sort(function(a, b) { return b.amount - a.amount || a.skill.localeCompare(b.skill, 'zh-CN'); });
-    var summary = awards.length ? awards.map(function(a) { return a.skill + ' +' + a.amount.toFixed(2); }).join('、') : '无技能经验';
+    var fmt = function(v) { return v >= 0.1 ? v.toFixed(2) : v.toFixed(3); };
+    var summary = awards.length ? awards.map(function(a) { return a.skill + ' +' + fmt(a.amount); }).join('、') : '无技能经验';
     if (levelUps.length) summary += '；升级：' + levelUps.map(function(u) { return u.skill + ' ' + u.from + '→' + u.to; }).join('、');
     return { ok: true, state: next, awards: awards, levelUps: levelUps, summary: summary };
   }
 
-  return { VERSION: 'progression-prototype-0.1', TUNING: TUNING, relativeFactor: relativeFactor, applyBattleXP: applyBattleXP, parseLoadRate: parseLoadRate };
+  return { VERSION: VERSION, TUNING: TUNING, levelMultiplier: levelMultiplier, relativeFactor: relativeFactor,
+    parseLoadRate: parseLoadRate, parseLoadFreedom: parseLoadFreedom, strengthCoefficient: strengthCoefficient, applyBattleXP: applyBattleXP };
 });

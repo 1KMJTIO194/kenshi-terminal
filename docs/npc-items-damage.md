@@ -1,5 +1,7 @@
 # 阶段 3C：地图点击修复、NPC 交互档案、物品重量/装备详情与 Wiki 伤害模型
 
+> **历史记录 · 阶段 3H 已取代其中命中/防守调参。** 当前为 70% 等技能格挡基准，防守蓄势、反击、guardChance 全部删除，装备显示中文化，经验改用公开资料公式。当前总览见 [hit-weapon-xp-localization.md](hit-weapon-xp-localization.md)。
+
 > 本地分支 `feature/world-map-xp`。本轮根据用户试玩反馈与提供的 Wiki 伤害计算器说明落地；未上传 GitHub。
 
 ## 1. 地图地点点击无反应修复

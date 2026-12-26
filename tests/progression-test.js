@@ -46,11 +46,20 @@ const award = Object.fromEntries(xp.awards.map(a => [a.skill, a.amount]));
 assert.ok(award['近战攻击'] > 0 && award['近战防御'] > 0 && award['钝器'] > 0);
 assert.ok(award['韧性'] > 0 && award['敏捷'] > 0 && award['力量'] > 0);
 assert.ok(!award['躲闪'] && !award['武术'] && !award['武士刀'], 'armed iron-club fight trains blunt rather than other weapon skills');
+// Swapping only the equipped weapon type switches the awarded weapon skill: katana -> 武士刀, never 钝器.
+const katanaState = clone(state);
+katanaState['装备状态']['武器']['主武器'] = '武士刀 - 开顿废品大师';
+katanaState['装备状态']['武器']['当前使用'] = '武士刀 - 开顿废品大师';
+const katanaBattle = C.playerAction(C.createBattle(katanaState, 'hungry_bandit', { seed: 7919 }), 'attack', '躯干');
+const kx = P.applyBattleXP(katanaState, katanaBattle);
+const ka = Object.fromEntries(kx.awards.map(a => [a.skill, a.amount]));
+assert.ok(ka['武士刀'] > 0 && !ka['钝器'], 'weapon-category skill follows equipped weapon type: ' + JSON.stringify(ka));
+assert.strictEqual(katanaBattle.player.weaponSkillName, '武士刀', 'battle unit exposes the active weapon-category skill');
 assert.strictEqual(xp.state['属性与技能']['战斗技能']['近战攻击'].xp, award['近战攻击']);
 assert.strictEqual(xp.state['属性与技能']['武器技能']['钝器'].xp, award['钝器']);
 assert.ok(xp.summary.includes('近战攻击 +') && xp.summary.includes('钝器 +') && xp.summary.includes('力量 +'));
-// The official strength coefficient (0.055 × clamped 0.1+(req-str)/20 per attack) yields small positive XP for a strength-1 starter.
-assert.ok(award['力量'] > 0 && award['力量'] < 1);
+// Strength uses the data-mined B × 0.55 × clamped combat-weight formula (B=0.075, ×10 UI-curve scale).
+assert.ok(award['力量'] > 0 && award['力量'] < 12, 'starter strength advances from attacks with the researched small coefficient');
 
 // Race XP multiplier applies to the same battle result (沙克近战攻击 ×1.2, 力量 ×1.1, etc.).
 const shekState = clone(state); shekState['角色信息']['种族'] = '沙克族';
@@ -68,6 +77,30 @@ assert.ok(Math.abs(P.relativeFactor(60, 12) - 0.1) < 1e-9);
 assert.ok(Math.abs(P.relativeFactor(2, 12) - 2) < 1e-9);
 assert.ok(Math.abs(P.relativeFactor(1, 55) - 6) < 1e-9);
 assert.strictEqual(P.relativeFactor(1, 200), 6, 'underdog bonus caps at 600%');
+// Researched decreasing level multiplier: same event at level 10 gives ~68× the XP of level 90.
+const closeTo=(a,b,eps=1e-12)=>assert.ok(Math.abs(a-b)<eps,a+' != '+b);
+closeTo(P.levelMultiplier(10), Math.pow(91 / 101, 2));
+closeTo(P.levelMultiplier(90), Math.pow(11 / 101, 2));
+closeTo(P.levelMultiplier(10) / P.levelMultiplier(90), Math.pow(91 / 11, 2), 1e-9);
+assert.ok(P.levelMultiplier(10) / P.levelMultiplier(90) > 68 && P.levelMultiplier(10) / P.levelMultiplier(90) < 69);
+closeTo(P.levelMultiplier(100), Math.pow(1 / 101, 2));
+assert.strictEqual(P.TUNING.xpBase, 0.075);
+assert.strictEqual(P.TUNING.xpScale, 10);
+// Verify the multiplier is actually applied by applyBattleXP: same battle/reply, only attack level differs.
+const level10State = clone(state), level90State = clone(state);
+level10State['属性与技能']['战斗技能']['近战攻击'].value = 10;
+level90State['属性与技能']['战斗技能']['近战攻击'].value = 90;
+const lv10Xp = P.applyBattleXP(level10State, battle), lv90Xp = P.applyBattleXP(level90State, battle);
+const lv10Award = lv10Xp.awards.find(a => a.skill === '近战攻击').amount;
+const lv90Award = lv90Xp.awards.find(a => a.skill === '近战攻击').amount;
+assert.ok(Math.abs(lv10Award / lv90Award - P.levelMultiplier(10) / P.levelMultiplier(90)) < 0.2, 'real battle awards use the level multiplier: ' + (lv10Award / lv90Award));
+assert.ok(lv10Award > 0 && lv90Award > 0);
+closeTo(P.strengthCoefficient({ attributes: { '力量': 1 } }, D.getWeapon('铁棒 - 制造者未知'), false, 1), 0.22);
+closeTo(P.strengthCoefficient({ attributes: { '力量': 1 } }, D.getWeapon('赤手空拳'), true, 0.25), 0.75);
+closeTo(P.parseLoadFreedom('5.5/35.0 kg'), 1);
+assert.ok(P.parseLoadFreedom('100/35.0 kg') < 1 && P.parseLoadFreedom('100/35.0 kg') > 0);
+// At 10↔10 equal skills, level 10 gets 0.8119× the base; at 90↔90 level 90 gets 0.01186×.
+assert.ok(P.levelMultiplier(10) > 0.8 && P.levelMultiplier(90) < 0.012);
 
 // Level-up loop: near-threshold XP gains a level and carries remainder; level 100 gets no XP.
 const near = clone(state); near['属性与技能']['战斗技能']['近战攻击'].xp = 99.5;
@@ -103,6 +136,6 @@ assert.ok(html.indexOf('js/kenshi-skills.js') < html.indexOf('js/kenshi-progress
 assert.ok(app.includes('KenshiProgression.applyBattleXP') && app.includes('battle.xpSummary') && app.includes('【技能成长】') && app.includes('battle.xpSummary ?'));
 
 console.log('BATTLE XP PROGRESSION TESTS PASSED!');
-console.log(' - armed victory awards 近战攻击/钝器/近战防御/韧性/敏捷/力量 (strength official formula), input immutable: OK');
+console.log(' - armed victory awards 近战攻击/钝器/近战防御/韧性/敏捷/力量 (researched event/strength coefficients), input immutable: OK');
 console.log(' - race multipliers, relative-level factor caps, level-ups and level-100 cap: OK');
 console.log(' - unarmed awards 武术/敏捷/躲闪 path only; old logs without defender fail safe: OK');

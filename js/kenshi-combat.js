@@ -4,9 +4,9 @@
    伤害公式是本项目的简化原型规则，不是原版 Kenshi 的精确公式。
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'));
-  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks);
-})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'));
+  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale);
+})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks, Locale) {
   'use strict';
   if (!Data) throw new Error('KenshiCombat requires KenshiCombatData');
 
@@ -18,12 +18,11 @@
 
   // Prototype balance controls. Values are intentionally explicit so simulation tests can tune them.
   var TUNING = {
-    hitBase: 0.66, hitWeaponBonus: 0.009, hitDefenderWeaponBonus: 0.004,
-    powerHitPenalty: 0.18, guardHitPenalty: 0.35, guardDamageMultiplier: 0.42, counterHitBonus: 0.20, counterDamageMultiplier: 1.40,
+    defenseBaseBlock: 0.70, defenseAdvantagePerLevel: 0.012, defenseDisadvantagePerLevel: 0.015, maxBlockChance: 0.95, minBlockChance: 0.05,
+    hitWeaponBonus: 0.009, hitDefenderWeaponBonus: 0.004, powerHitPenalty: 0.18,
     damageBase: 24, damageScale: 34, damageSkill: 0.40, damageStrength: 0.30, powerMultiplier: 1.6, damageVariance: 0.2,
     rawMainBase: 20, rawMainScale: 0.4, rawSecondaryCutBase: 8, rawSecondaryCutScale: 0.46, rawSecondaryBluntScale: 0.5,
     toughnessResistSlope: 0.013, globalDamageMultiplier: 0.65,
-    defenseAdvantagePerLevel: 0.012, defenseDisadvantagePerLevel: 0.015, minHitChance: 0.05, maxHitChance: 0.95,
     defeatHealthPercent: 35
   };
 
@@ -103,8 +102,8 @@
     });
     return {
       id: 'player', team: 'player', name: String(info['姓名'] || '流浪者'), race: race,
-      weaponName: String(weaponName), armorNames: armors,
-      attributes: attrs, skills: skills, limbs: limbs, guarding: false, counterReady: false, defeated: false,
+      weaponName: String(weaponName), weaponSkillName: playerWeaponSkill || '武术', armorNames: armors,
+      attributes: attrs, skills: skills, limbs: limbs, defeated: false,
       combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null
     };
   }
@@ -117,12 +116,14 @@
     ATTRIBUTE_NAMES.forEach(function(n) { attrs[n] = num(def.attributes && def.attributes[n], 1); });
     SKILL_NAMES.forEach(function(n) { skills[n] = num(def.skills && def.skills[n], 1); });
     skills['武器技能'] = num(def.skills && def.skills['武器技能'], skills['近战攻击']);
+    var enemyWeaponRecord = Data.getWeapon(def.weapon);
+    var enemyWeaponSkill = enemyWeaponRecord && enemyWeaponRecord.slug && Skills ? Skills.weaponSkillForSlug(enemyWeaponRecord.slug) : '';
     PART_ORDER.forEach(function(part, i) { limbs[part] = freshLimb(raceDef.limbHp[i], raceDef.limbHp[i]); });
     return {
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
-      description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), armorNames: (def.armors || []).slice(),
-      attributes: attrs, skills: skills, limbs: limbs, guarding: false, counterReady: false, defeated: false, ai: clone(def.ai || {})
+      description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), weaponSkillName: enemyWeaponSkill || '武术', armorNames: (def.armors || []).slice(),
+      attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {})
     };
   }
 
@@ -179,24 +180,25 @@
     return !weapon || weapon.id === 'unarmed' || !weapon.slug || weapon.missing;
   }
 
-  // Correct defense-skill routing (source: user-supplied Kenshi skill notes):
-  // - a defender holding a melee weapon blocks with 近战防御;
-  // - an unarmed defender evades with 躲闪 (dodge is not also used by an armed defender).
-  // An armed attacker rolls 近战攻击; an unarmed attacker rolls 武术.
-  // The provided notes give a 70% block baseline; this fast turn-based prototype keeps its old
-  // 66% base hit pace and adopts the corrected skill routing + level slopes (+1.2% advantage /
-  // -1.5% disadvantage per level for the defender). Situational modifiers apply afterward.
-  function hitChanceFor(battle, attackerId, defenderId, options) {
+  // Kenshi skill notes (user file + kenshi.zone/zh-CN/combat):
+  // - an armed defender blocks with 近战防御; an unarmed defender evades with 躲闪;
+  // - an armed attacker uses 近战攻击; an unarmed attacker uses 武术;
+  // - equal attack/defence skill gives 70% block chance. Defender higher: +1.2% block per level;
+  //   defender lower: -1.5% block per level; block is clamped to 5%~95%.
+  // Weapon category skill (武士刀/军刀/…) controls damage, not the accuracy roll.
+  function hitChanceDetails(battle, attackerId, defenderId, options) {
     options = options || {};
     var attacker = battle[attackerId], defender = battle[defenderId];
-    if (!attacker || !defender) return 0;
+    if (!attacker || !defender) return { chance: 0, blockChance: 1, attackSkill: null, defenseSkill: null, attackValue: 0, defenseValue: 0, attackerUnarmed: false, defenderUnarmed: false };
     var attackerUnarmed = isUnarmedUnit(attacker), defenderUnarmed = isUnarmedUnit(defender);
     var attackSkillName = attackerUnarmed ? '武术' : '近战攻击';
     var defenseSkillName = defenderUnarmed ? '闪避' : '近战防御';
     var aSkill = num(attacker.skills[attackSkillName], 1), dSkill = num(defender.skills[defenseSkillName], 1);
-    var chance = TUNING.hitBase;
-    if (dSkill >= aSkill) chance -= (dSkill - aSkill) * TUNING.defenseAdvantagePerLevel;
-    else chance += (aSkill - dSkill) * TUNING.defenseDisadvantagePerLevel;
+    var blockChance = dSkill >= aSkill
+      ? TUNING.defenseBaseBlock + (dSkill - aSkill) * TUNING.defenseAdvantagePerLevel
+      : TUNING.defenseBaseBlock - (aSkill - dSkill) * TUNING.defenseDisadvantagePerLevel;
+    blockChance = clamp(blockChance, TUNING.minBlockChance, TUNING.maxBlockChance);
+    var chance = 1 - blockChance;
     var weapon = Data.getWeapon(attacker.weaponName);
     var defenderWeapon = Data.getWeapon(defender.weaponName);
     var aim = options.aim || 'random';
@@ -205,9 +207,16 @@
     chance -= AIM_PENALTY[aim] || 0;
     chance -= Math.max(0, num(weapon.strengthRequired, 0) - num(attacker.attributes['力量'], 1)) * 0.005;
     if (options.power) chance -= TUNING.powerHitPenalty;
-    if (defender.guarding) chance -= TUNING.guardHitPenalty;
-    if (attacker.counterReady) chance += TUNING.counterHitBonus;
-    return clamp(chance, TUNING.minHitChance, TUNING.maxHitChance);
+    return {
+      chance: clamp(chance, TUNING.minBlockChance, TUNING.maxBlockChance), blockChance: blockChance,
+      attackSkill: attackSkillName, defenseSkill: defenderUnarmed ? '躲闪' : '近战防御',
+      attackValue: aSkill, defenseValue: dSkill, attackerUnarmed: attackerUnarmed, defenderUnarmed: defenderUnarmed,
+      attackSkillLabel: attackerUnarmed ? '武术' : '近战攻击', defenseSkillLabel: defenderUnarmed ? '躲闪' : '近战防御'
+    };
+  }
+
+  function hitChanceFor(battle, attackerId, defenderId, options) {
+    return hitChanceDetails(battle, attackerId, defenderId, options).chance;
   }
 
   function previewHitChance(battle, aim, power) { return Math.round(hitChanceFor(battle, 'player', 'enemy', { aim: aim, power: power }) * 100); }
@@ -292,7 +301,6 @@
     var parts = rawDamageParts(attacker, weapon);
     var multiplier = 1;
     if (power) multiplier *= TUNING.powerMultiplier;
-    if (attacker.counterReady) multiplier *= TUNING.counterDamageMultiplier;
     multiplier *= (1 - TUNING.damageVariance / 2) + nextRandom(battle) * TUNING.damageVariance;
     var rawCut = parts.cut * multiplier, rawBlunt = parts.blunt * multiplier;
     var afterArmor = armorDamageParts(defender, part, rawCut, rawBlunt, weapon);
@@ -300,7 +308,6 @@
     var damageResistance = damageResistanceFor(toughness);
     var toughnessFactor = 1 - damageResistance;
     var damage = (afterArmor.cut + afterArmor.blunt) * toughnessFactor * TUNING.globalDamageMultiplier;
-    if (defender.guarding) damage *= TUNING.guardDamageMultiplier;
     damage = Math.max(1, Math.round(damage));
     return {
       damage: damage, raw: rawCut + rawBlunt, rawCut: rawCut, rawBlunt: rawBlunt,
@@ -315,15 +322,21 @@
     var actorLabel = actorId === 'player' ? '你' : attacker.name;
     var targetLabel = defender.id === 'player' ? '你的' + part : defender.name + '的' + part;
     var weapon = Data.getWeapon(attacker.weaponName);
-    var weaponLabel = weapon.name || attacker.weaponName;
+    var weaponLabel = (Locale && Locale.weaponName ? Locale.weaponName(weapon) : weapon.name) || attacker.weaponName;
+    var attackSkillName = isUnarmedUnit(attacker) ? '武术' : '近战攻击';
+    var defenseSkillName = isUnarmedUnit(defender) ? '躲闪' : '近战防御';
+    var attackSkillValue = num(attacker.skills[attackSkillName], 1);
+    var defenseSkillValue = num(defender.skills[defenseSkillName], 1);
+    var skillRoute = attackSkillName + ' ' + (Math.round(attackSkillValue * 100) / 100) + ' 对 ' + defenseSkillName + ' ' + (Math.round(defenseSkillValue * 100) / 100);
     var verb = power ? '蓄力重击' : '挥动';
     if (!hit) {
-      addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：未命中（命中率 ' + Math.round(chance * 100) + '%）。', { part: part, hit: false, chance: chance, attacker: actorId, defender: defender.id });
+      var defenseWord = defenseSkillName === '躲闪' ? '被躲闪' : '被近战防御格挡';
+      addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：' + defenseWord + '（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '）。', { part: part, hit: false, blocked: true, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, attacker: actorId, defender: defender.id });
       return;
     }
     var before = result.before, after = result.after, status = result.afterStatus;
     var breakdown = '〔伤害拆分：初始 ' + round1(result.raw) + '（切割 ' + round1(result.rawCut) + ' + 钝击 ' + round1(result.rawBlunt) + '，主伤害 ' + result.main + '）→ 护甲后 切割 ' + round1(result.armorCut) + ' + 钝击 ' + round1(result.armorBlunt) + '（其中护甲转化钝击 ' + round1(result.extraStun) + '）→ 韧性 ×' + round1(result.toughnessFactor) + ' · 全局 ×' + result.globalMultiplier + ' → ' + result.damage + '〕';
-    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, { part: part, hit: true, chance: chance, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id });
+    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, { part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id });
   }
 
   function resolveAttack(battle, attackerId, aim, power, targetId) {
@@ -385,12 +398,6 @@
     var e = battle.enemy, p = battle.player;
     if (!e || e.defeated || battle.status !== 'active') return;
     var ai = e.ai || {};
-    var roll = nextRandom(battle);
-    if (roll < num(ai.guardChance, 0)) {
-      e.guarding = true;
-      addLog(battle, 'enemy', 'guard', e.name + '稳住重心，架起防御姿势。\n下一回合' + (battle.ally && !battle.ally.defeated ? '你和同伴' : '你') + '的命中率与伤害会降低。');
-      return;
-    }
     var power = nextRandom(battle) < num(ai.heavyChance, 0);
     var aim = ai.aim || 'random';
     var targetId = 'player';
@@ -411,31 +418,17 @@
 
   function playerAction(inputBattle, action, aim) {
     if (!inputBattle || inputBattle.status !== 'active') return clone(inputBattle);
-    if (['attack', 'power', 'guard', 'flee'].indexOf(action) === -1) return clone(inputBattle);
+    if (['attack', 'power', 'flee'].indexOf(action) === -1) return clone(inputBattle);
     var b = clone(inputBattle);
     b.roundsPlayed = num(b.roundsPlayed, 0) + 1;
-    var enemyWasGuarding = !!b.enemy.guarding;
     if (action === 'attack' || action === 'power') {
-      // b.enemy.guarding is intentionally kept while resolving this attack, then consumed.
       resolveAttack(b, 'player', aim || 'random', action === 'power');
-      b.player.counterReady = false;
-      b.enemy.guarding = false;
-      b.player.guarding = false;
-    } else if (action === 'guard') {
-      b.player.guarding = true;
-      b.player.counterReady = true;
-      b.enemy.guarding = false;
-      addLog(b, 'player', 'guard', '你稳住重心，架起武器防守并蓄势。\n本回合敌人的命中率与伤害会降低；你下一次攻击命中 +20%、伤害 +40%。');
     } else if (action === 'flee') {
-      b.enemy.guarding = false;
-      b.player.guarding = false;
-      b.player.counterReady = false;
       attemptFlee(b);
     }
     if (b.status === 'active' && b.ally) allyTurn(b);
     if (b.status === 'active') {
       enemyTurn(b);
-      b.player.guarding = false;
     }
     if (b.status === 'active') {
       b.round += 1;
@@ -525,6 +518,6 @@
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
     rawDamageParts: rawDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor,
-    hitChanceFor: hitChanceFor, isUnarmedUnit: isUnarmedUnit
+    hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit
   };
 });

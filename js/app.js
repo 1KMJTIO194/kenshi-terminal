@@ -26,6 +26,14 @@
       .replace(/\n/g, '\\n'));
   }
 
+  function zhWeapon(w) { return window.KenshiLocale && w ? window.KenshiLocale.weaponName(w) : ((w && w.name) || ''); }
+  function zhArmor(a) { return window.KenshiLocale && a ? window.KenshiLocale.armorName(a) : ((a && a.name) || ''); }
+  function zhEquipment(rawName) {
+    if (!rawName) return rawName;
+    var info = window.KenshiItems ? window.KenshiItems.getItemInfo(rawName) : null;
+    return info && info.displayName ? info.displayName : rawName;
+  }
+
   function showToast(msg, type) {
     var box = document.getElementById('toastContainer');
     if (!box) return;
@@ -1614,13 +1622,13 @@
     var weaponSlots = [['主武器', '主武器（背负）'], ['副武器', '副武器（腰间）']];
     var weaponHtml = weaponSlots.map(function(pair) {
       var slot = pair[0], label = pair[1], val = wpn[slot] || '无装备';
-      return '<div class="equip-slot-row"><span class="k">' + label + '</span><span class="v amber">' + esc(val) + '</span>' +
+      return '<div class="equip-slot-row"><span class="k">' + label + '</span><span class="v amber">' + esc(zhEquipment(val)) + '</span>' +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(val) + '\')">详情</button>' : '') +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipWeapon(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
     }).join('');
     var armorHtml = EQUIPMENT_ARMOR_SLOTS.map(function(slot) {
       var val = arm[slot] || '无';
-      return '<div class="equip-slot-row"><span class="k">' + slot + '</span><span class="v amber">' + esc(val) + '</span>' +
+      return '<div class="equip-slot-row"><span class="k">' + slot + '</span><span class="v amber">' + esc(zhEquipment(val)) + '</span>' +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(val) + '\')">详情</button>' : '') +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipArmor(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
     }).join('');
@@ -1685,7 +1693,7 @@
           '<span class="skill-name">' + esc(name) + '</span>' +
           '<span class="skill-lv">' + Math.floor(lv) + '</span>' +
           '<div class="skill-track"><div class="skill-fill" style="width:' + pct.toFixed(1) + '%"></div></div>' +
-          '<span class="skill-xp">' + Math.floor(xp) + ' / ' + Math.floor(req) + '</span>' +
+          '<span class="skill-xp" title="经验进度；战斗获得量会乘 ((101 − 当前等级) / 101)²">' + xp.toFixed(2) + ' / ' + Math.round(req) + '</span>' +
         '</div>'
       );
     }).join('');
@@ -1751,13 +1759,13 @@
     var weaponSlots = [['主武器', '主武器（背负）'], ['副武器', '副武器（腰间）']];
     var weaponHtml = weaponSlots.map(function(pair) {
       var slot = pair[0], label = pair[1], val = wpn[slot] || '无装备';
-      return '<div class="equip-slot-row"><span class="k">' + label + '</span><span class="v amber">' + esc(val) + '</span>' +
+      return '<div class="equip-slot-row"><span class="k">' + label + '</span><span class="v amber">' + esc(zhEquipment(val)) + '</span>' +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(val) + '\')">详情</button>' : '') +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipWeapon(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
     }).join('');
     var armorHtml = EQUIPMENT_ARMOR_SLOTS.map(function(slot) {
       var val = arm[slot] || '无';
-      return '<div class="equip-slot-row"><span class="k">' + slot + '</span><span class="v amber">' + esc(val) + '</span>' +
+      return '<div class="equip-slot-row"><span class="k">' + slot + '</span><span class="v amber">' + esc(zhEquipment(val)) + '</span>' +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(val) + '\')">详情</button>' : '') +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipArmor(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
     }).join('');
@@ -1789,7 +1797,7 @@
       var part = parseLimb(parts[slot]);
       if (info) {
         return '<div class="limb-card installed"><div class="limb-card-head"><span>' + esc(slot) + ' · 机械假肢</span><span class="atlas-tag">' + esc(info.quality) + ' · 角色卡</span></div>' +
-          '<div class="limb-card-name">' + esc(info.name) + ' <small>' + esc(info.en) + '</small></div>' +
+          '<div class="limb-card-name">' + esc(info.name) + '</div>' +
           '<div class="limb-hp">当前耐久 ' + Math.round(part.cur) + ' / ' + Math.round(part.max) + ' · ' + esc(part.status) + '</div>' +
           '<div class="limb-mods">' + esc(Limbs.formatMods(info)) + '</div>' +
           '<div class="limb-card-actions"><button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(info.name) + '\')">详情</button>' +
@@ -1824,10 +1832,8 @@
     var tab = inventorySubView;
     var tabs = '<div class="inventory-subnav"><div class="inventory-subnav-main">' +
       '<button type="button" class="inventory-tab' + (tab === 'equipment' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'equipment\')">装备槽位</button>' +
-      '</div><div class="inventory-subnav-side">' +
-      '<button type="button" class="inventory-tab side-tab backpack-tab' + (tab === 'backpack' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'backpack\')">背包</button>' +
-      '<button type="button" class="inventory-tab side-tab limbs-tab' + (tab === 'limbs' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'limbs\')">四肢</button>' +
-      '</div></div>';
+      '<button type="button" class="inventory-tab' + (tab === 'backpack' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'backpack\')">背包</button>' +
+      '</div><button type="button" class="inventory-tab limbs-tab' + (tab === 'limbs' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'limbs\')">四肢</button></div>';
     var body = '';
     if (tab === 'equipment') body = renderEquipmentSlotsInBackpack(s);
     else if (tab === 'limbs') body = renderLimbsInBackpack(s);
@@ -1868,7 +1874,7 @@
             cardAttrs = ' onclick="window.ST.ui.fillAction(\'检查或使用物品：' + escJsStr(it.name) + '\')"';
           }
           slotsHtml += '<div class="inv-slot' + (eqInfo.kind === 'misc' ? '' : ' equippable') + '" title="' + esc(cardTitle) + '"' + cardAttrs + '>' +
-            '<div class="inv-name">' + esc(it.name) + '</div>' +
+            '<div class="inv-name">' + esc(itemInfo && itemInfo.displayName ? itemInfo.displayName : it.name) + '</div>' +
             '<div class="inv-qty">×' + esc(it.qty) + '</div>' + actionHtml +
             weightLine + detailHtml +
           '</div>';
@@ -2025,15 +2031,15 @@
     var armorDetails = (profile.armors || []).map(function(name) {
       var a = D.getArmor(name); if (!a) return esc(name);
       var cov = Object.keys(a.coverage || {}).filter(function(k) { return a.coverage[k] > 0; }).map(function(k) { return k + Math.round(a.coverage[k] * 100) + '%'; }).join('、') || '无覆盖';
-      return '<div class="npc-gear-row"><b>' + esc(a.name || name) + '</b><span>' + esc(a.grade || '') + ' · 割抗 ' + Math.round((a.resist.cut || 0) * 1000) / 10 + '% · 钝抗 ' + Math.round((a.resist.blunt || 0) * 1000) / 10 + '% · 覆盖 ' + esc(cov) + ' · ' + esc(a.weight) + 'kg</span></div>';
+      return '<div class="npc-gear-row"><b>' + esc(zhArmor(a)) + '</b><span>割抗 ' + Math.round((a.resist.cut || 0) * 1000) / 10 + '% · 钝抗 ' + Math.round((a.resist.blunt || 0) * 1000) / 10 + '% · 覆盖 ' + esc(cov) + ' · ' + esc(a.weight) + 'kg</span></div>';
     }).join('') || '<div class="npc-gear-row">无</div>';
     var signing = function(v) { var n = Number(v) || 0; return (n >= 0 ? '+' : '') + n; };
-    var summary = '力量 ' + esc(profile.attributes['力量']) + ' · 敏捷 ' + esc(profile.attributes['敏捷']) + ' · 韧性 ' + esc(profile.attributes['韧性']) + ' · ' + esc(w.name);
+    var summary = '力量 ' + esc(profile.attributes['力量']) + ' · 敏捷 ' + esc(profile.attributes['敏捷']) + ' · 韧性 ' + esc(profile.attributes['韧性']) + ' · ' + esc(zhWeapon(w));
     var openAttr = openByDefault ? ' open' : '';
     return '<div class="npc-profile-block"><div class="npc-profile-summary">' + summary + '</div><details class="npc-profile-details"' + openAttr + '><summary>详细属性与武器装备</summary>' +
       '<div class="npc-attr-grid">' + attrs + '</div>' +
       '<div class="npc-attr-grid npc-skill-grid">' + skills + '</div>' +
-      '<div class="npc-profile-gear"><div class="npc-profile-gear-title">武器 <b>' + esc(w.name) + '</b> <small>' + esc(w.grade || '') + ' · ' + esc(w.manufacturer || '') + '</small></div>' +
+      '<div class="npc-profile-gear"><div class="npc-profile-gear-title">武器 <b>' + esc(zhWeapon(w)) + '</b> <small>' + esc(window.KenshiLocale ? window.KenshiLocale.manufacturerLabel(w.manufacturer) : w.manufacturer) + '</small></div>' +
       '<div class="npc-gear-stats">伤害基值 ' + esc(w.damage) + '（切割 ' + esc(w.cut) + ' / 钝击 ' + esc(w.blunt) + '） · 攻击加成 ' + signing(w.attackBonus) + ' · 防御加成 ' + signing(w.defenceBonus) + ' · 穿甲 ' + signing(w.armorPenetration) + '% · 需求力量 ' + esc(w.strengthRequired) + ' · 重量 ' + esc(w.weight) + 'kg</div>' +
       '<div class="npc-profile-gear-title">护甲</div>' + armorDetails + '</div></details></div>';
   }
@@ -2177,7 +2183,7 @@
   // it helps answer "is it fun / which actions get used", not AI training or remote analytics.
   function recordBattleStats(battle) {
     if (!battle || battle.statsRecorded) return;
-    var actions = { attack: 0, power: 0, guard: 0, flee: 0 };
+    var actions = { attack: 0, power: 0, flee: 0 };
     var dealt = 0, taken = 0;
     (battle.log || []).forEach(function(entry) {
       if (entry.actor === 'player' && Object.prototype.hasOwnProperty.call(actions, entry.kind)) actions[entry.kind]++;
@@ -2200,7 +2206,7 @@
     var list = loadBattleStats();
     var title = '<div class="panel-title"><span>试炼统计</span><span class="mvu-badge">仅本机 · 不上传</span></div>';
     if (!list.length) return '<div class="battle-stats-panel panel-card">' + title + '<div class="battle-stats-empty">完成一场战斗后，这里会记录你的胜负、回合数、实际使用的行动与伤害。仅用于评估这个原型是否好玩，不会联网上传。</div></div>';
-    var tally = { victory: 0, defeat: 0, fled: 0 }, actions = { attack: 0, power: 0, guard: 0, flee: 0 }, rounds = 0, byEnemy = {};
+    var tally = { victory: 0, defeat: 0, fled: 0 }, actions = { attack: 0, power: 0, flee: 0 }, rounds = 0, byEnemy = {};
     list.forEach(function(r) {
       if (tally[r.status] !== undefined) tally[r.status]++;
       rounds += Number(r.rounds) || 0;
@@ -2214,8 +2220,8 @@
       var be = byEnemy[id];
       return '<div class="battle-stat-row"><span class="bsr-name">' + esc(be.name) + '</span><span class="bsr-record"><b>' + be.victory + '</b>胜 <b>' + be.defeat + '</b>败 <b>' + be.fled + '</b>撤</span><span class="bsr-rounds">均 ' + (be.n ? (be.rounds / be.n).toFixed(1) : '0.0') + ' 回合</span></div>';
     }).join('');
-    var actionTotal = actions.attack + actions.power + actions.guard + actions.flee;
-    var actionText = '<span>普通 ' + actions.attack + '</span><span>重击 ' + actions.power + '</span><span>防守 ' + actions.guard + '</span><span>撤离 ' + actions.flee + '</span>';
+    var actionTotal = actions.attack + actions.power + actions.flee;
+    var actionText = '<span>普通 ' + actions.attack + '</span><span>重击 ' + actions.power + '</span><span>撤离 ' + actions.flee + '</span>';
     return '<div class="battle-stats-panel panel-card">' + title +
       '<div class="battle-stats-totals"><span>共 <b>' + list.length + '</b> 场</span><span>胜 <b>' + tally.victory + '</b> · 败 <b>' + tally.defeat + '</b> · 撤离 <b>' + tally.fled + '</b></span><span>平均 <b>' + (list.length ? (rounds / list.length).toFixed(1) : '0.0') + '</b> 回合</span></div>' +
       '<div class="battle-stats-rows">' + rows + '</div>' +
@@ -2258,7 +2264,7 @@
     return '<div class="battle-generated generated-ready panel-card threat-' + esc(gen.threat || 1) + '">' + head +
       '<div class="battle-generated-body"><div class="battle-generated-info"><div class="bec-top"><span class="bec-threat">' + stars + ' <span class="bec-diff">' + esc(gen.difficultyLabel) + '</span></span><span class="bsr-rounds">种子 ' + esc(gen.generatorSeed) + ' · ' + esc(gen.generatorVersion) + '</span></div>' +
       '<div class="battle-generated-name">' + esc(gen.name) + '</div><div class="battle-generated-title">' + esc(gen.title) + ' · ' + esc(gen.race) + '</div><div class="battle-generated-desc">' + esc(gen.description) + '</div>' +
-      '<div class="battle-generated-stats">武器 <b>' + esc(w.name) + '</b> · 伤害基值 ' + esc(w.damage) + ' · 攻击 ' + (Number(w.attackBonus) >= 0 ? '+' : '') + esc(w.attackBonus || 0) + ' · 力量/敏捷/韧性 ' + esc(modal) + ' · 目标倾向 ' + esc(gen.ai.aim || 'random') + '</div>' +
+      '<div class="battle-generated-stats">武器 <b>' + esc(zhWeapon(w)) + '</b> · 伤害基值 ' + esc(w.damage) + ' · 攻击 ' + (Number(w.attackBonus) >= 0 ? '+' : '') + esc(w.attackBonus || 0) + ' · 力量/敏捷/韧性 ' + esc(modal) + ' · 目标倾向 ' + esc(gen.ai.aim || 'random') + '</div>' +
       '<div class="battle-generated-valid">' + (valid.ok ? '✓ 武器/护甲/属性均通过数据库校验' : '✗ ' + esc(valid.errors.join('；'))) + ' · ' + (gen.generatedBy === 'ai' ? 'AI 叙事（' + esc(gen.aiModel || '模型未标注') + '）' : '本地程序生成') + '</div></div>' +
       '<div class="battle-generated-controls"><button type="button" class="btn btn-accent" onclick="ST.ui.startGeneratedBattle()">挑战这名生成对手</button><div class="btn-row">' + genButtons + '</div></div></div>' + aiControls + note + '</div>';
   }
@@ -2298,9 +2304,11 @@
     var C = window.KenshiCombat, D = window.KenshiCombatData;
     var hp = unit.defeated ? 0 : C.healthPercent(unit);
     var weapon = D.getWeapon(unit.weaponName);
-    var weaponLabel = weapon.name || unit.weaponName;
+    var weaponLabel = zhWeapon(weapon) || unit.weaponName;
     var weaponLegacy = weapon.requestedName && weapon.requestedName !== weapon.name ? weapon.requestedName : '';
-    var armorLabel = unit.armorNames && unit.armorNames.length ? unit.armorNames.join('、') : '无';
+    var armorLabel = unit.armorNames && unit.armorNames.length ? unit.armorNames.map(function(n) { var a = D.getArmor(n); return a ? zhArmor(a) : zhEquipment(n); }).join('、') : '无';
+    var weaponSkillName = unit.weaponSkillName || ((!weapon.slug || weapon.id === 'unarmed') ? '武术' : (window.KenshiSkills ? window.KenshiSkills.weaponSkillForSlug(weapon.slug) : ''));
+    var weaponSkillValue = weaponSkillName ? (weaponSkillName === '武术' ? unit.skills['武术'] : unit.skills['武器技能']) : null;
     var limbs = C.PARTS.map(function(part) {
       var limb = unit.limbs[part];
       var pct = limb.max > 0 ? Math.max(0, Math.min(100, limb.value / limb.max * 100)) : 0;
@@ -2308,8 +2316,6 @@
       return '<div class="battle-limb ' + tone + '"><span class="bl-name">' + esc(part) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div><span class="bl-state">' + esc(limb.status) + '</span></div>';
     }).join('');
     var badges = '';
-    if (unit.guarding) badges += '<span class="battle-flag defense">防御姿态</span>';
-    if (unit.counterReady) badges += '<span class="battle-flag counter">反击蓄势</span>';
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
     return '<div class="battle-unit ' + side + (unit.defeated ? ' defeated' : '') + '">' +
       '<div class="battle-unit-head"><div><div class="battle-unit-name">' + esc(unit.name) + '</div><div class="battle-unit-sub">' + esc(unit.race) + (unit.title ? ' · ' + esc(unit.title) : '') + '</div></div><div class="battle-unit-flags">' + badges + '</div></div>' +
@@ -2318,6 +2324,7 @@
       '<div class="battle-gear"><div><span>武器 · 在线图鉴</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div>' +
       '<div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + '</div>' +
       '<div class="battle-stat-line">力量 ' + esc(unit.attributes['力量']) + ' · 敏捷 ' + esc(unit.attributes['敏捷']) + ' · 韧性 ' + esc(unit.attributes['韧性']) + ' · 近战攻击 ' + esc(unit.skills['近战攻击']) + ' · 闪避 ' + esc(unit.skills['闪避']) + ' · 近战防御 ' + esc(unit.skills['近战防御']) + '</div>' +
+      '<div class="battle-stat-line battle-weapon-skill">当前武器技能：<b>' + esc(weaponSkillName || '未知') + ' ' + esc(weaponSkillValue === null || weaponSkillValue === undefined ? '—' : weaponSkillValue) + '</b>（按武器种类生效，用于伤害与武器经验）</div>' +
     '</div>';
   }
 
@@ -2332,7 +2339,7 @@
       var stars = ''; for (var i = 0; i < 3; i++) stars += i < e.threat ? '★' : '☆';
       return '<button type="button" class="battle-enemy-card threat-' + esc(e.threat) + '" onclick="ST.ui.startPrototypeBattle(\'' + escJsStr(e.id) + '\')">' +
         '<div class="bec-top"><span class="bec-threat">' + stars + '</span><span class="bec-diff">' + esc(e.difficultyLabel) + '</span></div>' +
-        '<div class="bec-name">' + esc(e.name) + '</div><div class="bec-race">' + esc(e.race) + ' · ' + esc(w.name) + '</div>' +
+        '<div class="bec-name">' + esc(e.name) + '</div><div class="bec-race">' + esc(e.race) + ' · ' + esc(zhWeapon(w)) + '</div>' +
         '<div class="bec-desc">' + esc(e.description) + '</div>' +
         '<div class="bec-go">进入试炼 →</div></button>';
     }).join('');
@@ -2375,7 +2382,7 @@
       var allyHp = battle.ally.defeated ? 0 : window.KenshiCombat.healthPercent(battle.ally);
       allyResult = '<div class="battle-ally-result">助战同伴：<b>' + esc(battle.ally.name) + '</b> · ' + (battle.ally.defeated ? '倒下' : '仍在场') + ' · 健康 ' + allyHp.toFixed(1) + '%</div>';
     }
-    var xpHtml = battle.xpSummary ? '<div class="battle-xp-result">技能成长：' + esc(battle.xpSummary) + '</div>' : '';
+    var xpHtml = battle.xpSummary ? '<div class="battle-xp-result">技能成长：' + esc(battle.xpSummary) + '</div><div class="battle-stats-note">经验规则：命中/被格挡事件系数 × 强敌倍率 × 种族倍率 × ((101−当前等级)/101)²。为适配现有进度条，战斗经验统一按公开基础量放大10倍；10级每次同级命中约获90级的68.4倍经验。</div>' : '';
     var actions = '';
     if (!battle.applied) actions += '<button type="button" class="btn btn-primary" onclick="ST.ui.finalizeCurrentBattle()">应用战斗结果</button>';
     else actions += '<button type="button" class="btn btn-accent" onclick="ST.ui.leaveBattle()">返回剧情</button>';
@@ -2399,16 +2406,16 @@
       return '<button type="button" class="battle-aim-btn' + (combatRuntime.aim === k ? ' active' : '') + '" ' + (disabled ? 'disabled' : 'onclick="ST.ui.setCombatAim(\'' + escJsStr(k) + '\')"') + '>' + esc(a[1]) + (disabled ? '（已毁）' : '') + '</button>';
     }).join('');
     var hitNormal = C.previewHitChance(b, combatRuntime.aim, false), hitPower = C.previewHitChance(b, combatRuntime.aim, true);
+    var hitDetail = C.hitChanceDetails(b, 'player', 'enemy', { aim: combatRuntime.aim, power: false });
     var flee = C.previewFleeChance(b);
     var disabled = combatRuntime.busy ? ' disabled' : '';
     var actionBtns = '<button type="button" class="battle-action-btn primary" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>普通攻击</span><small>命中 ' + hitNormal + '% · 当前瞄准：' + esc(combatRuntime.aim === 'random' ? '随机部位' : combatRuntime.aim) + '</small></button>' +
       '<button type="button" class="battle-action-btn power" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>重击</span><small>命中 ' + hitPower + '% · 伤害 ×1.5</small></button>' +
-      '<button type="button" class="battle-action-btn guard" onclick="ST.ui.combatAction(\'guard\')"' + disabled + '><span>防守蓄势</span><small>对方命中 −35% · 伤害 ×0.42 · 下一击命中 +20%、伤害 +40%</small></button>' +
       '<button type="button" class="battle-action-btn flee" onclick="ST.ui.combatAction(\'flee\')"' + disabled + '><span>撤离</span><small>成功率 ' + flee + '% · 失败会让对手白打一轮</small></button>';
     var logs = b.log.slice(-14).map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('');
-    var hint = '';
-    if (b.enemy.guarding) hint += '<div class="battle-tip defend">对手正在防御姿态：本回合命中率 −35%，受到的伤害 ×0.42。</div>';
-    if (b.player.counterReady) hint += '<div class="battle-tip ready">你已蓄势：下一次攻击命中 +20%、伤害 +40%。</div>';
+    var hint = '<div class="battle-tip route">本次命中判定：你的 <b>' + esc(hitDetail.attackSkill) + ' ' + esc(hitDetail.attackValue) + '</b> 对敌方 <b>' + esc(hitDetail.defenseSkill) + ' ' + esc(hitDetail.defenseValue) + '</b>。' +
+      (hitDetail.defenderUnarmed ? '目标徒手，只能用躲闪。' : '目标持械，只能用近战防御格挡，不会用躲闪。') +
+      ' 同级基础格挡 ' + Math.round(hitDetail.blockChance * 100) + '%，叠加瞄准/武器等修正后最终命中 ' + hitNormal + '%。</div>';
     var partyHtml = renderBattleUnitCard(b.player, 'player', b);
     if (b.ally) partyHtml = '<div class="battle-party">' + partyHtml + renderBattleUnitCard(b.ally, 'ally', b) + '</div>';
     var fieldHtml = '<div class="battle-field' + (b.ally ? ' battle-field-team' : '') + '">' + partyHtml + '<div class="battle-vs">VS</div>' + renderBattleUnitCard(b.enemy, 'enemy', b) + '</div>';
@@ -3142,35 +3149,35 @@
       var html = '';
       if (info.kind === 'weapon') {
         var w = info.record;
-        if (titleEl) titleEl.textContent = w.name;
-        html += '<div class="equip-detail-lead"><span class="atlas-tag">武器</span><span class="atlas-tag">' + esc(w.category || 'melee') + '</span><span class="atlas-tag">' + esc(w.grade || w.quality || '') + '</span></div>';
+        if (titleEl) titleEl.textContent = zhWeapon(w);
+        html += '<div class="equip-detail-lead"><span class="atlas-tag">武器</span><span class="atlas-tag">' + esc(window.KenshiLocale ? window.KenshiLocale.weaponCategoryLabel(w.category) : w.category) + '</span><span class="atlas-tag">' + esc(window.KenshiLocale ? window.KenshiLocale.weaponGradeLabel(w.grade || w.quality) : (w.grade || w.quality)) + '</span></div>';
         html += '<div class="equip-detail-grid">' +
-          row('基础类型', w.baseType || '—') + row('制造商', w.manufacturer || '未知') +
+          row('基础类型', window.KenshiLocale ? window.KenshiLocale.weaponBaseName(w) : (w.baseType || '—')) + row('制造商', window.KenshiLocale ? window.KenshiLocale.manufacturerLabel(w.manufacturer) : (w.manufacturer || '未知')) +
           row('伤害基值', String(w.damage)) + row('切割 / 钝击 / 穿刺', w.cut + ' / ' + w.blunt + ' / ' + w.pierce) +
           row('攻击加成', signed(w.attackBonus)) + row('防御加成', signed(w.defenceBonus)) +
           row('穿甲效果', signed(w.armorPenetration) + '%') + row('出血倍率', w.bleed || '—') +
           row('需求力量', String(w.strengthRequired)) + row('重量', String(w.weight) + ' kg') +
-          row('基础价值', String(w.value) + ' 开币') + row('品级', w.quality || w.grade || '—') +
+          row('基础价值', String(w.value) + ' 开币') + row('品级', window.KenshiLocale ? window.KenshiLocale.weaponGradeLabel(w.quality || w.grade) : (w.quality || w.grade || '—')) +
           '</div>';
-        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照：' + esc(w.sourceTitle || w.name) + '（rev ' + esc(w.revision || '—') + '）。伤害基值还需经力量、敏捷、武器技能、韧性、护甲防护与穿甲等战斗公式修正。</div>';
+        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照（rev ' + esc(w.revision || '—') + '）。伤害基值还需经力量、敏捷、当前武器种类技能、韧性、护甲防护与穿甲等战斗公式修正。</div>';
       } else if (info.kind === 'armor') {
         var a = info.record;
-        if (titleEl) titleEl.textContent = (a.name || name) + (a.grade ? ' · ' + a.grade : '');
+        if (titleEl) titleEl.textContent = zhArmor(a);
         var cov = Object.keys(a.coverage || {}).filter(function(k) { return Number(a.coverage[k]) > 0; }).map(function(k) { return k + ' ' + pct(a.coverage[k]); }).join('、') || '无覆盖';
-        html += '<div class="equip-detail-lead"><span class="atlas-tag">护甲</span><span class="atlas-tag">' + esc(a.slot || '—') + '</span><span class="atlas-tag">' + esc(a.grade || a.quality || '') + '</span></div>';
+        html += '<div class="equip-detail-lead"><span class="atlas-tag">护甲</span><span class="atlas-tag">' + esc(a.slot || '—') + '</span><span class="atlas-tag">' + esc(window.KenshiLocale ? window.KenshiLocale.armorGradeLabel(a.grade) : (a.grade || '')) + '</span></div>';
         html += '<div class="equip-detail-grid">' +
-          row('部位', a.slot || '—') + row('类型', a.kind || a.categoryText || '—') +
+          row('部位', a.slot || '—') + row('类型', window.KenshiLocale ? window.KenshiLocale.armorKindLabel(a.kind) : (a.kind || '—')) +
           row('切割抵抗', pct((a.resist || {}).cut)) + row('钝击抵抗', pct((a.resist || {}).blunt)) +
           row('穿刺抵抗', pct((a.resist || {}).pierce)) + row('切割抵抗效率', a.cutEfficiency === null || a.cutEfficiency === undefined ? '100%（未显示时默认）' : pct(a.cutEfficiency)) +
           row('护甲覆盖', cov) + row('重量', String(a.weight) + ' kg') +
-          row('基础价值', String(a.value) + ' 开币') + row('品级', a.quality || a.grade || '—') +
+          row('基础价值', String(a.value) + ' 开币') + row('品级', window.KenshiLocale ? window.KenshiLocale.armorGradeLabel(a.grade) : (a.quality || a.grade || '—')) +
           '</div>';
-        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照：' + esc(a.sourceTitle || a.name) + '（rev ' + esc(a.revision || '—') + '）。切割抵抗效率决定被切割抗性挡下的部分有多少转为钝击伤害。</div>';
+        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照（rev ' + esc(a.revision || '—') + '）。切割抵抗效率决定被切割抗性挡下的部分有多少转为钝击伤害。</div>';
       } else if (info.kind === 'limb') {
         var limb = info.record || (window.KenshiLimbs && window.KenshiLimbs.get(name));
         if (titleEl) titleEl.textContent = limb.name + ' · ' + limb.slot;
-        html += '<div class="equip-detail-lead"><span class="atlas-tag">机械假肢</span><span class="atlas-tag">' + esc(limb.slot) + '</span><span class="atlas-tag">' + esc(limb.quality) + ' / ' + esc(limb.qualityEn) + '</span></div>';
-        html += '<div class="equip-detail-grid">' + row('英文名', limb.en) + row('适配部位', limb.slot) + row('品质', limb.quality + ' / ' + limb.qualityEn) + row('最大耐久', String(limb.hp)) + row('基础价值', String(limb.price) + ' 开币') + row('玩家制作', limb.craftable === false ? '否（Wiki 标 *，仅可寻获）' : '可研究科技后制作') + row('重量', String(limb.weight) + ' kg（安装后不计入负重）') + '</div>';
+        html += '<div class="equip-detail-lead"><span class="atlas-tag">机械假肢</span><span class="atlas-tag">' + esc(limb.slot) + '</span><span class="atlas-tag">' + esc(limb.quality) + '</span></div>';
+        html += '<div class="equip-detail-grid">' + row('适配部位', limb.slot) + row('品质', limb.quality) + row('最大耐久', String(limb.hp)) + row('基础价值', String(limb.price) + ' 开币') + row('玩家制作', limb.craftable === false ? '否（Wiki 标 *，仅可寻获）' : '可研究科技后制作') + row('重量', String(limb.weight) + ' kg（安装后不计入负重）') + '</div>';
         html += '<div class="limb-detail-bonuses">' + Object.keys(limb.bonuses || {}).map(function(k) { var v = limb.bonuses[k]; return '<span class="limb-mod-tag ' + (v >= 0 ? 'plus' : 'minus') + '">' + esc(k) + ' ' + (v >= 0 ? '+' : '') + esc(v) + '%</span>'; }).join('') + '</div>';
         if (limb.unarmedBonus) html += '<div class="equip-detail-note">徒手伤害加成 +' + esc(Number(limb.unarmedBonus).toFixed(2)) + '（Wiki 注：v1.0.68 该字段实际无效，因此本地战斗不应用；其余百分比修正应用于有效属性/技能）。</div>';
         html += '<div class="equip-detail-note">数据来自你提供的角色卡（假肢条目，含全部六档品质）；数值与 mattresspad/kenshi-wiki 的 Masterwork 表有版本差异，以角色卡为准。只有肢体缺失（耐久 0）时才能在「四肢」菜单安装。</div>';

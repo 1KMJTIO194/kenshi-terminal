@@ -6,7 +6,7 @@ const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
 const near = (a, b, eps = 1e-12) => assert.ok(Math.abs(a - b) < eps, a + ' != ' + b);
 
 function unit(weapon, skills, attrs) {
-  return { weaponName: weapon, skills: Object.assign({ '近战攻击': 1, '近战防御': 1, '闪避': 1, '武术': 1 }, skills || {}), attributes: Object.assign({ '力量': 100, '敏捷': 10 }, attrs || {}), guarding: false, counterReady: false };
+  return { weaponName: weapon, skills: Object.assign({ '近战攻击': 1, '近战防御': 1, '闪避': 1, '武术': 1 }, skills || {}), attributes: Object.assign({ '力量': 100, '敏捷': 10 }, attrs || {}) };
 }
 function chance(player, enemy, opts) { return C.hitChanceFor({ player, enemy }, 'player', 'enemy', opts || { aim: 'random' }); }
 const club = '铁棒 - 制造者未知';
@@ -48,18 +48,27 @@ assert.ok(chance(martial, bareDefenseHighDodge) < unarmedVsUnarmed);
 
 // Level slopes: defender higher gives +1.2% block (hit -0.012), lower gives -1.5% block (hit +0.015).
 const equal = chance(unit('赤手空拳'), unit('赤手空拳'));
-near(equal, C.TUNING.hitBase);
-assert.ok(chance(unit('赤手空拳', { '武术': 50 }), unit(club, { '近战防御': 1 })) === C.TUNING.maxHitChance);
-assert.ok(chance(unit('赤手空拳', { '武术': 1 }), unit(club, { '近战防御': 100 })) === C.TUNING.minHitChance);
+// Official/source baseline: equal skill = 70% block => only 30% hit.
+near(equal, 1 - C.TUNING.defenseBaseBlock);
+near(equal, 0.30);
+assert.ok(chance(unit('赤手空拳', { '武术': 50 }), unit(club, { '近战防御': 1 })) === C.TUNING.maxBlockChance);
+const clampedLow = chance(unit('赤手空拳', { '武术': 1 }), unit(club, { '近战防御': 100 }));
+assert.ok(clampedLow >= C.TUNING.minBlockChance && clampedLow <= C.TUNING.minBlockChance + 0.004 + 1e-12, 'extreme skill gap is clamped to the 5% hit floor before small weapon modifiers');
 const lowAim = chance(armed, guardTarget, { aim: '躯干' });
 assert.ok(lowAim < chance(armed, guardTarget));
-const guarded = JSON.parse(JSON.stringify(guardTarget)); guarded.guarding = true;
-assert.ok(chance(armed, guarded) < chance(armed, guardTarget));
+const detail = C.hitChanceDetails({ player: armed, enemy: guardTarget }, 'player', 'enemy', { aim: 'random' });
+assert.strictEqual(detail.attackSkill, '近战攻击');
+assert.strictEqual(detail.defenseSkill, '近战防御');
+assert.strictEqual(detail.defenderUnarmed, false, 'armed defender must not be routed to dodge');
+const bareDetail = C.hitChanceDetails({ player: armed, enemy: bare }, 'player', 'enemy', { aim: 'random' });
+assert.strictEqual(bareDetail.defenseSkill, '躲闪');
+assert.strictEqual(bareDetail.attackSkill, '近战攻击');
 
 // Source-level contract: correct skill routing and final docs/tuning exist.
 const src = require('fs').readFileSync(path.join(root, 'js', 'kenshi-combat.js'), 'utf8');
 assert.ok(src.includes("var attackSkillName = attackerUnarmed ? '武术' : '近战攻击'") && src.includes("var defenseSkillName = defenderUnarmed ? '闪避' : '近战防御'"));
-assert.ok(src.includes('defenseAdvantagePerLevel: 0.012') && src.includes('defenseDisadvantagePerLevel: 0.015') && !src.includes('defenseBaseBlock'));
+assert.ok(src.includes('defenseBaseBlock: 0.70') && src.includes('defenseAdvantagePerLevel: 0.012') && src.includes('defenseDisadvantagePerLevel: 0.015'));
+assert.ok(!src.includes('guardChance') && !src.includes('guarding') && !src.includes('counterReady'), 'defense stance/counter action is removed');
 console.log('HIT / DEFENSE SKILL ROUTING TESTS PASSED!');
 console.log(' - armed attacker: vs unarmed uses 躲闪 only, vs armed uses 近战防御 only (other skill ignored): OK');
-console.log(' - unarmed attacker uses 武术; level-difference slopes, clamps, aim & guard modifiers: OK');
+console.log(' - equal skills: 70% block / 30% hit baseline; level slopes and clamps: OK');
