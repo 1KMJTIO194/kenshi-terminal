@@ -1811,7 +1811,7 @@
   }
 
   // ==================== 战斗原型：浏览器 UI、存档与结果写回 ====================
-  var combatRuntime = { battle: null, aim: '躯干', busy: false, generatedNpc: null };
+  var combatRuntime = { battle: null, aim: '躯干', busy: false, generatedNpc: null, aiGenerating: false, aiPrompt: '' };
   var BATTLE_STATS_KEY = STORAGE_PREFIX + 'battle_stats_v1';
   var GENERATED_NPC_KEY = STORAGE_PREFIX + 'generated_npc_v1';
 
@@ -1893,6 +1893,13 @@
     try { localStorage.setItem(GENERATED_NPC_KEY, JSON.stringify(def)); return true; } catch (e) { return false; }
   }
 
+  function renderAiNpcControls() {
+    var busy = !!combatRuntime.aiGenerating;
+    return '<div class="battle-ai-row"><div class="battle-ai-copy"><b>AI 剧情对手</b><span>调用当前设置的主 API，只生成姓名/称谓/描述；数值、装备与 AI 倾向仍由本地校验生成。</span></div>' +
+      '<input id="battleAiPrompt" class="battle-ai-input" type="text" maxlength="160" placeholder="可留空：按当前场景生成；或写：酒馆里的独眼赏金猎人" value="' + esc(combatRuntime.aiPrompt || '') + '"' + (busy ? ' disabled' : '') + ' />' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="ST.ui.generateAiNpc()"' + (busy ? ' disabled' : '') + '>' + (busy ? 'AI 构思中…' : 'AI 生成剧情对手') + '</button></div>';
+  }
+
   function renderGeneratedNpcPanel() {
     var N = window.KenshiCombatNpc, D = window.KenshiCombatData;
     if (!N) return '';
@@ -1900,8 +1907,9 @@
     var gen = combatRuntime.generatedNpc;
     var head = '<div class="panel-title"><span>本地 NPC 生成器 · 原型 0.1</span><span class="mvu-badge ok">数据校验通过</span></div>';
     var genButtons = '<button type="button" class="btn btn-outline btn-sm" onclick="ST.ui.generateNpcCandidate(1)">入门新对手</button><button type="button" class="btn btn-outline btn-sm" onclick="ST.ui.generateNpcCandidate(2)">有挑战新对手</button><button type="button" class="btn btn-outline btn-sm" onclick="ST.ui.generateNpcCandidate(3)">高难新对手</button>';
-    var note = '<div class="battle-stats-note">本地程序按种族 / 原型模板 / 在线装备数据库确定性生成，保存种子后可复现。当前不是 AI 自由生成叙事人物；后续阶段才会接 AI。</div>';
-    if (!gen) return '<div class="battle-generated panel-card"><div class="panel-title"><span>本地 NPC 生成器 · 原型 0.1</span><span class="mvu-badge">待生成</span></div><p class="battle-generated-desc">用在线武器/护甲库和本地种族数据生成一名随机挑战者：种族、名字、装备、属性、技能和 AI 倾向都会被数据校验。选择难度试一次：</p><div class="battle-generate-actions">' + genButtons + '</div>' + note + '</div>';
+    var note = '<div class="battle-stats-note">本地按钮按原型模板与在线装备数据库确定性生成，保存种子后可复现。AI 按钮让当前配置的模型创作姓名/称谓/氛围描述，但数值、装备、倾向仍由本地校验的同一生成器提供；不是让 AI 任意编造数值。</div>';
+    var aiControls = renderAiNpcControls();
+    if (!gen) return '<div class="battle-generated panel-card"><div class="panel-title"><span>本地 NPC 生成器 · 原型 0.1</span><span class="mvu-badge">待生成</span></div><p class="battle-generated-desc">用在线武器/护甲库和本地种族数据生成一名随机挑战者：种族、名字、装备、属性、技能和 AI 倾向都会被数据校验。选择难度试一次：</p><div class="battle-generate-actions">' + genButtons + '</div>' + aiControls + note + '</div>';
     var w = D.getWeapon(gen.weapon), valid = N.validate(gen);
     var stars = ''; for (var i = 0; i < 3; i++) stars += i < gen.threat ? '★' : '☆';
     var modal = gen.attributes['力量'] + '·' + gen.attributes['敏捷'] + '·' + gen.attributes['韧性'];
@@ -1909,8 +1917,8 @@
       '<div class="battle-generated-body"><div class="battle-generated-info"><div class="bec-top"><span class="bec-threat">' + stars + ' <span class="bec-diff">' + esc(gen.difficultyLabel) + '</span></span><span class="bsr-rounds">种子 ' + esc(gen.generatorSeed) + ' · ' + esc(gen.generatorVersion) + '</span></div>' +
       '<div class="battle-generated-name">' + esc(gen.name) + '</div><div class="battle-generated-title">' + esc(gen.title) + ' · ' + esc(gen.race) + '</div><div class="battle-generated-desc">' + esc(gen.description) + '</div>' +
       '<div class="battle-generated-stats">武器 <b>' + esc(w.name) + '</b> · 伤害基值 ' + esc(w.damage) + ' · 攻击 ' + (Number(w.attackBonus) >= 0 ? '+' : '') + esc(w.attackBonus || 0) + ' · 力量/敏捷/韧性 ' + esc(modal) + ' · 目标倾向 ' + esc(gen.ai.aim || 'random') + '</div>' +
-      '<div class="battle-generated-valid">' + (valid.ok ? '✓ 武器/护甲/属性均通过数据库校验' : '✗ ' + esc(valid.errors.join('；'))) + '</div></div>' +
-      '<div class="battle-generated-controls"><button type="button" class="btn btn-accent" onclick="ST.ui.startGeneratedBattle()">挑战这名生成对手</button><div class="btn-row">' + genButtons + '</div></div></div>' + note + '</div>';
+      '<div class="battle-generated-valid">' + (valid.ok ? '✓ 武器/护甲/属性均通过数据库校验' : '✗ ' + esc(valid.errors.join('；'))) + ' · ' + (gen.generatedBy === 'ai' ? 'AI 叙事（' + esc(gen.aiModel || '模型未标注') + '）' : '本地程序生成') + '</div></div>' +
+      '<div class="battle-generated-controls"><button type="button" class="btn btn-accent" onclick="ST.ui.startGeneratedBattle()">挑战这名生成对手</button><div class="btn-row">' + genButtons + '</div></div></div>' + aiControls + note + '</div>';
   }
 
   function renderBattleUnitCard(unit, side, battle) {
@@ -2202,6 +2210,36 @@
         renderBattle();
         showToast('已生成新对手：' + def.name + '（' + def.difficultyLabel + '）', 'ok');
       } catch (e) { showToast('NPC 生成失败：' + e.message, 'err'); }
+    },
+    generateAiNpc: async function() {
+      if (activeBattleInProgress()) { showToast('战斗进行中，不能生成新对手', 'err'); return; }
+      if (combatRuntime.aiGenerating) return;
+      if (isGenerating) { showToast('AI 正在生成剧情，请稍后再让 AI 生成对手', 'err'); return; }
+      if (!window.KenshiCombatNpcAi) { showToast('AI NPC 适配器未加载', 'err'); return; }
+      if (!settings.primaryUrl || !settings.primaryKey || !settings.primaryModel) { showToast('请先在「系统设置」配置主 API，再使用 AI 生成对手', 'err'); return; }
+      var input = document.getElementById('battleAiPrompt');
+      var requested = input ? String(input.value || '').trim().slice(0, 320) : '';
+      combatRuntime.aiPrompt = requested;
+      var seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+      combatRuntime.aiGenerating = true;
+      renderBattle();
+      try {
+        var messages = window.KenshiCombatNpcAi.buildMessages(varMgr.getState(), requested, seed);
+        var result = await router.generate(messages, null);
+        var parsed = window.KenshiCombatNpcAi.parseResponse(result && result.text, seed);
+        if (!parsed.ok) throw new Error(parsed.error);
+        parsed.def.aiModel = result.apiUsed || settings.primaryModel || 'unknown';
+        combatRuntime.generatedNpc = parsed.def;
+        combatRuntime.aiPrompt = '';
+        saveGeneratedNpc(parsed.def);
+        showToast('AI 已生成剧情对手：' + parsed.def.name, 'ok');
+      } catch (e) {
+        console.warn('[Battle AI NPC]', e);
+        showToast('AI 生成失败：' + String(e && e.message || e).slice(0, 120) + '。可先用本地按钮生成。', 'err');
+      } finally {
+        combatRuntime.aiGenerating = false;
+        renderBattle();
+      }
     },
     startGeneratedBattle: async function(seed) {
       if (isGenerating) { showToast('AI 正在生成剧情，请稍后再进入试炼场', 'err'); return; }

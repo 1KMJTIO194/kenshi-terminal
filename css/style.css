@@ -1099,6 +1099,12 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-generated-controls { display: flex; flex-direction: column; align-items: stretch; gap: 7px; }
 .battle-generated-controls .btn-row { gap: 4px; }
 .battle-generated-controls .btn { font-size: .69rem; padding: 5px 8px; }
+.battle-ai-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 5px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: rgba(0,0,0,.18); }
+.battle-ai-copy { flex: 1 1 220px; min-width: 180px; }
+.battle-ai-copy b { display: block; color: #d8b484; font-family: var(--mono); font-size: .73rem; }
+.battle-ai-copy span { display: block; color: var(--text-dim); font-size: .65rem; line-height: 1.65; }
+.battle-ai-input { flex: 1 1 230px; min-width: 160px; background: var(--bg-deep); border: 1px solid var(--border); border-radius: 2px; color: var(--text); padding: 5px 8px; font-family: var(--font); font-size: .74rem; }
+.battle-ai-input:focus { outline: none; border-color: var(--accent); }
 @media (max-width: 980px) {
   .battle-generated-body { grid-template-columns: 1fr; }
   .battle-generated-controls { align-items: flex-start; }
