@@ -1235,6 +1235,7 @@
 
   function isBackpackEquipmentName(name) {
     var s = String(name === undefined || name === null ? '' : name).trim();
+    if (window.KenshiBackpacks && window.KenshiBackpacks.get(s)) return true;
     return !!s && !/^无/.test(s) && /背包|货物包|货包|行囊/.test(s);
   }
 
@@ -1691,6 +1692,15 @@
       (keys.length ? '<div class="limb-mod-list">' + keys.map(function(k) { var v = totals[k]; return '<span class="limb-mod-tag ' + (v >= 0 ? 'plus' : 'minus') + '">' + esc(k) + ' ' + (v >= 0 ? '+' : '') + esc(v) + '%</span>'; }).join('') + '</div><div class="form-hint">百分比修正作用于有效属性/技能；战斗读取力量/敏捷/奔跑等有效值。Wiki 注：徒手伤害加成字段在 1.0.68 中无效，未应用。</div>' : '') + '</div>';
   }
 
+  function renderBackpackEffectSummary(s) {
+    var Backpacks = window.KenshiBackpacks;
+    var pack = Backpacks && Backpacks.equipped(s);
+    if (!pack) return '';
+    return '<div class="panel-card backpack-effect-card"><div class="panel-title"><span>背包装备效果 · ' + esc(pack.name) + '</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">占用 ' + esc(pack.space) + ' · 背包空间 ' + esc(pack.capacity) + '</span></div>' +
+      '<div class="limb-mod-list">' + Backpacks.bonusTexts(pack).map(function(t) { return '<span class="limb-mod-tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
+      '<div class="form-hint">近战攻击/防御的平减值与躲闪乘区已作用于战斗有效技能；战斗速度、潜行乘区、负重清除、空间与堆叠为角色卡/属性表数据，尚未在战斗或负重引擎中结算。</div></div>';
+  }
+
   function renderAttributes() {
     var el = document.getElementById('attributesContent');
     if (!el) return;
@@ -1702,7 +1712,7 @@
     el.innerHTML = '<div class="grid-2">' +
       '<div>' + leftGroups + '</div>' +
       '<div>' + rightGroups + '</div>' +
-      '</div>' + renderLimbModifierSummary(s);
+      '</div>' + renderLimbModifierSummary(s) + renderBackpackEffectSummary(s);
   }
 
   function renderEquipmentSlotsInBackpack(s) {
@@ -1729,9 +1739,11 @@
       var description = name ? '机械假肢 · ' + name : (Number(part.value) <= 0 ? '断肢（未安装）' : '天然肢体');
       return '<div class="equip-slot-row"><span class="k">' + esc(slot) + '</span><span class="v amber">' + esc(description) + '</span></div>';
     }).join('');
+    var packDef = window.KenshiBackpacks ? window.KenshiBackpacks.get(backpackVal) : null;
     var backpackHtml = '<div class="equip-slot-row"><span class="k">背包</span><span class="v amber">' + esc(backpackVal) + '</span>' +
+      (packDef ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(backpackVal) + '\')">详情</button>' : '') +
       (!noEquipmentValue(backpackVal) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipBackpack()">卸下</button>' : '') + '</div>' +
-      '<div class="form-hint">背包槽可装备行囊中的背包类物品（名称含背包/货物包）；卸下会回到行囊。容量与减重效果尚未接入战斗数值。</div>';
+      (packDef ? '<div class="form-hint">' + esc(window.KenshiBackpacks.bonusTexts(packDef).join(' · ')) + '</div>' : '<div class="form-hint">背包槽可装备行囊中的背包类物品；卸下会回到行囊。</div>');
     return '<div class="panel-card equip-slots-panel"><div class="panel-title"><span>装备槽位</span><span class="mono" style="font-size:0.7rem;color:var(--text-dim);">卸下装备会回到背包</span></div>' +
       '<div class="equip-slots-groups"><div class="equip-slots-group"><h4>武器</h4>' + weaponHtml + '</div><div class="equip-slots-group"><h4>护甲</h4>' + armorHtml + '</div><div class="equip-slots-group"><h4>背包</h4>' + backpackHtml + '</div><div class="equip-slots-group"><h4>四肢</h4>' + limbHtml + '<div class="form-hint">安装或卸下机械假肢请点击上方「四肢」按钮。</div></div></div>' +
       '<div class="form-hint">点击「详情」可查看在线装备库中的完整武器/护甲数据；护甲按头部、上半身、下半身、鞋子、腰部、内衣、内裤分槽。</div></div>';
@@ -1802,7 +1814,7 @@
           var itemValue = itemInfo ? itemInfo.value : null;
           var weightLine = itemInfo && itemInfo.kind === 'limb' ? '<div class="inv-weight">单重 ' + esc(itemWeight) + ' kg · 总重 ' + esc(Math.round(itemWeight * Number(it.qty) * 100) / 100) + ' kg · 值 ' + esc(itemValue) + ' 开币 · ' + esc(itemInfo.record.quality) + ' · 安装后不计入负重</div>' :
             (itemWeight === null || itemWeight === undefined ? '<div class="inv-weight unknown">重量未知</div>' : '<div class="inv-weight">单重 ' + esc(itemWeight) + ' kg · 总重 ' + esc(Math.round(itemWeight * Number(it.qty) * 100) / 100) + ' kg' + (itemValue !== null && itemValue !== undefined ? ' · 值 ' + esc(itemValue) + ' 开币' : '') + '</div>');
-          var detailHtml = itemInfo && (itemInfo.kind === 'weapon' || itemInfo.kind === 'armor' || itemInfo.kind === 'limb') ? '<button type="button" class="inv-detail-btn" title="查看装备的在线数据详情" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(it.name) + '\')">详细信息</button>' : '';
+          var detailHtml = itemInfo && (itemInfo.kind === 'weapon' || itemInfo.kind === 'armor' || itemInfo.kind === 'limb' || itemInfo.kind === 'backpack') ? '<button type="button" class="inv-detail-btn" title="查看装备的在线数据详情" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(it.name) + '\')">详细信息</button>' : '';
           var actionHtml = '';
           var cardAttrs = '';
           var cardTitle = '点击生成使用/检查指令';
@@ -3108,6 +3120,19 @@
         html += '<div class="limb-detail-bonuses">' + Object.keys(limb.bonuses || {}).map(function(k) { var v = limb.bonuses[k]; return '<span class="limb-mod-tag ' + (v >= 0 ? 'plus' : 'minus') + '">' + esc(k) + ' ' + (v >= 0 ? '+' : '') + esc(v) + '%</span>'; }).join('') + '</div>';
         if (limb.unarmedBonus) html += '<div class="equip-detail-note">徒手伤害加成 +' + esc(Number(limb.unarmedBonus).toFixed(2)) + '（Wiki 注：v1.0.68 该字段实际无效，因此本地战斗不应用；其余百分比修正应用于有效属性/技能）。</div>';
         html += '<div class="equip-detail-note">数据来自你提供的角色卡（假肢条目，含全部六档品质）；数值与 mattresspad/kenshi-wiki 的 Masterwork 表有版本差异，以角色卡为准。只有肢体缺失（耐久 0）时才能在「四肢」菜单安装。</div>';
+      } else if (info.kind === 'backpack') {
+        var pack = info.record;
+        if (titleEl) titleEl.textContent = pack.name;
+        html += '<div class="equip-detail-lead"><span class="atlas-tag">背包</span><span class="atlas-tag">占用 ' + esc(pack.space) + '</span><span class="atlas-tag">容量 ' + esc(pack.capacity) + '</span>' + (pack.prototype ? '<span class="atlas-tag">游戏中不生成 · 仅参考</span>' : '') + '</div>';
+        html += '<div class="equip-detail-grid">' +
+          row('占用空间', String(pack.space)) + row('背包空间', String(pack.capacity)) +
+          row('最小可堆叠数', String(pack.minStack)) + row('堆叠系数', String(pack.stack)) +
+          row('重量', String(pack.weight) + ' kg') + row('价值', Number(pack.value).toLocaleString('en-US') + ' 开币') +
+          row('负重清除', Math.round(pack.weightReduction * 100) + '%') + row('近战攻击/防御', signed(pack.meleePenalty)) +
+          row('战斗速度', pack.combatSpeed.toFixed(2) + 'x') + row('潜行', pack.stealthMultiplier.toFixed(2) + 'x') + row('躲闪', pack.dodgeMultiplier.toFixed(2) + 'x') +
+          '</div>';
+        html += '<div class="limb-detail-bonuses">' + window.KenshiBackpacks.bonusTexts(pack).map(function(t) { return '<span class="limb-mod-tag">' + esc(t) + '</span>'; }).join('') + '</div>';
+        html += '<div class="equip-detail-note">数据来自你提供的背包属性表。当前引擎已读取：近战攻击/防御平减值、躲闪乘区；战斗速度、潜行、负重清除、背包空间与堆叠暂为展示数据，尚未在战斗/负重/容器引擎中结算。</div>';
       } else {
         if (titleEl) titleEl.textContent = info.name;
         html += '<div class="equip-detail-grid">' + row('重量', info.weight + ' kg') + row('基础价值', (info.value === null || info.value === undefined ? '—' : info.value + ' 开币')) + '<div class="equip-detail-note">' + esc(info.desc || '') + '</div></div>';

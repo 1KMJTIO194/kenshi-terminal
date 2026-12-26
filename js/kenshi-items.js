@@ -6,15 +6,15 @@
    return null weight (the UI shows "weight unknown" rather than inventing a number).
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-limbs.js'));
-  else root.KenshiItems = factory(root.KenshiCombatData, root.KenshiLimbs);
-})(typeof self !== 'undefined' ? self : this, function(Data, Limbs) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'));
+  else root.KenshiItems = factory(root.KenshiCombatData, root.KenshiLimbs, root.KenshiBackpacks);
+})(typeof self !== 'undefined' ? self : this, function(Data, Limbs, Backpacks) {
   'use strict';
   if (!Data) throw new Error('KenshiItems requires KenshiCombatData');
   var SOURCE = {
     repo: 'https://github.com/mattresspad/kenshi-wiki',
     commit: '83abc179fafa63b826d7f2662c4a18a134a9e6c1',
-    note: 'Misc item weights/values from item pages hacksaw/luxury-goods/gohan/medical-items/building-materials/iron-plates/fabrics/wheatstraw/the-holy-flame. Weapons/armor from KenshiCombatData.'
+    note: 'Misc item weights/values from item pages hacksaw/luxury-goods/gohan/medical-items/building-materials/iron-plates/fabrics/wheatstraw/the-holy-flame. Weapons/armor from KenshiCombatData. Backpacks from the user-provided backpack property table via KenshiBackpacks.'
   };
   var ITEMS = {
     '钢锯': { en: 'Hacksaw', weight: 1, value: 120, size: '4x2', kind: 'tool', desc: '拆解金属、加工材料的废土工具。' },
@@ -40,6 +40,8 @@
     if (!n) return null;
     var limb = Limbs && Limbs.get(n);
     if (limb) return { kind: 'limb', name: limb.name, raw: n, weight: Number(limb.weight) || 0, value: limb.price, record: limb };
+    var pack = Backpacks && Backpacks.get(n);
+    if (pack) return { kind: 'backpack', name: pack.name, raw: n, weight: Number(pack.weight) || 0, value: pack.value, record: pack };
     var a = Data.getArmor(n);
     if (a) return { kind: 'armor', name: a.name || n, raw: n, weight: Number(a.weight) || 0, value: Number(a.value) || null, record: a };
     var w = Data.getWeapon(n);
@@ -52,6 +54,6 @@
   function getItemInfo(name) { return lookupRaw(name); }
   function getWeight(name) { var i = lookupRaw(name); return i ? i.weight : null; }
   function getValue(name) { var i = lookupRaw(name); return i ? i.value : null; }
-  function isEquipment(name) { var i = lookupRaw(name); return !!(i && (i.kind === 'weapon' || i.kind === 'armor' || i.kind === 'limb')); }
+  function isEquipment(name) { var i = lookupRaw(name); return !!(i && (i.kind === 'weapon' || i.kind === 'armor' || i.kind === 'limb' || i.kind === 'backpack')); }
   return { VERSION: 'items-0.1', SOURCE: SOURCE, ITEMS: JSON.parse(JSON.stringify(ITEMS)), getItemInfo: getItemInfo, getWeight: getWeight, getValue: getValue, isEquipment: isEquipment };
 });

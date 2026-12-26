@@ -4,9 +4,9 @@
    伤害公式是本项目的简化原型规则，不是原版 Kenshi 的精确公式。
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'));
-  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs);
-})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'));
+  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks);
+})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks) {
   'use strict';
   if (!Data) throw new Error('KenshiCombat requires KenshiCombatData');
 
@@ -88,6 +88,13 @@
       ['力量', '敏捷'].forEach(function(n) { if (limbMods[n]) attrs[n] = clamp(Math.round(attrs[n] * (1 + limbMods[n] / 100) * 100) / 100, 1, 100); });
       SKILL_NAMES.forEach(function(n) { if (limbMods[n]) skills[n] = clamp(Math.round(skills[n] * (1 + limbMods[n] / 100) * 100) / 100, 0, 100); });
     }
+    var pack = Backpacks && Backpacks.equipped(state);
+    if (pack) {
+      // Table column "近战攻击/防御" is one flat penalty applied to both weapons skills.
+      skills['近战攻击'] = clamp(skills['近战攻击'] + num(pack.meleePenalty, 0), 0, 100);
+      skills['近战防御'] = clamp(skills['近战防御'] + num(pack.meleePenalty, 0), 0, 100);
+      skills['闪避'] = clamp(Math.round(skills['闪避'] * num(pack.dodgeMultiplier, 1) * 100) / 100, 0, 100);
+    }
     var armors = [];
     var armorObj = eq['护甲'] || {};
     ['头部', '上半身', '下半身', '鞋子', '腰部', '内衣', '内裤'].forEach(function(slot) {
@@ -97,7 +104,8 @@
     return {
       id: 'player', team: 'player', name: String(info['姓名'] || '流浪者'), race: race,
       weaponName: String(weaponName), armorNames: armors,
-      attributes: attrs, skills: skills, limbs: limbs, guarding: false, counterReady: false, defeated: false
+      attributes: attrs, skills: skills, limbs: limbs, guarding: false, counterReady: false, defeated: false,
+      combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null
     };
   }
 
