@@ -1707,7 +1707,7 @@
       var info = installedName ? Limbs.get(installedName) : null;
       var part = parseLimb(parts[slot]);
       if (info) {
-        return '<div class="limb-card installed"><div class="limb-card-head"><span>' + esc(slot) + ' · 机械假肢</span><span class="atlas-tag">大师 · Wiki 表值</span></div>' +
+        return '<div class="limb-card installed"><div class="limb-card-head"><span>' + esc(slot) + ' · 机械假肢</span><span class="atlas-tag">' + esc(info.quality) + ' · 角色卡</span></div>' +
           '<div class="limb-card-name">' + esc(info.name) + ' <small>' + esc(info.en) + '</small></div>' +
           '<div class="limb-hp">当前耐久 ' + Math.round(part.cur) + ' / ' + Math.round(part.max) + ' · ' + esc(part.status) + '</div>' +
           '<div class="limb-mods">' + esc(Limbs.formatMods(info)) + '</div>' +
@@ -1718,7 +1718,7 @@
         var eligible = parsedInv.filter(function(p) { var li = Limbs.get(p.name); return li && li.slot === slot; });
         var rows = eligible.length ? '<div class="limb-install-list">' + eligible.map(function(p) {
           var li = Limbs.get(p.name);
-          return '<div class="limb-install-row"><div><b>' + esc(li.name) + ' ×' + esc(p.qty) + '</b><small>' + esc(Limbs.formatMods(li)) + ' · 最大耐久 ' + li.hp + '</small></div>' +
+          return '<div class="limb-install-row"><div><b>' + esc(li.name) + ' ×' + esc(p.qty) + '</b><small>' + esc(Limbs.formatMods(li)) + ' · ' + esc(li.quality) + ' · 最大耐久 ' + li.hp + ' · ' + li.weight + ' kg</small></div>' +
             '<button type="button" class="inventory-tab install-btn" onclick="ST.ui.installLimb(\'' + escJsStr(slot) + '\', \'' + escJsStr(p.name) + '\')">安装</button></div>';
         }).join('') + '</div>' : '<div class="form-hint">行囊中没有适配' + esc(slot) + '的机械假肢。可以在蜂巢族/机器人技术车间/旅行与修理店/遗迹找到，或在背包中放入对应假肢物品。</div>';
         return '<div class="limb-card missing"><div class="limb-card-head"><span>' + esc(slot) + ' · 肢体缺失</span><span class="limb-status-bad">需要假肢</span></div>' +
@@ -1729,7 +1729,7 @@
         '<div class="form-hint">只有因创伤导致肢体缺失（耐久 0）后才能安装机械假肢。</div></div>';
     }).join('');
     return '<div class="panel-card"><div class="panel-title"><span>四肢 · 机械假肢</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">仅缺失肢体可安装</span></div>' +
-      '<div class="limb-rules">机械假肢可替代断掉的四肢，不同型号提供技能/属性加成与减益。这里收录 Wiki 的 20 种假肢（表列数值为 Masterwork 大师级）。安装会在背包中消耗对应假肢，并把该肢体最大耐久替换为假肢 HP；卸下会把假肢放回背包并将肢体恢复为断肢。原型尚未模拟磨损/骨人修理床/修理包/圣国敌意。</div>' +
+      '<div class="limb-rules">机械假肢可替代断掉的四肢，不同型号、品质提供不同的技能/属性加成与减益。这里按角色卡收录 20 种左右型号 × 6 品质（模本/赝品/标准/高/专家/杰作）＝120 条数据。安装会在背包中消耗对应假肢，并把该肢体最大耐久替换为假肢 HP；卸下会把假肢放回背包并将肢体恢复为断肢。原型尚未模拟磨损/骨人修理床/修理包/圣国敌意。</div>' +
       '<div class="limb-grid">' + cards + '</div></div>' + renderLimbModifierSummary(s);
   }
 
@@ -1757,7 +1757,7 @@
           var itemInfo = window.KenshiItems ? window.KenshiItems.getItemInfo(it.name) : null;
           var itemWeight = itemInfo ? itemInfo.weight : null;
           var itemValue = itemInfo ? itemInfo.value : null;
-          var weightLine = itemInfo && itemInfo.kind === 'limb' ? '<div class="inv-weight">机械假肢 · 安装后不计入负重 · 值 ' + esc(itemValue) + ' 开币</div>' :
+          var weightLine = itemInfo && itemInfo.kind === 'limb' ? '<div class="inv-weight">单重 ' + esc(itemWeight) + ' kg · 总重 ' + esc(Math.round(itemWeight * Number(it.qty) * 100) / 100) + ' kg · 值 ' + esc(itemValue) + ' 开币 · ' + esc(itemInfo.record.quality) + ' · 安装后不计入负重</div>' :
             (itemWeight === null || itemWeight === undefined ? '<div class="inv-weight unknown">重量未知</div>' : '<div class="inv-weight">单重 ' + esc(itemWeight) + ' kg · 总重 ' + esc(Math.round(itemWeight * Number(it.qty) * 100) / 100) + ' kg' + (itemValue !== null && itemValue !== undefined ? ' · 值 ' + esc(itemValue) + ' 开币' : '') + '</div>');
           var detailHtml = itemInfo && (itemInfo.kind === 'weapon' || itemInfo.kind === 'armor' || itemInfo.kind === 'limb') ? '<button type="button" class="inv-detail-btn" title="查看装备的在线数据详情" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(it.name) + '\')">详细信息</button>' : '';
           var actionHtml = '';
@@ -3051,11 +3051,11 @@
       } else if (info.kind === 'limb') {
         var limb = info.record || (window.KenshiLimbs && window.KenshiLimbs.get(name));
         if (titleEl) titleEl.textContent = limb.name + ' · ' + limb.slot;
-        html += '<div class="equip-detail-lead"><span class="atlas-tag">机械假肢</span><span class="atlas-tag">' + esc(limb.slot) + '</span><span class="atlas-tag">Masterwork / 大师</span></div>';
-        html += '<div class="equip-detail-grid">' + row('英文名', limb.en) + row('适配部位', limb.slot) + row('最大耐久', String(limb.hp)) + row('基础价值', String(limb.price) + ' 开币') + row('玩家制作', limb.craftable === false ? '否（Wiki 标 *，仅可寻获）' : '可研究科技后制作') + row('重量', 'Wiki 未列；安装后不计入负重') + '</div>';
+        html += '<div class="equip-detail-lead"><span class="atlas-tag">机械假肢</span><span class="atlas-tag">' + esc(limb.slot) + '</span><span class="atlas-tag">' + esc(limb.quality) + ' / ' + esc(limb.qualityEn) + '</span></div>';
+        html += '<div class="equip-detail-grid">' + row('英文名', limb.en) + row('适配部位', limb.slot) + row('品质', limb.quality + ' / ' + limb.qualityEn) + row('最大耐久', String(limb.hp)) + row('基础价值', String(limb.price) + ' 开币') + row('玩家制作', limb.craftable === false ? '否（Wiki 标 *，仅可寻获）' : '可研究科技后制作') + row('重量', String(limb.weight) + ' kg（安装后不计入负重）') + '</div>';
         html += '<div class="limb-detail-bonuses">' + Object.keys(limb.bonuses || {}).map(function(k) { var v = limb.bonuses[k]; return '<span class="limb-mod-tag ' + (v >= 0 ? 'plus' : 'minus') + '">' + esc(k) + ' ' + (v >= 0 ? '+' : '') + esc(v) + '%</span>'; }).join('') + '</div>';
-        if (limb.unarmedBonus) html += '<div class="equip-detail-note">徒手伤害加成 +' + esc(limb.unarmedBonus) + '（Wiki 注：v1.0.68 该字段实际无效，因此本地战斗不应用；其余百分比修正应用于有效属性/技能）。</div>';
-        html += '<div class="equip-detail-note">数据来自 mattresspad/kenshi-wiki · robot-limbs.md（rev ' + esc(window.KenshiLimbs ? window.KenshiLimbs.SOURCE.revision : '95418') + '），表列为 Masterwork 大师级。只有肢体缺失（耐久 0）时才能在「四肢」菜单安装。</div>';
+        if (limb.unarmedBonus) html += '<div class="equip-detail-note">徒手伤害加成 +' + esc(Number(limb.unarmedBonus).toFixed(2)) + '（Wiki 注：v1.0.68 该字段实际无效，因此本地战斗不应用；其余百分比修正应用于有效属性/技能）。</div>';
+        html += '<div class="equip-detail-note">数据来自你提供的角色卡（假肢条目，含全部六档品质）；数值与 mattresspad/kenshi-wiki 的 Masterwork 表有版本差异，以角色卡为准。只有肢体缺失（耐久 0）时才能在「四肢」菜单安装。</div>';
       } else {
         if (titleEl) titleEl.textContent = info.name;
         html += '<div class="equip-detail-grid">' + row('重量', info.weight + ' kg') + row('基础价值', (info.value === null || info.value === undefined ? '—' : info.value + ' 开币')) + '<div class="equip-detail-note">' + esc(info.desc || '') + '</div></div>';

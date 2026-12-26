@@ -23,6 +23,11 @@
     '标准急救包': { en: 'Standard First Aid Kit', weight: 2, value: 500, size: '2x2', kind: 'medical', desc: '标准急救包，用于处理外伤。' },
     '基础急救包': { en: 'Basic First Aid Kit', weight: 1, value: 200, size: '1x2', kind: 'medical', desc: '入门级急救包，处理简单外伤。' },
     '夹板包': { en: 'Splint Kit', weight: 2, value: 600, size: '2x2', kind: 'medical', desc: '固定骨折肢体的夹板套件。' },
+    '高级急救包': { en: 'Advanced First Aid Kit', weight: 2, value: 265, kind: 'medical', desc: '高质量急救箱，战地医生技能越高，包扎效果越好。', uses: '10/10' },
+    '高级夹板包': { en: 'Advanced Splint Kit', weight: 3, value: 311, kind: 'medical', desc: '高级夹板包，用于临时恢复受伤肢体的部分功能。', uses: '10/10' },
+    '正宗骨人修理包': { en: 'Authentic Skeleton Repair Kit', weight: 3, value: 1865, kind: 'medical', desc: '西部蜂巢族高级骨人实验室设计的正宗修理包，用于修理骨人与机械假肢。', uses: '10/10' },
+    '正宗的骨架修理工具包': { en: 'Authentic Skeleton Repair Kit', weight: 3, value: 1865, kind: 'medical', desc: '正宗骨人修理包的写法别名，用于修理骨人与机械假肢。', uses: '10/10' },
+    '骨人修理包': { en: 'Skeleton Repair Kit', weight: 3, value: 4341, kind: 'medical', desc: '修理骨人与机械假肢的修理包。', uses: '50/50' },
     '建筑材料': { en: 'Building Materials', weight: 2, kind: 'material', desc: '建造与升级建筑所需的材料。' },
     '铁板': { en: 'Iron Plates', weight: 2, value: 250, size: '3x4', kind: 'material', desc: '用于武器与建筑制造的铁板。' },
     '布料': { en: 'Fabrics', weight: 1, value: 300, size: '2x3', kind: 'material', desc: '缝制衣物、护甲和医疗用品的基础布料。' },
@@ -34,7 +39,7 @@
     var n = clean(name);
     if (!n) return null;
     var limb = Limbs && Limbs.get(n);
-    if (limb) return { kind: 'limb', name: limb.name, raw: n, weight: null, value: limb.price, record: limb };
+    if (limb) return { kind: 'limb', name: limb.name, raw: n, weight: Number(limb.weight) || 0, value: limb.price, record: limb };
     var a = Data.getArmor(n);
     if (a) return { kind: 'armor', name: a.name || n, raw: n, weight: Number(a.weight) || 0, value: Number(a.value) || null, record: a };
     var w = Data.getWeapon(n);
