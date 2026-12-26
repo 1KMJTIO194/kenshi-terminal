@@ -6,9 +6,9 @@
    return null weight (the UI shows "weight unknown" rather than inventing a number).
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'));
-  else root.KenshiItems = factory(root.KenshiCombatData);
-})(typeof self !== 'undefined' ? self : this, function(Data) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-limbs.js'));
+  else root.KenshiItems = factory(root.KenshiCombatData, root.KenshiLimbs);
+})(typeof self !== 'undefined' ? self : this, function(Data, Limbs) {
   'use strict';
   if (!Data) throw new Error('KenshiItems requires KenshiCombatData');
   var SOURCE = {
@@ -33,6 +33,8 @@
   function lookupRaw(name) {
     var n = clean(name);
     if (!n) return null;
+    var limb = Limbs && Limbs.get(n);
+    if (limb) return { kind: 'limb', name: limb.name, raw: n, weight: null, value: limb.price, record: limb };
     var a = Data.getArmor(n);
     if (a) return { kind: 'armor', name: a.name || n, raw: n, weight: Number(a.weight) || 0, value: Number(a.value) || null, record: a };
     var w = Data.getWeapon(n);
@@ -45,6 +47,6 @@
   function getItemInfo(name) { return lookupRaw(name); }
   function getWeight(name) { var i = lookupRaw(name); return i ? i.weight : null; }
   function getValue(name) { var i = lookupRaw(name); return i ? i.value : null; }
-  function isEquipment(name) { var i = lookupRaw(name); return !!(i && (i.kind === 'weapon' || i.kind === 'armor')); }
+  function isEquipment(name) { var i = lookupRaw(name); return !!(i && (i.kind === 'weapon' || i.kind === 'armor' || i.kind === 'limb')); }
   return { VERSION: 'items-0.1', SOURCE: SOURCE, ITEMS: JSON.parse(JSON.stringify(ITEMS)), getItemInfo: getItemInfo, getWeight: getWeight, getValue: getValue, isEquipment: isEquipment };
 });

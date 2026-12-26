@@ -112,9 +112,13 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         生存状态
       </button>
-      <button class="nav-item" data-view="skills" onclick="switchView('skills')">
+      <button class="nav-item" data-view="attributes" onclick="switchView('attributes')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-        属性与背包
+        属性
+      </button>
+      <button class="nav-item" data-view="inventory" onclick="switchView('inventory')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+        背包
       </button>
       <button class="nav-item" data-view="social" onclick="switchView('social')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M1 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/><circle cx="17" cy="9" r="3"/><path d="M23 21v-2a3 3 0 0 0-3-3h-1"/></svg>
@@ -194,13 +198,22 @@
       <div id="statusContent"></div>
     </div>
 
-    <!-- 3. 属性与背包 -->
-    <div class="view-panel" id="view-skills">
+    <!-- 3. 属性 -->
+    <div class="view-panel" id="view-attributes">
       <div class="section-header">
-        <h2>[ 属性与背包 ]</h2>
-        <span class="section-meta">点击物品或技能可生成玩家行动指令</span>
+        <h2>[ 属性 ]</h2>
+        <span class="section-meta">点击技能可生成玩家行动指令</span>
       </div>
-      <div id="skillsContent"></div>
+      <div id="attributesContent"></div>
+    </div>
+
+    <!-- 4. 背包 -->
+    <div class="view-panel" id="view-inventory">
+      <div class="section-header">
+        <h2>[ 背包 ]</h2>
+        <span class="section-meta">装备槽位 · 行囊物品 · 四肢</span>
+      </div>
+      <div id="inventoryContent"></div>
     </div>
 
     <!-- 4. 人际关系 -->
@@ -470,6 +483,7 @@
 <script src="js/kenshi-world-context.js"></script>
 <script src="js/kenshi-skills.js"></script>
 <script src="js/kenshi-combat-data.js"></script>
+<script src="js/kenshi-limbs.js"></script>
 <script src="js/kenshi-combat.js"></script>
 <script src="js/kenshi-combat-npc.js"></script>
 <script src="js/kenshi-combat-npc-ai.js"></script>

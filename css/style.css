@@ -1272,6 +1272,48 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .equip-detail-row b { color: var(--text-secondary); font-family: var(--mono); font-weight: 500; text-align: right; word-break: break-word; }
 .equip-detail-note { margin-top: 10px; color: var(--text-dim); font-size: .67rem; line-height: 1.75; border-left: 2px solid var(--border); padding-left: 7px; }
 @media (max-width: 640px) { .equip-detail-grid { grid-template-columns: 1fr; } }
+
+/* ========== 属性 / 背包拆分、装备槽位与四肢（机械假肢） ========== */
+.inventory-subnav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 11px; border-bottom: 1px solid var(--border); }
+.inventory-subnav-main { display: flex; align-items: center; gap: 2px; }
+.inventory-tab { appearance: none; cursor: pointer; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-dim); font-family: var(--mono); font-size: .78rem; padding: 6px 13px 7px; }
+.inventory-tab:hover { color: var(--text); }
+.inventory-tab.active { color: #f2cf99; border-bottom-color: var(--accent); background: linear-gradient(0deg, rgba(232,150,46,.09), transparent); }
+.inventory-tab.limbs-tab { border: 1px solid #6f6846; border-radius: 2px; color: #d9c995; padding: 4px 13px 5px; font-family: var(--font); font-size: .72rem; margin-bottom: 4px; }
+.inventory-tab.limbs-tab:hover, .inventory-tab.limbs-tab.active { border-color: var(--accent); color: #ffe1a9; background: var(--accent-soft); }
+.inventory-tab.install-btn { border: 1px solid #5b7f60; border-radius: 2px; color: #bbe0b0; padding: 3px 12px; background: rgba(99,149,108,.13); font-family: var(--font); font-size: .7rem; flex: 0 0 auto; }
+.inventory-tab.install-btn:hover { border-color: #8dc191; color: #e2ffda; }
+.equip-slots-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+.equip-slots-group { min-width: 0; }
+.equip-slots-group h4 { margin: 0 0 5px; padding-bottom: 4px; border-bottom: 1px dotted var(--border); color: var(--accent); font-family: var(--mono); font-size: .68rem; font-weight: 500; letter-spacing: .07em; }
+.equip-slots-group .equip-slot-row { flex-wrap: wrap; }
+.limb-rules { border-left: 2px solid #7a8059; background: rgba(140,150,90,.08); padding: 6px 9px; color: var(--text-secondary); font-size: .69rem; line-height: 1.85; margin-bottom: 10px; }
+.limb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.limb-card { border: 1px solid var(--border-dim); border-left: 2px solid var(--border); border-radius: 2px; background: rgba(0,0,0,.18); padding: 9px 10px; min-width: 0; }
+.limb-card.installed { border-left-color: #82a77e; background: rgba(106,147,101,.08); }
+.limb-card.missing { border-left-color: #c94a4a; background: rgba(203,79,74,.06); }
+.limb-card.natural { border-left-color: #4e6876; }
+.limb-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-family: var(--mono); font-size: .67rem; color: var(--text-dim); }
+.limb-status-bad { color: #ef9d99; font-family: var(--font); font-size: .64rem; }
+.limb-card-name { margin: 4px 0 3px; color: #e3cc9e; font-family: var(--mono); font-size: .8rem; line-height: 1.55; word-break: break-word; }
+.limb-card-name small { color: var(--text-dim); font-size: .62rem; font-weight: 400; }
+.limb-hp { color: var(--text-secondary); font-family: var(--mono); font-size: .66rem; line-height: 1.7; }
+.limb-mods { margin-top: 5px; color: #b6c8d2; font-size: .65rem; line-height: 1.75; }
+.limb-card-actions { display: flex; gap: 5px; margin-top: 6px; }
+.limb-install-list { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+.limb-install-row { display: flex; align-items: center; justify-content: space-between; gap: 7px; border-top: 1px dotted var(--border-dim); padding-top: 5px; }
+.limb-install-row b { display: block; color: #e3cc9e; font-size: .7rem; font-weight: 500; }
+.limb-install-row small { display: block; color: var(--text-dim); font-size: .61rem; line-height: 1.65; margin-top: 2px; }
+.limb-mod-list, .limb-detail-bonuses { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.limb-mod-tag { display: inline-block; padding: 2px 6px; border: 1px solid var(--border-dim); border-radius: 2px; font-family: var(--mono); font-size: .64rem; line-height: 1.6; }
+.limb-mod-tag.plus { color: #b7d8a8; border-color: #516750; background: rgba(105,144,96,.09); }
+.limb-mod-tag.minus { color: #e2aaa3; border-color: #684b47; background: rgba(171,86,77,.08); }
+.limb-detail-bonuses { margin-top: 10px; }
+.limb-mod-card .form-hint { margin-top: 5px; }
+@media (max-width: 820px) {
+  .equip-slots-groups { grid-template-columns: 1fr; }
+  .limb-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 980px) {
   .battle-lobby-grid { grid-template-columns: 1fr; }
   .battle-field { grid-template-columns: 1fr; }

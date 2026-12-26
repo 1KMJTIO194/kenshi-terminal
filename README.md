@@ -32,6 +32,7 @@
   - **可信世界场景包 / Prompt 提效（阶段 3A）**：剧情 Prompt 自动附上当前位置解析到的区域/地点/派系/邻近地点短卡；只给短文本，不下发坐标多边形。`stat_data` 改用紧凑 JSON，实测首回合总字符从 9,342 降到 8,669（应用估算 token 6,228 → 5,780），净省约 448 估算 token 并新增了世界一致性依据。
   - **官方细分技能 Schema v2 + 战斗 XP（阶段 3B）**：`属性与技能` 扩为 8 组 35 项（含武器/远程/运动/科学/贸易细分）；旧存档自动迁移并不丢值。试炼场战斗结束后由本地 `KenshiProgression` 按结构化事件确定性结算 近战攻击/武器技能/近战防御/躲闪/武术/力量/敏捷/韧性 XP，应用资料中的种族倍率与力量公式，结果显示在结果页和战报中；AI 被禁止重复发放。详见 [skills-xp.md](docs/skills-xp.md)。
   - **NPC 档案/物品/地图点击修复与 Wiki 伤害模型（阶段 3C）**：修复地图文字标签无法点击、拖动后吞下一次点击。当前 NPC 卡与人际档案共用一份持久化 `战斗档案`（属性、技能、武器、护甲），新增攻击进入本地试炼、偷窃/暗杀行动填充；装备库物品显示单重/总重/价值，武器护甲有「详细信息」弹窗。战斗伤害改用 Wiki 初始切/钝公式、护甲 coverage/穿透/切割效率转钝击、韧性减伤，并在日志显示拆分。详见 [npc-items-damage.md](docs/npc-items-damage.md)。
+  - **属性 / 背包拆分与机械假肢（阶段 3D）**：左侧导航拆为独立「属性」「背包」两页；背包上方增加「装备槽位 / 背包」子页与「四肢」按钮。按 Wiki 收录 20 种机械假肢（大师级表值），支持缺失肢体安装、卸下回背包、耐久 HP、属性/技能百分比修正（战斗有效值已读取）。详见 [limbs-inventory.md](docs/limbs-inventory.md)。
 - **SillyTavern 风格预设**：提示词分块启停、排序、单独编辑，采样参数随预设保存；内置标准预设不可覆盖，支持副本、导入导出 ST Chat Completion 风格 JSON。
 - **SillyTavern 风格世界书**：关键词、辅助关键词、常驻/停用、顺序、概率、正文预览与完整内容；支持 ST World Info JSON 和 Character Book 导入、导出。
 - **本地存档**：IndexedDB 保存所有会话与变量快照，支持读取、切换、删除、导入和导出。
@@ -132,9 +133,10 @@ node tests/skills-test.js
 node tests/progression-test.js
 node tests/damage-test.js
 node tests/location-npc-test.js
+node tests/limbs-test.js
 ```
 
-十四套测试分别覆盖 MVU 引擎与开局数据、SillyTavern 风格预设模型、静态数据与界面契约、战斗数据库/1v1引擎与平衡模拟、本地 NPC 生成器的确定性与合法性、AI NPC 提示词/JSON 解析与校验、可选助战同伴 2v1 引擎与状态写回、战后招揽与同伴关系闭环、在线世界快照/位置解析/地图契约、场景包与 Prompt 接线、官方细分技能迁移、战斗事件 XP 引擎、Wiki 伤害公式、共享 NPC 档案/物品重量/装备详情与地图点击契约。
+十五套测试分别覆盖 MVU 引擎与开局数据、SillyTavern 风格预设模型、静态数据与界面契约、战斗数据库/1v1引擎与平衡模拟、本地 NPC 生成器的确定性与合法性、AI NPC 提示词/JSON 解析与校验、可选助战同伴 2v1 引擎与状态写回、战后招揽与同伴关系闭环、在线世界快照/位置解析/地图契约、场景包与 Prompt 接线、官方细分技能迁移、战斗事件 XP 引擎、Wiki 伤害公式、共享 NPC 档案/物品重量/装备详情与地图点击契约、机械假肢目录/修正叠加/属性背包拆分契约。
 
 ## 项目结构
 
@@ -157,6 +159,7 @@ kenshi-terminal/
 │   ├── kenshi-skills.js     # 官方细分技能 schema v2、旧存档迁移、种族倍率、武器类别映射
 │   ├── kenshi-progression.js # 事件驱动战斗 XP（纯函数，含原型系数与等级差修正）
 │   ├── kenshi-items.js      # 物品重量/价值元数据（装备库 + 在线 Wiki 物品页）
+│   ├── kenshi-limbs.js      # 20 种机械假肢目录、槽位状态与有效修正
 │   └── app.js               # 页面控制、状态、提示词装配、AI 请求与存档
 ├── tests/                   # Node 测试
 ├── docs/combat-prototype.md # 战斗原型设计、规则、模拟结果与后续阶段
@@ -166,6 +169,7 @@ kenshi-terminal/
 ├── docs/third-party-kenshi-map-notice.md # 地图快照上游许可与游戏内容版权声明
 ├── docs/skills-xp.md        # 阶段 3B：技能 schema v2 与战斗 XP 规则/边界
 ├── docs/npc-items-damage.md # 阶段 3C：点击修复/NPC共享档案/物品重量/伤害模型
+├── docs/limbs-inventory.md  # 阶段 3D：属性/背包拆分、装备槽位与四肢机械假肢
 ├── .gitignore
 ├── .nojekyll
 └── README.md

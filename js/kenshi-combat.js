@@ -4,9 +4,9 @@
    伤害公式是本项目的简化原型规则，不是原版 Kenshi 的精确公式。
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'));
-  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills);
-})(typeof self !== 'undefined' ? self : this, function(Data, Skills) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'));
+  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs);
+})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs) {
   'use strict';
   if (!Data) throw new Error('KenshiCombat requires KenshiCombatData');
 
@@ -82,6 +82,11 @@
     var playerWeaponSkill = Skills && Skills.weaponSkillForSlug(playerWeapon.slug);
     var playerWeaponEntry = playerWeaponSkill && statSkills['武器技能'] && statSkills['武器技能'][playerWeaponSkill];
     skills['武器技能'] = num(playerWeaponEntry && playerWeaponEntry.value, skills['近战攻击']);
+    if (Limbs) {
+      var limbMods = Limbs.modifierTotals(state);
+      ['力量', '敏捷'].forEach(function(n) { if (limbMods[n]) attrs[n] = clamp(Math.round(attrs[n] * (1 + limbMods[n] / 100) * 100) / 100, 1, 100); });
+      SKILL_NAMES.forEach(function(n) { if (limbMods[n]) skills[n] = clamp(Math.round(skills[n] * (1 + limbMods[n] / 100) * 100) / 100, 0, 100); });
+    }
     var armors = [];
     var armorObj = eq['护甲'] || {};
     ['头部', '上半身', '下半身', '鞋子', '腰部', '内衣', '内裤'].forEach(function(slot) {

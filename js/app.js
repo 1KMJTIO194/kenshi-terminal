@@ -309,6 +309,7 @@
           }
         }
       }
+      if (window.KenshiLimbs) base = window.KenshiLimbs.ensure(base);
       return normalizeSkeletonMetabolism(base);
     };
 
@@ -316,6 +317,7 @@
       var next = window.Kenshi_MVUEngine.deepClone(nextData || {});
       if (window.KenshiSkills) next = window.KenshiSkills.migrateState(next);
       if (window.KenshiCombatNpc && window.KenshiCombatNpc.ensureRelationProfiles) next = window.KenshiCombatNpc.ensureRelationProfiles(next);
+      if (window.KenshiLimbs) next = window.KenshiLimbs.ensure(next);
       this.stat_data = normalizeSkeletonMetabolism(next);
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
@@ -1015,6 +1017,7 @@
   var isGenerating = false;
   var activeAbort = null;
   var currentCodexTab = 'races';
+  var inventorySubView = 'backpack';
 
   // ==================== 预设运行时（SillyTavern 风格：提示词块 + 采样参数） ====================
   var presetCatalog = [];
@@ -1229,6 +1232,8 @@
   }
 
   function classifyEquipmentName(name) {
+    var limb = window.KenshiLimbs && window.KenshiLimbs.get(name);
+    if (limb) return { kind: 'limb', label: '机械假肢', slot: limb.slot };
     if (isWeaponEquipmentName(name)) return { kind: 'weapon', label: '武器', canSecondary: canUseSecondaryWeapon(name) };
     var slot = inferArmorSlot(name);
     if (slot) return { kind: 'armor', label: '护甲', slot: slot };
@@ -1335,6 +1340,54 @@
     state['物品栏'] = inv;
     eq[slot] = '无';
     return { ok: true, message: '已卸下' + slot + '护甲「' + old + '」并放入行囊' };
+  }
+
+  function installLimbInState(state, slot, itemName) {
+    var Limbs = window.KenshiLimbs;
+    if (!Limbs) return { ok: false, message: '机械假肢数据尚未载入' };
+    if (!state || typeof state !== 'object') return { ok: false, message: '当前没有角色状态' };
+    var name = String(itemName === undefined || itemName === null ? '' : itemName).trim();
+    var limbInfo = Limbs.get(name);
+    if (!limbInfo) return { ok: false, message: '「' + name + '」不是机械假肢' };
+    if (limbInfo.slot !== slot) return { ok: false, message: '「' + limbInfo.name + '」只能安装在' + limbInfo.slot + '，不是' + slot };
+    ensureEquipmentContainers(state);
+    Limbs.ensure(state);
+    var installed = state['装备状态']['机械假肢'];
+    if (installed[slot]) return { ok: false, message: slot + '已经装有机械假肢，请先卸下再更换' };
+    var part = state['身体部位状态'] && state['身体部位状态'][slot];
+    if (!part) return { ok: false, message: '缺少' + slot + '身体部位数据' };
+    if (Number(part.value) > 0) return { ok: false, message: slot + '仍是天然肢体；只有肢体因创伤缺失（当前值 0）后才能安装机械假肢' };
+    var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
+    if (!removeInventoryItemFromList(inv, name)) return { ok: false, message: '行囊中没有这件机械假肢' };
+    state['物品栏'] = inv;
+    installed[slot] = limbInfo.name;
+    part.max = limbInfo.hp;
+    part.value = limbInfo.hp;
+    part.status = '正常';
+    return { ok: true, message: '已把「' + limbInfo.name + '」安装到' + slot + '（最大耐久 ' + limbInfo.hp + '）' };
+  }
+
+  function unequipLimbInState(state, slot) {
+    var Limbs = window.KenshiLimbs;
+    if (!Limbs || Limbs.SLOTS.indexOf(slot) === -1) return { ok: false, message: '未知的四肢槽位' };
+    if (!state || typeof state !== 'object') return { ok: false, message: '当前没有角色状态' };
+    Limbs.ensure(state);
+    var installed = state['装备状态']['机械假肢'];
+    var old = installed[slot];
+    if (!old) return { ok: false, message: slot + '没有可卸下的机械假肢' };
+    var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
+    if (!addInventoryItemToList(inv, old)) return { ok: false, message: '行囊已满（最多 20 种物品），无法卸下机械假肢' };
+    state['物品栏'] = inv;
+    installed[slot] = '';
+    var Data = window.KenshiCombatData;
+    var info = state['角色信息'] || {};
+    var race = Data && Data.getRace(info['种族']) ? info['种族'] : '绿原之子';
+    var raceDef = Data && Data.getRace(race);
+    var idx = Data ? Data.LIMB_ORDER.indexOf(slot) : -1;
+    var naturalMax = raceDef && idx >= 0 && raceDef.limbHp ? Number(raceDef.limbHp[idx]) || 100 : 100;
+    var part = state['身体部位状态'] && state['身体部位状态'][slot];
+    if (part) { part.max = naturalMax; part.value = 0; part.status = '残废'; }
+    return { ok: true, message: '已卸下' + slot + '机械假肢「' + old + '」并放回行囊，该部位重新成为断肢' };
   }
 
   async function commitEquipmentChange(mutator) {
@@ -1540,12 +1593,12 @@
             '<div class="panel-title"><span>武器槽位</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">可直接卸下</span></div>' +
             weaponHtml +
             '<div class="info-row"><span class="k">当前使用</span><span class="v green">' + esc(wpn['当前使用'] || '无使用装备') + '</span></div>' +
-            '<div class="form-hint" style="margin-top:6px;">卸下的武器会进入行囊；可在「属性与背包」中重新装备。副武器槽仅接受副手单手武器。</div>' +
+      '<div class="form-hint" style="margin-top:6px;">卸下的武器会进入行囊；可在「背包 → 装备槽位」中重新装备。副武器槽仅接受副手单手武器。</div>' +
           '</div>' +
           '<div class="panel-card">' +
             '<div class="panel-title"><span>护甲槽位</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">可直接卸下</span></div>' +
             armorHtml +
-            '<div class="form-hint" style="margin-top:6px;">卸下的护甲会进入行囊；可在「属性与背包」中对可装备物品点击「装备」。</div>' +
+      '<div class="form-hint" style="margin-top:6px;">卸下的护甲会进入行囊；可在「背包」中对可装备物品点击「装备」。</div>' +
           '</div>' +
         '</div>' +
       '</div>'
@@ -1591,74 +1644,167 @@
     }).join('');
   }
 
-  function renderSkills() {
-    var el = document.getElementById('skillsContent');
+  function renderLimbModifierSummary(s) {
+    if (!window.KenshiLimbs) return '';
+    var totals = window.KenshiLimbs.modifierTotals(s);
+    var keys = Object.keys(totals).filter(function(k) { return totals[k]; });
+    var installedCount = window.KenshiLimbs.SLOTS.filter(function(slot) { return window.KenshiLimbs.get(window.KenshiLimbs.installedMap(s)[slot]); }).length;
+    if (!keys.length && !installedCount) return '';
+    return '<div class="panel-card limb-mod-card"><div class="panel-title"><span>机械假肢有效修正</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">已安装 ' + installedCount + ' / 4</span></div>' +
+      (keys.length ? '<div class="limb-mod-list">' + keys.map(function(k) { var v = totals[k]; return '<span class="limb-mod-tag ' + (v >= 0 ? 'plus' : 'minus') + '">' + esc(k) + ' ' + (v >= 0 ? '+' : '') + esc(v) + '%</span>'; }).join('') + '</div><div class="form-hint">百分比修正作用于有效属性/技能；战斗读取力量/敏捷/奔跑等有效值。Wiki 注：徒手伤害加成字段在 1.0.68 中无效，未应用。</div>' : '') + '</div>';
+  }
+
+  function renderAttributes() {
+    var el = document.getElementById('attributesContent');
     if (!el) return;
     var s = varMgr.getState();
     var stats = s['属性与技能'] || {};
-    var items = Array.isArray(s['物品栏']) ? s['物品栏'] : [];
-    var parsedInv = items.map(parseInventoryItem).filter(Boolean);
-
-    var slotsHtml = '';
-    for (var i = 0; i < 20; i++) {
-      if (i < parsedInv.length) {
-        var it = parsedInv[i];
-        var eqInfo = classifyEquipmentName(it.name);
-        var itemInfo = window.KenshiItems ? window.KenshiItems.getItemInfo(it.name) : null;
-        var itemWeight = itemInfo ? itemInfo.weight : null;
-        var itemValue = itemInfo ? itemInfo.value : null;
-        var weightLine = itemWeight === null || itemWeight === undefined ? '<div class="inv-weight unknown">重量未知</div>' : '<div class="inv-weight">单重 ' + esc(itemWeight) + ' kg · 总重 ' + esc(Math.round(itemWeight * Number(it.qty) * 100) / 100) + ' kg' + (itemValue !== null && itemValue !== undefined ? ' · 值 ' + esc(itemValue) + ' 开币' : '') + '</div>';
-        var detailHtml = itemInfo && (itemInfo.kind === 'weapon' || itemInfo.kind === 'armor') ? '<button type="button" class="inv-detail-btn" title="查看武器/护甲的在线数据详情" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(it.name) + '\')">详细信息</button>' : '';
-        var actionHtml = '';
-        var cardAttrs = '';
-        var cardTitle = '点击生成使用/检查指令';
-        if (eqInfo.kind === 'weapon') {
-          var wname = escJsStr(it.name);
-          cardTitle = '可装备武器：主手可装备，副手仅限副手单手武器';
-          actionHtml = '<div class="inv-equip-actions">' +
-            '<button type="button" class="inv-equip-btn" title="装备到主武器槽" onclick="ST.ui.equipWeaponFromInventory(\'' + wname + '\', \'主武器\')">主手</button>' +
-            (eqInfo.canSecondary
-              ? '<button type="button" class="inv-equip-btn" title="装备到副武器槽" onclick="ST.ui.equipWeaponFromInventory(\'' + wname + '\', \'副武器\')">副手</button>'
-              : '<button type="button" class="inv-equip-btn" disabled title="只有副手单手武器可装备到副武器槽">副手</button>') +
-            '</div>';
-        } else if (eqInfo.kind === 'armor') {
-          cardTitle = '可装备护甲：点击下方按钮装备到对应槽位';
-          actionHtml = '<div class="inv-equip-actions"><button type="button" class="inv-equip-btn armor-btn" onclick="ST.ui.equipArmorFromInventory(\'' + escJsStr(it.name) + '\')">装备 · ' + esc(eqInfo.slot) + '</button></div>';
-        } else {
-          cardAttrs = ' onclick="window.ST.ui.fillAction(\'检查或使用物品：' + escJsStr(it.name) + '\')"';
-        }
-        slotsHtml += '<div class="inv-slot' + (eqInfo.kind === 'misc' ? '' : ' equippable') + '" title="' + esc(cardTitle) + '"' + cardAttrs + '>' +
-          '<div class="inv-name">' + esc(it.name) + '</div>' +
-          '<div class="inv-qty">×' + esc(it.qty) + '</div>' + actionHtml +
-          weightLine + detailHtml +
-        '</div>';
-      } else {
-        slotsHtml += '<div class="inv-slot empty"></div>';
-      }
-    }
-
     var skillGroups = window.KenshiSkills ? window.KenshiSkills.GROUPS : [{ key: '基础属性', label: '基础属性' }, { key: '战斗技能', label: '战斗技能' }, { key: '潜行技能', label: '潜行技能' }, { key: '生存与劳动技能', label: '生存与劳动技能' }];
     var leftGroups = skillGroups.slice(0, 4).map(function(g) { return renderSkillGroup(g.label, stats[g.key]); }).join('');
     var rightGroups = skillGroups.slice(4).map(function(g) { return renderSkillGroup(g.label, stats[g.key]); }).join('');
-    el.innerHTML = (
-      '<div class="grid-2">' +
-        '<div>' + leftGroups + '</div>' +
-        '<div>' + rightGroups + '</div>' +
-      '</div>' +
-      '<div class="panel-card">' +
-        '<div class="panel-title"><span>行囊物品栏 (' + parsedInv.length + ' / 20 格)</span><span class="mono" style="font-size:0.74rem;color:var(--text-dim);">可装备物品点按钮 · 其他物品点卡片填入指令</span></div>' +
-        '<div class="inventory-grid">' + slotsHtml + '</div>' +
-      '</div>' +
-      '<div class="panel-card">' +
-        '<div class="panel-title"><span>废土图鉴速查（不占用 Prompt Token）</span></div>' +
-        '<div class="codex-tabs">' +
-          '<button class="codex-tab ' + (currentCodexTab === 'races' ? 'active' : '') + '" onclick="window.ST.ui.switchCodex(\'races\')">种族数据</button>' +
-          '<button class="codex-tab ' + (currentCodexTab === 'weapons' ? 'active' : '') + '" onclick="window.ST.ui.switchCodex(\'weapons\')">武器与品质</button>' +
-          '<button class="codex-tab ' + (currentCodexTab === 'medical' ? 'active' : '') + '" onclick="window.ST.ui.switchCodex(\'medical\')">医疗用品</button>' +
+    el.innerHTML = '<div class="grid-2">' +
+      '<div>' + leftGroups + '</div>' +
+      '<div>' + rightGroups + '</div>' +
+      '</div>' + renderLimbModifierSummary(s);
+  }
+
+  function renderEquipmentSlotsInBackpack(s) {
+    var equip = s['装备状态'] || {};
+    var wpn = equip['武器'] || {};
+    var arm = equip['护甲'] || {};
+    var weaponSlots = [['主武器', '主武器（背负）'], ['副武器', '副武器（腰间）']];
+    var weaponHtml = weaponSlots.map(function(pair) {
+      var slot = pair[0], label = pair[1], val = wpn[slot] || '无装备';
+      return '<div class="equip-slot-row"><span class="k">' + label + '</span><span class="v amber">' + esc(val) + '</span>' +
+        (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(val) + '\')">详情</button>' : '') +
+        (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipWeapon(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
+    }).join('');
+    var armorHtml = EQUIPMENT_ARMOR_SLOTS.map(function(slot) {
+      var val = arm[slot] || '无';
+      return '<div class="equip-slot-row"><span class="k">' + slot + '</span><span class="v amber">' + esc(val) + '</span>' +
+        (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(val) + '\')">详情</button>' : '') +
+        (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipArmor(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
+    }).join('');
+    var limbHtml = (window.KenshiLimbs ? window.KenshiLimbs.SLOTS : []).map(function(slot) {
+      var name = window.KenshiLimbs.installedMap(s)[slot] || '';
+      var part = (s['身体部位状态'] || {})[slot] || {};
+      var description = name ? '机械假肢 · ' + name : (Number(part.value) <= 0 ? '断肢（未安装）' : '天然肢体');
+      return '<div class="equip-slot-row"><span class="k">' + esc(slot) + '</span><span class="v amber">' + esc(description) + '</span></div>';
+    }).join('');
+    return '<div class="panel-card equip-slots-panel"><div class="panel-title"><span>装备槽位</span><span class="mono" style="font-size:0.7rem;color:var(--text-dim);">卸下装备会回到背包</span></div>' +
+      '<div class="equip-slots-groups"><div class="equip-slots-group"><h4>武器</h4>' + weaponHtml + '</div><div class="equip-slots-group"><h4>护甲</h4>' + armorHtml + '</div><div class="equip-slots-group"><h4>四肢</h4>' + limbHtml + '<div class="form-hint">安装或卸下机械假肢请点击上方「四肢」按钮。</div></div></div>' +
+      '<div class="form-hint">点击「详情」可查看在线装备库中的完整武器/护甲数据；护甲按头部、上半身、下半身、鞋子、腰部、内衣、内裤分槽。</div></div>';
+  }
+
+  function renderLimbsInBackpack(s) {
+    var Limbs = window.KenshiLimbs;
+    if (!Limbs) return '<div class="panel-card"><div class="form-hint">机械假肢数据尚未载入。</div></div>';
+    var installed = Limbs.installedMap(s);
+    var parsedInv = (Array.isArray(s['物品栏']) ? s['物品栏'] : []).map(parseInventoryItem).filter(Boolean);
+    var parts = s['身体部位状态'] || {};
+    var cards = Limbs.SLOTS.map(function(slot) {
+      var installedName = installed[slot];
+      var info = installedName ? Limbs.get(installedName) : null;
+      var part = parseLimb(parts[slot]);
+      if (info) {
+        return '<div class="limb-card installed"><div class="limb-card-head"><span>' + esc(slot) + ' · 机械假肢</span><span class="atlas-tag">大师 · Wiki 表值</span></div>' +
+          '<div class="limb-card-name">' + esc(info.name) + ' <small>' + esc(info.en) + '</small></div>' +
+          '<div class="limb-hp">当前耐久 ' + Math.round(part.cur) + ' / ' + Math.round(part.max) + ' · ' + esc(part.status) + '</div>' +
+          '<div class="limb-mods">' + esc(Limbs.formatMods(info)) + '</div>' +
+          '<div class="limb-card-actions"><button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(info.name) + '\')">详情</button>' +
+          '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipLimb(\'' + escJsStr(slot) + '\')">卸下</button></div></div>';
+      }
+      if (part.cur <= 0) {
+        var eligible = parsedInv.filter(function(p) { var li = Limbs.get(p.name); return li && li.slot === slot; });
+        var rows = eligible.length ? '<div class="limb-install-list">' + eligible.map(function(p) {
+          var li = Limbs.get(p.name);
+          return '<div class="limb-install-row"><div><b>' + esc(li.name) + ' ×' + esc(p.qty) + '</b><small>' + esc(Limbs.formatMods(li)) + ' · 最大耐久 ' + li.hp + '</small></div>' +
+            '<button type="button" class="inventory-tab install-btn" onclick="ST.ui.installLimb(\'' + escJsStr(slot) + '\', \'' + escJsStr(p.name) + '\')">安装</button></div>';
+        }).join('') + '</div>' : '<div class="form-hint">行囊中没有适配' + esc(slot) + '的机械假肢。可以在蜂巢族/机器人技术车间/旅行与修理店/遗迹找到，或在背包中放入对应假肢物品。</div>';
+        return '<div class="limb-card missing"><div class="limb-card-head"><span>' + esc(slot) + ' · 肢体缺失</span><span class="limb-status-bad">需要假肢</span></div>' +
+          '<div class="limb-card-name">0 / ' + Math.round(part.max) + ' · 残废</div>' + rows + '</div>';
+      }
+      return '<div class="limb-card natural"><div class="limb-card-head"><span>' + esc(slot) + ' · 天然肢体</span><span class="atlas-tag">完好</span></div>' +
+        '<div class="limb-card-name">无需假肢</div><div class="limb-hp">当前耐久 ' + Math.round(part.cur) + ' / ' + Math.round(part.max) + ' · ' + esc(part.status) + '</div>' +
+        '<div class="form-hint">只有因创伤导致肢体缺失（耐久 0）后才能安装机械假肢。</div></div>';
+    }).join('');
+    return '<div class="panel-card"><div class="panel-title"><span>四肢 · 机械假肢</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">仅缺失肢体可安装</span></div>' +
+      '<div class="limb-rules">机械假肢可替代断掉的四肢，不同型号提供技能/属性加成与减益。这里收录 Wiki 的 20 种假肢（表列数值为 Masterwork 大师级）。安装会在背包中消耗对应假肢，并把该肢体最大耐久替换为假肢 HP；卸下会把假肢放回背包并将肢体恢复为断肢。原型尚未模拟磨损/骨人修理床/修理包/圣国敌意。</div>' +
+      '<div class="limb-grid">' + cards + '</div></div>' + renderLimbModifierSummary(s);
+  }
+
+  function renderInventory() {
+    var el = document.getElementById('inventoryContent');
+    if (!el) return;
+    var s = varMgr.getState();
+    var items = Array.isArray(s['物品栏']) ? s['物品栏'] : [];
+    var parsedInv = items.map(parseInventoryItem).filter(Boolean);
+    if (['equipment', 'backpack', 'limbs'].indexOf(inventorySubView) === -1) inventorySubView = 'backpack';
+    var tab = inventorySubView;
+    var tabs = '<div class="inventory-subnav"><div class="inventory-subnav-main">' +
+      '<button type="button" class="inventory-tab' + (tab === 'equipment' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'equipment\')">装备槽位</button>' +
+      '<button type="button" class="inventory-tab' + (tab === 'backpack' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'backpack\')">背包</button>' +
+      '</div><button type="button" class="inventory-tab limbs-tab' + (tab === 'limbs' ? ' active' : '') + '" onclick="ST.ui.switchInventoryTab(\'limbs\')">四肢</button></div>';
+    var body = '';
+    if (tab === 'equipment') body = renderEquipmentSlotsInBackpack(s);
+    else if (tab === 'limbs') body = renderLimbsInBackpack(s);
+    else {
+      var slotsHtml = '';
+      for (var i = 0; i < 20; i++) {
+        if (i < parsedInv.length) {
+          var it = parsedInv[i];
+          var eqInfo = classifyEquipmentName(it.name);
+          var itemInfo = window.KenshiItems ? window.KenshiItems.getItemInfo(it.name) : null;
+          var itemWeight = itemInfo ? itemInfo.weight : null;
+          var itemValue = itemInfo ? itemInfo.value : null;
+          var weightLine = itemInfo && itemInfo.kind === 'limb' ? '<div class="inv-weight">机械假肢 · 安装后不计入负重 · 值 ' + esc(itemValue) + ' 开币</div>' :
+            (itemWeight === null || itemWeight === undefined ? '<div class="inv-weight unknown">重量未知</div>' : '<div class="inv-weight">单重 ' + esc(itemWeight) + ' kg · 总重 ' + esc(Math.round(itemWeight * Number(it.qty) * 100) / 100) + ' kg' + (itemValue !== null && itemValue !== undefined ? ' · 值 ' + esc(itemValue) + ' 开币' : '') + '</div>');
+          var detailHtml = itemInfo && (itemInfo.kind === 'weapon' || itemInfo.kind === 'armor' || itemInfo.kind === 'limb') ? '<button type="button" class="inv-detail-btn" title="查看装备的在线数据详情" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(it.name) + '\')">详细信息</button>' : '';
+          var actionHtml = '';
+          var cardAttrs = '';
+          var cardTitle = '点击生成使用/检查指令';
+          if (eqInfo.kind === 'weapon') {
+            var wname = escJsStr(it.name);
+            cardTitle = '可装备武器：主手可装备，副手仅限副手单手武器';
+            actionHtml = '<div class="inv-equip-actions">' +
+              '<button type="button" class="inv-equip-btn" title="装备到主武器槽" onclick="ST.ui.equipWeaponFromInventory(\'' + wname + '\', \'主武器\')">主手</button>' +
+              (eqInfo.canSecondary
+                ? '<button type="button" class="inv-equip-btn" title="装备到副武器槽" onclick="ST.ui.equipWeaponFromInventory(\'' + wname + '\', \'副武器\')">副手</button>'
+                : '<button type="button" class="inv-equip-btn" disabled title="只有副手单手武器可装备到副武器槽">副手</button>') +
+              '</div>';
+          } else if (eqInfo.kind === 'armor') {
+            cardTitle = '可装备护甲：点击下方按钮装备到对应槽位';
+            actionHtml = '<div class="inv-equip-actions"><button type="button" class="inv-equip-btn armor-btn" onclick="ST.ui.equipArmorFromInventory(\'' + escJsStr(it.name) + '\')">装备 · ' + esc(eqInfo.slot) + '</button></div>';
+          } else if (eqInfo.kind === 'limb') {
+            cardTitle = '机械假肢：点击「四肢」菜单安装到对应断肢';
+            actionHtml = '<div class="inv-equip-actions"><button type="button" class="inv-equip-btn armor-btn" onclick="ST.ui.switchInventoryTab(\'limbs\')">四肢 · ' + esc(eqInfo.slot) + '</button></div>';
+          } else {
+            cardAttrs = ' onclick="window.ST.ui.fillAction(\'检查或使用物品：' + escJsStr(it.name) + '\')"';
+          }
+          slotsHtml += '<div class="inv-slot' + (eqInfo.kind === 'misc' ? '' : ' equippable') + '" title="' + esc(cardTitle) + '"' + cardAttrs + '>' +
+            '<div class="inv-name">' + esc(it.name) + '</div>' +
+            '<div class="inv-qty">×' + esc(it.qty) + '</div>' + actionHtml +
+            weightLine + detailHtml +
+          '</div>';
+        } else {
+          slotsHtml += '<div class="inv-slot empty"></div>';
+        }
+      }
+      body = '<div class="panel-card">' +
+          '<div class="panel-title"><span>行囊物品栏 (' + parsedInv.length + ' / 20 格)</span><span class="mono" style="font-size:0.74rem;color:var(--text-dim);">可装备物品点按钮 · 其他物品点卡片填入指令</span></div>' +
+          '<div class="inventory-grid">' + slotsHtml + '</div>' +
         '</div>' +
-        '<div>' + renderCodexBody() + '</div>' +
-      '</div>'
-    );
+        '<div class="panel-card">' +
+          '<div class="panel-title"><span>废土图鉴速查（不占用 Prompt Token）</span></div>' +
+          '<div class="codex-tabs">' +
+            '<button class="codex-tab ' + (currentCodexTab === 'races' ? 'active' : '') + '" onclick="window.ST.ui.switchCodex(\'races\')">种族数据</button>' +
+            '<button class="codex-tab ' + (currentCodexTab === 'weapons' ? 'active' : '') + '" onclick="window.ST.ui.switchCodex(\'weapons\')">武器与品质</button>' +
+            '<button class="codex-tab ' + (currentCodexTab === 'medical' ? 'active' : '') + '" onclick="window.ST.ui.switchCodex(\'medical\')">医疗用品</button>' +
+          '</div>' +
+          '<div>' + renderCodexBody() + '</div>' +
+        '</div>';
+    }
+    el.innerHTML = tabs + body;
   }
 
   // ==================== UI 渲染：江湖关系 ====================
@@ -2270,7 +2416,8 @@
   function renderAll() {
     renderStory();
     renderStatus();
-    renderSkills();
+    renderAttributes();
+    renderInventory();
     renderSocial();
     renderLocation();
     renderMap();
@@ -2529,6 +2676,17 @@
     },
     unequipArmor: async function(slot) {
       return commitEquipmentChange(function(st) { return unequipArmorInState(st, slot); });
+    },
+    switchInventoryTab: function(tab) {
+      if (['equipment', 'backpack', 'limbs'].indexOf(tab) === -1) return;
+      inventorySubView = tab;
+      renderInventory();
+    },
+    installLimb: async function(slot, itemName) {
+      return commitEquipmentChange(function(st) { return installLimbInState(st, slot, itemName); });
+    },
+    unequipLimb: async function(slot) {
+      return commitEquipmentChange(function(st) { return unequipLimbInState(st, slot); });
     },
     startContinue: function() {
       var active = chatMgr.getActive();
@@ -2890,6 +3048,14 @@
           row('基础价值', String(a.value) + ' 开币') + row('品级', a.quality || a.grade || '—') +
           '</div>';
         html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照：' + esc(a.sourceTitle || a.name) + '（rev ' + esc(a.revision || '—') + '）。切割抵抗效率决定被切割抗性挡下的部分有多少转为钝击伤害。</div>';
+      } else if (info.kind === 'limb') {
+        var limb = info.record || (window.KenshiLimbs && window.KenshiLimbs.get(name));
+        if (titleEl) titleEl.textContent = limb.name + ' · ' + limb.slot;
+        html += '<div class="equip-detail-lead"><span class="atlas-tag">机械假肢</span><span class="atlas-tag">' + esc(limb.slot) + '</span><span class="atlas-tag">Masterwork / 大师</span></div>';
+        html += '<div class="equip-detail-grid">' + row('英文名', limb.en) + row('适配部位', limb.slot) + row('最大耐久', String(limb.hp)) + row('基础价值', String(limb.price) + ' 开币') + row('玩家制作', limb.craftable === false ? '否（Wiki 标 *，仅可寻获）' : '可研究科技后制作') + row('重量', 'Wiki 未列；安装后不计入负重') + '</div>';
+        html += '<div class="limb-detail-bonuses">' + Object.keys(limb.bonuses || {}).map(function(k) { var v = limb.bonuses[k]; return '<span class="limb-mod-tag ' + (v >= 0 ? 'plus' : 'minus') + '">' + esc(k) + ' ' + (v >= 0 ? '+' : '') + esc(v) + '%</span>'; }).join('') + '</div>';
+        if (limb.unarmedBonus) html += '<div class="equip-detail-note">徒手伤害加成 +' + esc(limb.unarmedBonus) + '（Wiki 注：v1.0.68 该字段实际无效，因此本地战斗不应用；其余百分比修正应用于有效属性/技能）。</div>';
+        html += '<div class="equip-detail-note">数据来自 mattresspad/kenshi-wiki · robot-limbs.md（rev ' + esc(window.KenshiLimbs ? window.KenshiLimbs.SOURCE.revision : '95418') + '），表列为 Masterwork 大师级。只有肢体缺失（耐久 0）时才能在「四肢」菜单安装。</div>';
       } else {
         if (titleEl) titleEl.textContent = info.name;
         html += '<div class="equip-detail-grid">' + row('重量', info.weight + ' kg') + row('基础价值', (info.value === null || info.value === undefined ? '—' : info.value + ' 开币')) + '<div class="equip-detail-note">' + esc(info.desc || '') + '</div></div>';
@@ -2968,7 +3134,7 @@
     },
     switchCodex: function(tab) {
       currentCodexTab = tab;
-      renderSkills();
+      renderInventory();
     },
     regenerateLast: async function() {
       if (isGenerating) return;
@@ -3645,11 +3811,14 @@
       unequipWeapon: unequipWeaponInState,
       equipArmor: equipArmorInState,
       unequipArmor: unequipArmorInState,
+      installLimb: installLimbInState,
+      unequipLimb: unequipLimbInState,
       armorSlots: EQUIPMENT_ARMOR_SLOTS.slice()
     }
   };
 
-  window.switchView = function(viewName) {
+window.switchView = function(viewName) {
+    if (viewName === 'skills') viewName = 'inventory';
     if (activeBattleInProgress() && viewName !== 'battle') {
       showToast('战斗进行中。请先完成或撤离当前战斗，再切回其他页面。', 'err');
       viewName = 'battle';
@@ -3662,7 +3831,8 @@
     if (btn) btn.classList.add('active');
     document.getElementById('sidebar').classList.remove('open');
     if (viewName === 'status') renderStatus();
-    if (viewName === 'skills') renderSkills();
+    if (viewName === 'attributes') renderAttributes();
+    if (viewName === 'inventory') renderInventory();
     if (viewName === 'social') renderSocial();
     if (viewName === 'location') renderLocation();
     if (viewName === 'map') renderMap();
@@ -3678,7 +3848,8 @@
   bus.on('vars:changed', function() {
     renderStatBar();
     renderStatus();
-    renderSkills();
+    renderAttributes();
+    renderInventory();
     renderSocial();
     renderLocation();
     renderMap();

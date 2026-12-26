@@ -134,7 +134,7 @@ assert.ok(freedom.techUnlocks.includes('风暴屋') && freedom.techUnlocks.inclu
 assert.ok(html.includes('12 条官方命运线 + 1 条特殊挑战，共 13 个开局'));
 assert.ok(app.includes('function equipWeaponInState(') && app.includes('function unequipWeaponInState(') && app.includes('function equipArmorInState(') && app.includes('function unequipArmorInState('));
 assert.ok(app.includes('equipWeaponFromInventory') && app.includes('unequipWeapon') && app.includes('equipArmorFromInventory') && app.includes('unequipArmor'));
-assert.ok(app.includes('limbHpParts') && W.KENSHI_MVU_RULES.includes('蜂巢族兵蜂头部 200') && W.KENSHI_MVU_RULES.includes('玩家可以在「生存状态 / 属性与背包」界面直接卸下或装备'));
+assert.ok(app.includes('limbHpParts') && W.KENSHI_MVU_RULES.includes('蜂巢族兵蜂头部 200') && W.KENSHI_MVU_RULES.includes('玩家可以在「背包 → 装备槽位」界面直接卸下或装备'));
 console.log('GAME FEATURE TESTS PASSED!');
 console.log(' - title page four-entry menu and creation entry: OK');
 console.log(' - two-page creation: opening detail first, standalone profile page second: OK');
