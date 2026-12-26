@@ -120,6 +120,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M1 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/><circle cx="17" cy="9" r="3"/><path d="M23 21v-2a3 3 0 0 0-3-3h-1"/></svg>
         人际关系
       </button>
+      <button class="nav-item" data-view="location" onclick="switchView('location')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg>
+        所在地
+      </button>
       <button class="nav-item" data-view="map" onclick="switchView('map')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
         地图
@@ -208,16 +212,25 @@
       <div id="socialContent"></div>
     </div>
 
-    <!-- 5. 地图：当前位置 NPC 由 MVU 人际关系变量实时生成 -->
+    <!-- 5. 当前所在地：位置情报与可交互 NPC（由 MVU 人际关系实时生成） -->
+    <div class="view-panel" id="view-location">
+      <div class="section-header">
+        <h2>[ 当前所在地 · 人物互动 ]</h2>
+        <span class="section-meta">当前位置、当地势力与可交互 NPC</span>
+      </div>
+      <div id="locationContent"></div>
+    </div>
+
+    <!-- 6. 世界地图：交互式地区/城镇/兴趣点 -->
     <div class="view-panel" id="view-map">
       <div class="section-header">
-        <h2>[ 地图 · 当前位置 ]</h2>
-        <span class="section-meta">由 MVU 变量生成 · 位置与人物随剧情刷新</span>
+        <h2>[ 世界地图 · 废土图志 ]</h2>
+        <span class="section-meta">可平移缩放 · 区域/城镇/势力 · 在线地图快照</span>
       </div>
       <div id="mapContent"></div>
     </div>
 
-    <!-- 6. 战斗原型：数据库 + 1v1 回合制（本地规则引擎，非 AI 判定） -->
+    <!-- 7. 战斗原型：数据库 + 1v1 回合制（本地规则引擎，非 AI 判定） -->
     <div class="view-panel" id="view-battle">
       <div class="section-header">
         <h2>[ 试炼场 · 1v1 战斗原型 ]</h2>
@@ -443,6 +456,9 @@
 <script src="js/kenshi-mvu.js"></script>
 <script src="js/kenshi-data.js"></script>
 <script src="js/kenshi-presets.js"></script>
+<script src="js/kenshi-world-data.js"></script>
+<script src="js/kenshi-atlas.js"></script>
+<script src="js/kenshi-world-context.js"></script>
 <script src="js/kenshi-combat-data.js"></script>
 <script src="js/kenshi-combat.js"></script>
 <script src="js/kenshi-combat-npc.js"></script>

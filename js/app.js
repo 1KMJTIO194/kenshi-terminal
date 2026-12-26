@@ -621,6 +621,10 @@
       var budget = Number(budgetRaw);
       if (!Number.isFinite(budget) || budget <= 0) budget = 3000;
       var matched = loreEngine.match(scanBuf, budget);
+      var worldContext = null;
+      try {
+        if (window.KenshiWorldContext) worldContext = window.KenshiWorldContext.buildScenePacket(stat, userInput, { maxChars: settings.worldContextMaxChars || 1200 });
+      } catch (e) { worldContext = null; }
 
       var self = this;
       function renderLore(entries) {
@@ -643,6 +647,7 @@
       }
 
       var ordered = K ? K.sortedPrompts(preset) : [];
+      var worldContextInserted = false;
       // Defensive fallback if a malformed external preset is supplied without our helper.
       if (!ordered.length) ordered = [{ role: 'system', content: window.KENSHI_CARD_META.description }, { role: 'system', content: window.KENSHI_MVU_RULES }];
 
@@ -655,7 +660,8 @@
           var count = isBefore ? beforeEntries.length : afterEntries.length;
           if (txt) sysParts.push('# 世界书参考资料（World Info · ' + (isBefore ? 'before' : 'after') + '，已激活 ' + count + ' 条）\n' + txt);
         } else if (block.marker === 'state') {
-          sysParts.push('# 当前状态 stat_data（实时 JSON，仅供推演与核对；不要原样输出）\n```json\n' + JSON.stringify(stat, null, 2) + '\n```');
+          if (worldContext && worldContext.text && !worldContextInserted) { sysParts.push(worldContext.text); worldContextInserted = true; }
+          sysParts.push('# 当前状态 stat_data（实时紧凑 JSON，仅供推演与核对；不要原样输出）\n```json\n' + JSON.stringify(stat) + '\n```');
         } else if (block.marker === 'chatHistory') {
           flushSystem();
           for (var hj = 0; hj < historyMsgs.length; hj++) messages.push({ role: historyMsgs[hj].role, content: historyMsgs[hj].content });
@@ -667,9 +673,10 @@
           else { flushSystem(); messages.push({ role: role, content: content }); }
         }
       }
+      if (worldContext && worldContext.text && !worldContextInserted) { sysParts.push(worldContext.text); worldContextInserted = true; }
       flushSystem();
       if (userInput) messages.push({ role: 'user', content: String(userInput) });
-      return { messages: messages, matchedLore: matched, promptBlocks: ordered.filter(function(b) { return b.enabled !== false; }).map(function(b) { return b.name; }) };
+      return { messages: messages, matchedLore: matched, worldContext: worldContext ? worldContext.meta : null, promptBlocks: ordered.filter(function(b) { return b.enabled !== false; }).map(function(b) { return b.name; }) };
     };
   }
 
@@ -1750,18 +1757,21 @@
     return parts.some(function(p) { return a.indexOf(p) !== -1 || p.indexOf(a) !== -1; });
   }
 
-  function renderMap() {
-    var el = document.getElementById('mapContent');
+  function renderLocation() {
+    var el = document.getElementById('locationContent');
     if (!el) return;
     var s = varMgr.getState() || {};
     var info = s['角色信息'] || {};
     var current = info['位置'] || '未知';
-    var relations = Array.isArray(s['人际关系']) ? s['人际关系'].filter(function(r) { return r && typeof r === 'object'; }) : [];
+    var allRelations = Array.isArray(s['人际关系']) ? s['人际关系'] : [];
+    var relations = allRelations.filter(function(r) { return r && typeof r === 'object'; });
     var located = relations.filter(function(r) { return !isUnknownPlace(r['位置'] || r['location']); });
     var here = located.filter(function(r) { return npcLocationMatches(r['位置'] || r['location'], current); });
     var elsewhere = located.filter(function(r) { return here.indexOf(r) === -1; });
     var unknown = relations.length - located.length;
     var settingLine = (info['天气'] || '未知') + ' · ' + (info['时间'] || '--');
+    var W = window.KenshiWorldData;
+    var facts = W ? W.sceneFacts(current) : null;
 
     function npcCard(r) {
       var name = String(r['姓名'] || '未知人物');
@@ -1772,6 +1782,12 @@
       var desc = r['描述'] || '暂无更多记录';
       var looks = r['外貌'] || '';
       var thought = r['想法'] || '';
+      var realIndex = allRelations.indexOf(r);
+      var interactButtons = '<div class="location-npc-actions">' +
+        '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'talk\')">交谈</button>' +
+        '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'observe\')">观察</button>' +
+        '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'ask\')">询问去向</button>' +
+      '</div>';
       return '<div class="map-npc-card">' +
         '<div class="map-npc-avatar">' + esc(name.slice(0, 1)) + '</div>' +
         '<div class="map-npc-main">' +
@@ -1781,6 +1797,7 @@
           '<div class="map-npc-desc">' + esc(desc) + '</div>' +
           (looks ? '<div class="map-npc-detail"><span>外貌</span>' + esc(looks) + '</div>' : '') +
           (thought ? '<div class="map-npc-detail"><span>此刻所想</span>' + esc(thought) + '</div>' : '') +
+          interactButtons +
         '</div></div>';
     }
 
@@ -1793,6 +1810,25 @@
         }).join('')
       : '<div class="form-hint">没有其他已记录位置的人物。</div>';
 
+    var localInfo = '';
+    if (W && facts && (facts.region || facts.place)) {
+      var rg = facts.region, pl = facts.place;
+      var factions = facts.factions || [];
+      var factionHtml = factions.length ? factions.slice(0, 9).map(function(f) { return '<span class="location-faction-chip">' + esc(f.zh || f.en) + (f.roam ? ' · 流动' : '') + '</span>'; }).join('') + (factions.length > 9 ? '<span class="location-more">等 ' + factions.length + ' 个势力</span>' : '') : '<span class="location-more">暂无该区域的派系记录</span>';
+      var animals = rg && rg.animals && rg.animals.length ? '<div class="location-world-line"><span>常见生物</span>' + rg.animals.map(function(a) { return '<i>' + esc(a) + '</i>'; }).join('') + '</div>' : '';
+      var near = (facts.nearby || []).map(function(n) {
+        return '<button type="button" class="location-near-btn" onclick="ST.ui.worldTravel(\'' + escJsStr(n.place.name.zh) + '\')"><b>' + esc(n.place.name.zh) + '</b><small>' + esc(W.categoryOfType(n.place.type).label) + (n.direction ? ' · ' + esc(n.direction) + ' · 直线 ' + esc(n.distance) :'') + '</small></button>';
+      }).join('');
+      localInfo = '<div class="panel-card location-world-card">' +
+        '<div class="panel-title"><span>当地情报 · 在线地图数据</span><span class="mvu-badge ok">' + esc(W.SOURCE.gameVersion ? '地图快照 ' + W.SOURCE.gameVersion : '只读快照') + '</span></div>' +
+        '<div class="location-world-name">' + (rg ? esc(rg.name.zh) + ' <small>' + esc(rg.name.en) + '</small>' : '区域未识别') + (pl ? ' <span>· ' + esc(pl.name.zh) + '</span>' : '') + '</div>' +
+        (rg && rg.bio ? '<p class="location-world-bio">' + esc(rg.bio) + '</p>' : '<p class="location-world-bio">当前地点是自由文本，未能精确匹配到地图地点；下面的派系与邻近地点可能为空。</p>') +
+        '<div class="location-world-line"><span>地区派系</span><div class="location-factions">' + factionHtml + '</div></div>' + animals +
+        (near ? '<div class="location-world-line"><span>邻近地点 <em>直线方位 / 距离 · 不代表实际路程</em></span><div class="location-near-list">' + near + '</div></div>' : '') +
+        '<div class="form-hint">这些数据来自公开在线地图快照，用于减少模型胡编；完整可缩放地图请进入「地图」页。点击邻近地点只会把行动填入剧情输入框。</div>' +
+      '</div>';
+    }
+
     el.innerHTML =
       '<div class="map-hero">' +
         '<div class="map-radar"><div class="map-radar-ring"></div><div class="map-pin">◈</div></div>' +
@@ -1803,11 +1839,26 @@
           '<div class="map-metrics"><span><b>' + here.length + '</b> 当前位置NPC</span><span><b>' + located.length + '</b> 已记录位置</span><span><b>' + unknown + '</b> 位置未明</span></div>' +
         '</div>' +
       '</div>' +
+      localInfo +
       '<div class="map-grid">' +
         '<div class="panel-card map-main-card"><div class="panel-title"><span>当前位置 NPC</span><span class="mvu-badge ok">由 MVU · 人际关系生成</span></div>' + hereHtml + '</div>' +
         '<div class="panel-card"><div class="panel-title"><span>已知行踪</span></div><div class="map-trace-list">' + elsewhereHtml + '</div>' +
           '<div class="form-hint" style="margin-top:10px;">地图会随 <code>角色信息.位置</code> 与 <code>人际关系[*].位置</code> 的 MVU 更新实时刷新。</div></div>' +
       '</div>';
+  }
+
+  function renderMap() {
+    var el = document.getElementById('mapContent');
+    if (!el) return;
+    if (!window.KenshiAtlas) { el.innerHTML = '<div class="panel-card battle-empty">交互地图模块未加载</div>'; return; }
+    try {
+      window.KenshiAtlas.mount(el, varMgr.getState(), {
+        onTravel: function(name) { ST_UI.fillAction('前往：' + name); }
+      });
+    } catch (e) {
+      console.warn('[Atlas]', e);
+      el.innerHTML = '<div class="panel-card battle-empty">交互地图暂时无法渲染：' + esc(e.message) + '</div>';
+    }
   }
 
   // ==================== 战斗原型：浏览器 UI、存档与结果写回 ====================
@@ -2152,6 +2203,7 @@
     renderStatus();
     renderSkills();
     renderSocial();
+    renderLocation();
     renderMap();
     renderBattle();
     updateStartScreenState();
@@ -2186,7 +2238,7 @@
 
     // Build messages before appending user turn to avoid duplication
     var assembled = assembler.buildMessages(session, text, settings, currentPreset);
-    if (statusEl) statusEl.textContent = '世界书命中 ' + assembled.matchedLore.entries.length + ' 条 (' + assembled.matchedLore.usedTokens + ' tok) · 正在请求 AI…';
+    if (statusEl) statusEl.textContent = '世界书命中 ' + assembled.matchedLore.entries.length + ' 条 (' + assembled.matchedLore.usedTokens + ' tok)' + (assembled.worldContext && assembled.worldContext.matched ? ' · 场景包 ' + assembled.worldContext.chars + ' 字符' : '') + ' · 正在请求 AI…';
 
     var userMsg = { role: 'user', content: text, timestamp: Date.now() };
     var aiMsg = { role: 'assistant', content: '……', raw: '', timestamp: Date.now() };
@@ -2699,6 +2751,17 @@
       } catch (e) { showToast('创建角色失败：' + e.message, 'err'); }
     },
 
+    locationNpcAction: function(index, kind) {
+      var s = varMgr.getState();
+      var rel = s && Array.isArray(s['人际关系']) ? s['人际关系'][index] : null;
+      if (!rel || !rel['姓名']) { showToast('当前地点已找不到这名人物', 'err'); renderLocation(); return; }
+      var name = String(rel['姓名']);
+      var text = kind === 'talk' ? '与' + name + '交谈' : (kind === 'observe' ? '观察' + name + '的外貌、神情与举动' : '向' + name + '询问附近的地点、道路和势力');
+      this.fillAction(text);
+    },
+    worldTravel: function(placeName) {
+      this.fillAction('前往：' + String(placeName || ''));
+    },
     fillAction: function(text) {
       window.switchView('story');
       var inp = document.getElementById('aiInput');
@@ -3462,6 +3525,7 @@
     if (viewName === 'status') renderStatus();
     if (viewName === 'skills') renderSkills();
     if (viewName === 'social') renderSocial();
+    if (viewName === 'location') renderLocation();
     if (viewName === 'map') renderMap();
     if (viewName === 'battle') renderBattle();
   };
@@ -3477,6 +3541,7 @@
     renderStatus();
     renderSkills();
     renderSocial();
+    renderLocation();
     renderMap();
   });
 
