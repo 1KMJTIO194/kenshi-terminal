@@ -424,6 +424,15 @@
   </div>
 </div>
 
+<!-- ===== 弹窗：武器 / 护甲详细信息 ===== -->
+<div id="stEquipmentModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box equipment-detail-box">
+    <button class="modal-close" onclick="ST.ui.closeEquipmentDetails()" aria-label="Close">×</button>
+    <h3 class="modal-title" id="stEquipmentTitle">装备详细信息</h3>
+    <div id="stEquipmentDetail"></div>
+  </div>
+</div>
+
 <!-- ===== 弹窗：存档管理 ===== -->
 <div id="stArchiveModal" class="modal-overlay" style="display:none;">
   <div class="modal-box" style="max-width:640px;">
@@ -464,6 +473,7 @@
 <script src="js/kenshi-combat.js"></script>
 <script src="js/kenshi-combat-npc.js"></script>
 <script src="js/kenshi-combat-npc-ai.js"></script>
+<script src="js/kenshi-items.js"></script>
 <script src="js/kenshi-progression.js"></script>
 <script src="js/app.js"></script>
 </body>

@@ -53,7 +53,7 @@
     return W.REGIONS.map(function(r) {
       var color = /^#[0-9a-fA-F]{3,8}$/.test(r.colour) ? r.colour : '#778899';
       var cls = 'atlas-region' + (state.selectedRegionId === r.id ? ' selected' : '');
-      var label = r.label && labels ? '<text class="atlas-region-label" x="' + r.label[0] + '" y="' + r.label[1] + '" font-size="' + (2450 / state.zoom) + '" text-anchor="middle">' + esc(r.name.zh) + '</text>' : '';
+      var label = r.label && labels ? '<text class="atlas-region-label" data-region-id="' + esc(r.id) + '" x="' + r.label[0] + '" y="' + r.label[1] + '" font-size="' + (2450 / state.zoom) + '" text-anchor="middle">' + esc(r.name.zh) + '</text>' : '';
       return '<path class="' + cls + '" data-region-id="' + esc(r.id) + '" d="' + regionPath(r) + '" fill="' + color + '" fill-opacity="0.2" fill-rule="evenodd" vector-effect="non-scaling-stroke"><title>' + esc(r.name.zh) + ' · ' + esc(r.name.en) + '</title></path>' + label;
     }).join('');
   }
@@ -184,16 +184,16 @@
     var filterBtns = el.querySelectorAll('[data-atlas-filter]'); Array.prototype.forEach.call(filterBtns, function(b) { b.addEventListener('click', function() { setFilter(b.getAttribute('data-atlas-filter')); }); });
     if (!svg) return;
     svg.addEventListener('click', function(ev) {
-      if (state.dragMoved) { state.dragMoved = false; return; }
+      if (state.suppressClickUntil && Date.now() < state.suppressClickUntil) return;
       var placeEl = ev.target && ev.target.closest ? ev.target.closest('[data-place-id]') : null;
       if (placeEl) { selectPlace(placeEl.getAttribute('data-place-id')); return; }
       var regionEl = ev.target && ev.target.closest ? ev.target.closest('[data-region-id]') : null;
       if (regionEl) selectRegion(regionEl.getAttribute('data-region-id'));
     });
     svg.addEventListener('wheel', function(ev) { ev.preventDefault(); zoomBy(ev.deltaY < 0 ? 1.18 : 1 / 1.18); }, { passive: false });
-    svg.addEventListener('pointerdown', function(ev) { if (ev.button !== undefined && ev.button !== 0) return; drag = { x: ev.clientX, y: ev.clientY, cx: state.centerX, cz: state.centerZ, moved: false }; state.dragMoved = false; if (svg.setPointerCapture) try { svg.setPointerCapture(ev.pointerId); } catch (e) {} });
-    svg.addEventListener('pointermove', function(ev) { if (!drag) return; var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) < 3) return; drag.moved = true; state.dragMoved = true; var rect = svg.getBoundingClientRect(); var px = rect && rect.width ? Math.max(1, rect.width) : 900; var py = rect && rect.height ? Math.max(1, rect.height) : 560; var scale = span() / Math.max(1, Math.min(px, py)); state.centerX = drag.cx - dx * scale; state.centerZ = drag.cz - dy * scale; setViewBoxOnly(); });
-    function endDrag() { drag = null; }
+    svg.addEventListener('pointerdown', function(ev) { if (ev.button !== undefined && ev.button !== 0) return; drag = { x: ev.clientX, y: ev.clientY, cx: state.centerX, cz: state.centerZ, moved: false }; if (svg.setPointerCapture) try { svg.setPointerCapture(ev.pointerId); } catch (e) {} });
+    svg.addEventListener('pointermove', function(ev) { if (!drag) return; var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) < 5) return; drag.moved = true; var rect = svg.getBoundingClientRect(); var px = rect && rect.width ? Math.max(1, rect.width) : 900; var py = rect && rect.height ? Math.max(1, rect.height) : 560; var scale = span() / Math.max(1, Math.min(px, py)); state.centerX = drag.cx - dx * scale; state.centerZ = drag.cz - dy * scale; setViewBoxOnly(); });
+    function endDrag() { if (drag && drag.moved) state.suppressClickUntil = Date.now() + 150; drag = null; }
     svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag); svg.addEventListener('pointerleave', function() { if (drag) endDrag(); });
     Array.prototype.forEach.call(el.querySelectorAll('[data-atlas-action]'), function(b) { b.addEventListener('click', function() { var act = b.getAttribute('data-atlas-action'); if (act === 'travel' && callbacks.onTravel) callbacks.onTravel(b.getAttribute('data-place-name')); else if (act === 'locate') locate(); else if (act === 'nearby-place') selectPlace(b.getAttribute('data-place-id')); }); });
     Array.prototype.forEach.call(el.querySelectorAll('#atlasDetail [data-place-id]'), function(b) { b.addEventListener('click', function() { selectPlace(b.getAttribute('data-place-id')); }); });

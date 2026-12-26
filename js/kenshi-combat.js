@@ -4,9 +4,9 @@
    伤害公式是本项目的简化原型规则，不是原版 Kenshi 的精确公式。
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'));
-  else root.KenshiCombat = factory(root.KenshiCombatData);
-})(typeof self !== 'undefined' ? self : this, function(Data) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'));
+  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills);
+})(typeof self !== 'undefined' ? self : this, function(Data, Skills) {
   'use strict';
   if (!Data) throw new Error('KenshiCombat requires KenshiCombatData');
 
@@ -21,6 +21,8 @@
     hitBase: 0.66, hitSkillAttack: 0.011, hitSkillDefense: 0.006, hitAgility: 0.006, hitWeaponBonus: 0.009, hitDefenderWeaponBonus: 0.004,
     powerHitPenalty: 0.18, guardHitPenalty: 0.35, guardDamageMultiplier: 0.42, counterHitBonus: 0.20, counterDamageMultiplier: 1.40,
     damageBase: 24, damageScale: 34, damageSkill: 0.40, damageStrength: 0.30, powerMultiplier: 1.6, damageVariance: 0.2,
+    rawMainBase: 20, rawMainScale: 0.4, rawSecondaryCutBase: 8, rawSecondaryCutScale: 0.46, rawSecondaryBluntScale: 0.5,
+    toughnessResistSlope: 0.013, globalDamageMultiplier: 0.65,
     defeatHealthPercent: 35
   };
 
@@ -76,6 +78,10 @@
     var weaponName = wpn['当前使用'];
     if (!weaponName || /^无/.test(weaponName)) weaponName = wpn['主武器'];
     if (!weaponName || /^无/.test(weaponName)) weaponName = '赤手空拳';
+    var playerWeapon = Data.getWeapon(weaponName);
+    var playerWeaponSkill = Skills && Skills.weaponSkillForSlug(playerWeapon.slug);
+    var playerWeaponEntry = playerWeaponSkill && statSkills['武器技能'] && statSkills['武器技能'][playerWeaponSkill];
+    skills['武器技能'] = num(playerWeaponEntry && playerWeaponEntry.value, skills['近战攻击']);
     var armors = [];
     var armorObj = eq['护甲'] || {};
     ['头部', '上半身', '下半身', '鞋子', '腰部', '内衣', '内裤'].forEach(function(slot) {
@@ -96,6 +102,7 @@
     var attrs = {}, skills = {}, limbs = {};
     ATTRIBUTE_NAMES.forEach(function(n) { attrs[n] = num(def.attributes && def.attributes[n], 1); });
     SKILL_NAMES.forEach(function(n) { skills[n] = num(def.skills && def.skills[n], 1); });
+    skills['武器技能'] = num(def.skills && def.skills['武器技能'], skills['近战攻击']);
     PART_ORDER.forEach(function(part, i) { limbs[part] = freshLimb(raceDef.limbHp[i], raceDef.limbHp[i]); });
     return {
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
@@ -198,35 +205,78 @@
     return { cut: cut / total, blunt: blunt / total, pierce: pierce / total, total: total };
   }
 
-  function armorMitigation(defender, part, shares, weapon) {
-    var pieces = defender.armorNames.map(function(n) { return Data.getArmor(n); }).filter(Boolean);
-    var protection = 0;
-    // Online wiki: armour penetration is subtracted from the target's armour percentage.
-    // Negative penetration therefore makes the target's armour more effective (cap 90%).
-    var penetrationMultiplier = 1 - num(weapon && weapon.armorPenetration, 0) / 100;
-    pieces.forEach(function(armor) {
-      var cov = num(armor.coverage && armor.coverage[part], 0);
-      if (cov <= 0) return;
-      var res = armor.resist || {};
-      var weightedResist = shares.cut * num(res.cut, 0) + shares.blunt * num(res.blunt, 0) + shares.pierce * num(res.pierce, 0);
-      var layer = clamp(cov * weightedResist * penetrationMultiplier, 0, 0.9);
-      protection = 1 - (1 - protection) * (1 - layer);
-    });
-    return clamp(protection, 0, 0.8);
+  // Initial damage per the wiki weapon formula: one main component and one secondary component.
+  //   main cut: 20 + 0.4*cut*(dexterity + weapon skill) ; main blunt: 20 + 0.4*blunt*(strength + weapon skill)
+  //   secondary cut: 8 + 0.46*cut*(dexterity + weapon skill) ; secondary blunt: 0.5*blunt*(strength + weapon skill)
+  function rawDamageParts(attacker, weapon) {
+    var strength = num(attacker.attributes['力量'], 1), dexterity = num(attacker.attributes['敏捷'], 1);
+    var weaponSkill = num(attacker.skills['武器技能'], num(attacker.skills['近战攻击'], 1));
+    var cut = Math.max(0, num(weapon.cut, 0)), blunt = Math.max(0, num(weapon.blunt, 0));
+    if (weapon.id === 'unarmed' || !weapon.slug || weapon.missing) {
+      // Martial arts uses distinct move coefficients; keep the prototype estimate for unarmed combat.
+      var unarmed = TUNING.damageBase + num(weapon.damage, 0.3) * TUNING.damageScale + num(attacker.skills['武术'], 1) * TUNING.damageSkill + strength * TUNING.damageStrength;
+      return { cut: 0, blunt: unarmed, raw: unarmed, main: '钝击（徒手原型）' };
+    }
+    var rawCut, rawBlunt, main;
+    if (cut > blunt) {
+      main = '切割';
+      rawCut = TUNING.rawMainBase + TUNING.rawMainScale * cut * (dexterity + weaponSkill);
+      rawBlunt = TUNING.rawSecondaryBluntScale * blunt * (strength + weaponSkill);
+    } else {
+      main = '钝击';
+      rawBlunt = TUNING.rawMainBase + TUNING.rawMainScale * blunt * (strength + weaponSkill);
+      rawCut = TUNING.rawSecondaryCutBase + TUNING.rawSecondaryCutScale * cut * (dexterity + weaponSkill);
+    }
+    return { cut: rawCut, blunt: rawBlunt, raw: rawCut + rawBlunt, main: main };
   }
+
+  // Wiki: each armour layer reduces the remaining damage by (coverage × resistance, after armour penetration).
+  // Coverage is a chance in-game; we use its expected-value form (mean-field) for a deterministic prototype.
+  // Cut damage stopped by armour is partly converted to stun damage via (1 - Cut Resistance Efficiency).
+  function armorDamageParts(defender, part, rawCut, rawBlunt, weapon) {
+    var cut = Math.max(0, rawCut), blunt = Math.max(0, rawBlunt), extraStun = 0;
+    var penetration = num(weapon && weapon.armorPenetration, 0);
+    var penetrationFactor = 1 - penetration / 100;
+    (defender.armorNames || []).forEach(function(name) {
+      var armor = Data.getArmor(name); if (!armor) return;
+      var coverage = clamp(num(armor.coverage && armor.coverage[part], 0), 0, 1);
+      if (coverage <= 0) return;
+      var resist = armor.resist || {};
+      var cutResist = clamp(num(resist.cut, 0) * penetrationFactor, 0, 0.9);
+      var bluntResist = clamp(num(resist.blunt, 0) * penetrationFactor, 0, 0.9);
+      var blockedCut = cut * cutResist * coverage;
+      cut -= blockedCut;
+      var efficiency = armor.cutEfficiency === null || armor.cutEfficiency === undefined ? 1 : clamp(Number(armor.cutEfficiency) || 0, 0, 1);
+      extraStun += blockedCut * (1 - efficiency);
+      blunt *= 1 - bluntResist * coverage;
+    });
+    return { cut: cut, blunt: blunt + extraStun, extraStun: extraStun };
+  }
+
+  function damageResistanceFor(toughness) { return clamp(-0.65 + TUNING.toughnessResistSlope * num(toughness, 1), -0.65, 0.65); }
 
   function damageFor(battle, attacker, defender, part, power) {
     var weapon = Data.getWeapon(attacker.weaponName);
     var shares = weaponShares(weapon);
-    var raw = TUNING.damageBase + num(weapon.damage, 0.3) * TUNING.damageScale + num(attacker.skills['近战攻击'], 1) * TUNING.damageSkill + num(attacker.attributes['力量'], 1) * TUNING.damageStrength;
-    if (power) raw *= TUNING.powerMultiplier;
-    if (attacker.counterReady) raw *= TUNING.counterDamageMultiplier;
-    raw *= (1 - TUNING.damageVariance / 2) + nextRandom(battle) * TUNING.damageVariance;
-    var mitigation = armorMitigation(defender, part, shares, weapon);
-    var damage = raw * (1 - mitigation);
+    var parts = rawDamageParts(attacker, weapon);
+    var multiplier = 1;
+    if (power) multiplier *= TUNING.powerMultiplier;
+    if (attacker.counterReady) multiplier *= TUNING.counterDamageMultiplier;
+    multiplier *= (1 - TUNING.damageVariance / 2) + nextRandom(battle) * TUNING.damageVariance;
+    var rawCut = parts.cut * multiplier, rawBlunt = parts.blunt * multiplier;
+    var afterArmor = armorDamageParts(defender, part, rawCut, rawBlunt, weapon);
+    var toughness = num(defender.attributes['韧性'], 1);
+    var damageResistance = damageResistanceFor(toughness);
+    var toughnessFactor = 1 - damageResistance;
+    var damage = (afterArmor.cut + afterArmor.blunt) * toughnessFactor * TUNING.globalDamageMultiplier;
     if (defender.guarding) damage *= TUNING.guardDamageMultiplier;
     damage = Math.max(1, Math.round(damage));
-    return { damage: damage, raw: raw, mitigation: mitigation, shares: shares, weapon: weapon };
+    return {
+      damage: damage, raw: rawCut + rawBlunt, rawCut: rawCut, rawBlunt: rawBlunt,
+      armorCut: afterArmor.cut, armorBlunt: afterArmor.blunt, extraStun: afterArmor.extraStun,
+      toughnessFactor: toughnessFactor, damageResistance: damageResistance, globalMultiplier: TUNING.globalDamageMultiplier,
+      mitigation: 1 - (afterArmor.cut + afterArmor.blunt) / Math.max(0.0001, rawCut + rawBlunt), shares: shares, weapon: weapon, main: parts.main
+    };
   }
 
   function logAttack(battle, actorId, defender, part, hit, chance, result, power) {
@@ -241,7 +291,8 @@
       return;
     }
     var before = result.before, after = result.after, status = result.afterStatus;
-    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。', { part: part, hit: true, chance: chance, damage: result.damage, attacker: actorId, defender: defender.id });
+    var breakdown = '〔伤害拆分：初始 ' + round1(result.raw) + '（切割 ' + round1(result.rawCut) + ' + 钝击 ' + round1(result.rawBlunt) + '，主伤害 ' + result.main + '）→ 护甲后 切割 ' + round1(result.armorCut) + ' + 钝击 ' + round1(result.armorBlunt) + '（其中护甲转化钝击 ' + round1(result.extraStun) + '）→ 韧性 ×' + round1(result.toughnessFactor) + ' · 全局 ×' + result.globalMultiplier + ' → ' + result.damage + '〕';
+    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, { part: part, hit: true, chance: chance, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id });
   }
 
   function resolveAttack(battle, attackerId, aim, power, targetId) {
@@ -441,6 +492,7 @@
     getLimbStatus: getLimbStatus, isDefeated: isDefeated, unitFromState: unitFromState, unitFromEnemy: unitFromEnemy, unitFromAllyDef: unitFromAllyDef,
     createBattle: createBattle, createBattleWithEnemyDef: createBattleWithEnemyDef, playerAction: playerAction, previewHitChance: previewHitChance, previewFleeChance: function(battle) { return Math.round(fleeChanceFor(battle) * 100); },
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
-    healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY
+    healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
+    rawDamageParts: rawDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor
   };
 });

@@ -315,6 +315,7 @@
     this.setState = function(nextData, silent) {
       var next = window.Kenshi_MVUEngine.deepClone(nextData || {});
       if (window.KenshiSkills) next = window.KenshiSkills.migrateState(next);
+      if (window.KenshiCombatNpc && window.KenshiCombatNpc.ensureRelationProfiles) next = window.KenshiCombatNpc.ensureRelationProfiles(next);
       this.stat_data = normalizeSkeletonMetabolism(next);
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
@@ -651,6 +652,18 @@
 
       var ordered = K ? K.sortedPrompts(preset) : [];
       var worldContextInserted = false;
+      // Full NPC combat profiles are for local engines/UI. The LLM gets a compact summary so the
+      // relationship coherence is preserved without re-sending every weapon/armor record each turn.
+      var promptStat = stat;
+      try {
+        promptStat = JSON.parse(JSON.stringify(stat));
+        if (Array.isArray(promptStat['人际关系'])) promptStat['人际关系'].forEach(function(r) {
+          var p = r && r['战斗档案'];
+          if (!p || !p.attributes || !p.attributes['力量']) return;
+          r['战斗档案摘要'] = '本地档案：力量' + p.attributes['力量'] + ' 敏捷' + p.attributes['敏捷'] + ' 韧性' + p.attributes['韧性'] + ' 感知' + p.attributes['感知'] + ' 智力' + p.attributes['智力'] + ' 魅力' + p.attributes['魅力'] + '；近战攻击' + p.skills['近战攻击'] + ' 近战防御' + p.skills['近战防御'] + ' 闪避' + p.skills['闪避'] + ' 武术' + p.skills['武术'] + '；武器' + p.weapon + '；护甲' + ((p.armors || []).join('、') || '无') + '。';
+          delete r['战斗档案'];
+        });
+      } catch (e) { promptStat = stat; }
       // Defensive fallback if a malformed external preset is supplied without our helper.
       if (!ordered.length) ordered = [{ role: 'system', content: window.KENSHI_CARD_META.description }, { role: 'system', content: window.KENSHI_MVU_RULES }];
 
@@ -664,7 +677,7 @@
           if (txt) sysParts.push('# 世界书参考资料（World Info · ' + (isBefore ? 'before' : 'after') + '，已激活 ' + count + ' 条）\n' + txt);
         } else if (block.marker === 'state') {
           if (worldContext && worldContext.text && !worldContextInserted) { sysParts.push(worldContext.text); worldContextInserted = true; }
-          sysParts.push('# 当前状态 stat_data（实时紧凑 JSON，仅供推演与核对；不要原样输出）\n```json\n' + JSON.stringify(stat) + '\n```');
+          sysParts.push('# 当前状态 stat_data（实时紧凑 JSON，仅供推演与核对；不要原样输出）\n```json\n' + JSON.stringify(promptStat) + '\n```');
         } else if (block.marker === 'chatHistory') {
           flushSystem();
           for (var hj = 0; hj < historyMsgs.length; hj++) messages.push({ role: historyMsgs[hj].role, content: historyMsgs[hj].content });
@@ -1483,11 +1496,13 @@
     var weaponHtml = weaponSlots.map(function(pair) {
       var slot = pair[0], label = pair[1], val = wpn[slot] || '无装备';
       return '<div class="equip-slot-row"><span class="k">' + label + '</span><span class="v amber">' + esc(val) + '</span>' +
+        (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(val) + '\')">详情</button>' : '') +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipWeapon(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
     }).join('');
     var armorHtml = EQUIPMENT_ARMOR_SLOTS.map(function(slot) {
       var val = arm[slot] || '无';
       return '<div class="equip-slot-row"><span class="k">' + slot + '</span><span class="v amber">' + esc(val) + '</span>' +
+        (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(val) + '\')">详情</button>' : '') +
         (!noEquipmentValue(val) ? '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipArmor(\'' + escJsStr(slot) + '\')">卸下</button>' : '') + '</div>';
     }).join('');
 
@@ -1589,6 +1604,11 @@
       if (i < parsedInv.length) {
         var it = parsedInv[i];
         var eqInfo = classifyEquipmentName(it.name);
+        var itemInfo = window.KenshiItems ? window.KenshiItems.getItemInfo(it.name) : null;
+        var itemWeight = itemInfo ? itemInfo.weight : null;
+        var itemValue = itemInfo ? itemInfo.value : null;
+        var weightLine = itemWeight === null || itemWeight === undefined ? '<div class="inv-weight unknown">重量未知</div>' : '<div class="inv-weight">单重 ' + esc(itemWeight) + ' kg · 总重 ' + esc(Math.round(itemWeight * Number(it.qty) * 100) / 100) + ' kg' + (itemValue !== null && itemValue !== undefined ? ' · 值 ' + esc(itemValue) + ' 开币' : '') + '</div>';
+        var detailHtml = itemInfo && (itemInfo.kind === 'weapon' || itemInfo.kind === 'armor') ? '<button type="button" class="inv-detail-btn" title="查看武器/护甲的在线数据详情" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(it.name) + '\')">详细信息</button>' : '';
         var actionHtml = '';
         var cardAttrs = '';
         var cardTitle = '点击生成使用/检查指令';
@@ -1610,6 +1630,7 @@
         slotsHtml += '<div class="inv-slot' + (eqInfo.kind === 'misc' ? '' : ' equippable') + '" title="' + esc(cardTitle) + '"' + cardAttrs + '>' +
           '<div class="inv-name">' + esc(it.name) + '</div>' +
           '<div class="inv-qty">×' + esc(it.qty) + '</div>' + actionHtml +
+          weightLine + detailHtml +
         '</div>';
       } else {
         slotsHtml += '<div class="inv-slot empty"></div>';
@@ -1654,17 +1675,20 @@
 
     var relHtml = rels.length ? (
       '<div class="social-grid">' +
-      rels.map(function(r) {
+      rels.map(function(r, realIndex) {
         var name = r['姓名'] || '未知';
         var type = r['关系类型'] || '陌生人';
         var val = Number(r['好感度']) || 0;
         var desc = r['描述'] || '';
         var col = val >= 50 ? 'var(--green)' : (val >= 0 ? 'var(--accent)' : 'var(--red)');
         var pct = Math.min(100, Math.max(0, (val + 100) / 2));
+        var profile = r['战斗档案'];
+        var profileHtml = profile && window.KenshiCombatNpc && window.KenshiCombatNpc.validate(profile).ok ? renderNpcBattleProfile(profile, false) : '';
         return (
           '<div class="social-card">' +
             '<div class="social-head"><span class="social-name">' + esc(name) + '</span><span class="social-type" style="color:' + col + ';border-color:' + col + ';">' + esc(type) + '</span></div>' +
             '<div class="social-desc">' + esc(desc) + '</div>' +
+            profileHtml +
             (r['位置'] ? '<div class="form-hint" style="margin-bottom:4px;">位置：' + esc(r['位置']) + '</div>' : '') +
             '<div class="social-bar-bg"><div class="social-bar-fill" style="width:' + pct + '%;background:' + col + ';"></div></div>' +
             '<div class="social-val" style="color:' + col + ';">好感 ' + val + '</div>' +
@@ -1758,6 +1782,30 @@
     return parts.some(function(p) { return a.indexOf(p) !== -1 || p.indexOf(a) !== -1; });
   }
 
+  function renderNpcBattleProfile(profile, openByDefault) {
+    if (!profile) return '';
+    var Npc = window.KenshiCombatNpc, D = window.KenshiCombatData;
+    if (!Npc || !D || !Npc.validate(profile).ok) return '<div class="form-hint">该人物暂无可用的人形战斗档案。</div>';
+    var w = D.getWeapon(profile.weapon);
+    var attrs = ['力量', '敏捷', '韧性', '感知', '智力', '魅力'].map(function(k) { return '<span><i>' + k + '</i>' + esc(profile.attributes[k]) + '</span>'; }).join('');
+    var skillNames = ['近战攻击', '近战防御', '闪避', '武术', '奔跑'].filter(function(k) { return profile.skills[k] !== undefined; });
+    var skills = skillNames.map(function(k) { return '<span><i>' + k + '</i>' + esc(profile.skills[k]) + '</span>'; }).join('');
+    var armorDetails = (profile.armors || []).map(function(name) {
+      var a = D.getArmor(name); if (!a) return esc(name);
+      var cov = Object.keys(a.coverage || {}).filter(function(k) { return a.coverage[k] > 0; }).map(function(k) { return k + Math.round(a.coverage[k] * 100) + '%'; }).join('、') || '无覆盖';
+      return '<div class="npc-gear-row"><b>' + esc(a.name || name) + '</b><span>' + esc(a.grade || '') + ' · 割抗 ' + Math.round((a.resist.cut || 0) * 1000) / 10 + '% · 钝抗 ' + Math.round((a.resist.blunt || 0) * 1000) / 10 + '% · 覆盖 ' + esc(cov) + ' · ' + esc(a.weight) + 'kg</span></div>';
+    }).join('') || '<div class="npc-gear-row">无</div>';
+    var signing = function(v) { var n = Number(v) || 0; return (n >= 0 ? '+' : '') + n; };
+    var summary = '力量 ' + esc(profile.attributes['力量']) + ' · 敏捷 ' + esc(profile.attributes['敏捷']) + ' · 韧性 ' + esc(profile.attributes['韧性']) + ' · ' + esc(w.name);
+    var openAttr = openByDefault ? ' open' : '';
+    return '<div class="npc-profile-block"><div class="npc-profile-summary">' + summary + '</div><details class="npc-profile-details"' + openAttr + '><summary>详细属性与武器装备</summary>' +
+      '<div class="npc-attr-grid">' + attrs + '</div>' +
+      '<div class="npc-attr-grid npc-skill-grid">' + skills + '</div>' +
+      '<div class="npc-profile-gear"><div class="npc-profile-gear-title">武器 <b>' + esc(w.name) + '</b> <small>' + esc(w.grade || '') + ' · ' + esc(w.manufacturer || '') + '</small></div>' +
+      '<div class="npc-gear-stats">伤害基值 ' + esc(w.damage) + '（切割 ' + esc(w.cut) + ' / 钝击 ' + esc(w.blunt) + '） · 攻击加成 ' + signing(w.attackBonus) + ' · 防御加成 ' + signing(w.defenceBonus) + ' · 穿甲 ' + signing(w.armorPenetration) + '% · 需求力量 ' + esc(w.strengthRequired) + ' · 重量 ' + esc(w.weight) + 'kg</div>' +
+      '<div class="npc-profile-gear-title">护甲</div>' + armorDetails + '</div></details></div>';
+  }
+
   function renderLocation() {
     var el = document.getElementById('locationContent');
     if (!el) return;
@@ -1784,10 +1832,19 @@
       var looks = r['外貌'] || '';
       var thought = r['想法'] || '';
       var realIndex = allRelations.indexOf(r);
+      var Npc = window.KenshiCombatNpc;
+      var profile = r['战斗档案'];
+      if ((!profile || (Npc && !Npc.validate(profile).ok)) && Npc && !Npc.isAnimalRelation(r)) {
+        try { profile = Npc.profileFromRelation(r, { relationIndex: realIndex, playerRace: info['种族'] }); } catch (e) { profile = null; }
+      }
+      var profileHtml = profile ? renderNpcBattleProfile(profile, true) : (Npc && Npc.isAnimalRelation(r) ? '<div class="form-hint npc-animal-note">动物 / 驮兽类 NPC：暂不提供人形战斗档案。</div>' : '');
       var interactButtons = '<div class="location-npc-actions">' +
         '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'talk\')">交谈</button>' +
         '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'observe\')">观察</button>' +
         '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'ask\')">询问去向</button>' +
+        '<button type="button" class="location-act-btn attack" onclick="ST.ui.attackLocationNpc(' + realIndex + ')">攻击</button>' +
+        '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'steal\')">偷窃</button>' +
+        '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'assassinate\')">暗杀</button>' +
       '</div>';
       return '<div class="map-npc-card">' +
         '<div class="map-npc-avatar">' + esc(name.slice(0, 1)) + '</div>' +
@@ -1798,6 +1855,7 @@
           '<div class="map-npc-desc">' + esc(desc) + '</div>' +
           (looks ? '<div class="map-npc-detail"><span>外貌</span>' + esc(looks) + '</div>' : '') +
           (thought ? '<div class="map-npc-detail"><span>此刻所想</span>' + esc(thought) + '</div>' : '') +
+          profileHtml +
           interactButtons +
         '</div></div>';
     }
@@ -2767,11 +2825,81 @@
       var rel = s && Array.isArray(s['人际关系']) ? s['人际关系'][index] : null;
       if (!rel || !rel['姓名']) { showToast('当前地点已找不到这名人物', 'err'); renderLocation(); return; }
       var name = String(rel['姓名']);
-      var text = kind === 'talk' ? '与' + name + '交谈' : (kind === 'observe' ? '观察' + name + '的外貌、神情与举动' : '向' + name + '询问附近的地点、道路和势力');
+      var text = kind === 'talk' ? '与' + name + '交谈' :
+        (kind === 'observe' ? '观察' + name + '的外貌、神情与举动' :
+          (kind === 'ask' ? '向' + name + '询问附近的地点、道路和势力' :
+            (kind === 'steal' ? '潜行靠近' + name + '，尝试偷窃其随身物品（根据其战斗档案中的感知、装备与行为谨慎判定）' :
+              '潜行靠近' + name + '，尝试暗杀（参考其战斗档案中的感知、韧性与装备护甲判定）')));
       this.fillAction(text);
     },
     worldTravel: function(placeName) {
       this.fillAction('前往：' + String(placeName || ''));
+    },
+    attackLocationNpc: async function(index) {
+      if (isGenerating) { showToast('AI 正在生成剧情，请稍后再攻击', 'err'); return; }
+      if (activeBattleInProgress()) { showToast('当前已有一场进行中的战斗', 'err'); window.switchView('battle'); return; }
+      var s = varMgr.getState();
+      var rel = s && Array.isArray(s['人际关系']) ? s['人际关系'][index] : null;
+      var Npc = window.KenshiCombatNpc;
+      if (!rel || !rel['姓名'] || !Npc) { showToast('当前地点找不到这名人物', 'err'); return; }
+      if (Npc.isAnimalRelation(rel)) { showToast('动物 / 驮兽类 NPC 暂不支持人形战斗档案', 'err'); return; }
+      if (combatRuntime.allyRelationIndex === index) { showToast('此人正被选为助战同伴，请先在大厅取消其助战选择再攻击', 'err'); return; }
+      try {
+        var def = Npc.profileFromRelation(rel, { relationIndex: index, playerRace: s['角色信息'] && s['角色信息']['种族'] });
+        def = JSON.parse(JSON.stringify(def));
+        def.id = 'attack-rel-' + index + '-' + String(def.generatorSeed || Npc.normalizeSeed(rel['姓名']));
+        def.generated = false;
+        def.generatedBy = 'relation-profile';
+        def.title = String(rel['关系类型'] || '陌生人');
+        await launchBattleFromDef(def, undefined, buildSelectedAllyDef());
+      } catch (e) { showToast('无法与这名人物开战：' + e.message, 'err'); }
+    },
+    showEquipmentDetails: function(name) {
+      var info = window.KenshiItems ? window.KenshiItems.getItemInfo(name) : null;
+      var modal = document.getElementById('stEquipmentModal');
+      var titleEl = document.getElementById('stEquipmentTitle');
+      var body = document.getElementById('stEquipmentDetail');
+      if (!info || !modal || !body) { showToast('没有找到这件装备的详细数据', 'err'); return; }
+      var signed = function(v) { var n = Number(v) || 0; return (n >= 0 ? '+' : '') + n; };
+      var pct = function(v) { return (v === null || v === undefined) ? '—' : (Math.round(Number(v) * 1000) / 10) + '%'; };
+      var row = function(k, v) { return '<div class="equip-detail-row"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>'; };
+      var html = '';
+      if (info.kind === 'weapon') {
+        var w = info.record;
+        if (titleEl) titleEl.textContent = w.name;
+        html += '<div class="equip-detail-lead"><span class="atlas-tag">武器</span><span class="atlas-tag">' + esc(w.category || 'melee') + '</span><span class="atlas-tag">' + esc(w.grade || w.quality || '') + '</span></div>';
+        html += '<div class="equip-detail-grid">' +
+          row('基础类型', w.baseType || '—') + row('制造商', w.manufacturer || '未知') +
+          row('伤害基值', String(w.damage)) + row('切割 / 钝击 / 穿刺', w.cut + ' / ' + w.blunt + ' / ' + w.pierce) +
+          row('攻击加成', signed(w.attackBonus)) + row('防御加成', signed(w.defenceBonus)) +
+          row('穿甲效果', signed(w.armorPenetration) + '%') + row('出血倍率', w.bleed || '—') +
+          row('需求力量', String(w.strengthRequired)) + row('重量', String(w.weight) + ' kg') +
+          row('基础价值', String(w.value) + ' 开币') + row('品级', w.quality || w.grade || '—') +
+          '</div>';
+        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照：' + esc(w.sourceTitle || w.name) + '（rev ' + esc(w.revision || '—') + '）。伤害基值还需经力量、敏捷、武器技能、韧性、护甲防护与穿甲等战斗公式修正。</div>';
+      } else if (info.kind === 'armor') {
+        var a = info.record;
+        if (titleEl) titleEl.textContent = (a.name || name) + (a.grade ? ' · ' + a.grade : '');
+        var cov = Object.keys(a.coverage || {}).filter(function(k) { return Number(a.coverage[k]) > 0; }).map(function(k) { return k + ' ' + pct(a.coverage[k]); }).join('、') || '无覆盖';
+        html += '<div class="equip-detail-lead"><span class="atlas-tag">护甲</span><span class="atlas-tag">' + esc(a.slot || '—') + '</span><span class="atlas-tag">' + esc(a.grade || a.quality || '') + '</span></div>';
+        html += '<div class="equip-detail-grid">' +
+          row('部位', a.slot || '—') + row('类型', a.kind || a.categoryText || '—') +
+          row('切割抵抗', pct((a.resist || {}).cut)) + row('钝击抵抗', pct((a.resist || {}).blunt)) +
+          row('穿刺抵抗', pct((a.resist || {}).pierce)) + row('切割抵抗效率', a.cutEfficiency === null || a.cutEfficiency === undefined ? '100%（未显示时默认）' : pct(a.cutEfficiency)) +
+          row('护甲覆盖', cov) + row('重量', String(a.weight) + ' kg') +
+          row('基础价值', String(a.value) + ' 开币') + row('品级', a.quality || a.grade || '—') +
+          '</div>';
+        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照：' + esc(a.sourceTitle || a.name) + '（rev ' + esc(a.revision || '—') + '）。切割抵抗效率决定被切割抗性挡下的部分有多少转为钝击伤害。</div>';
+      } else {
+        if (titleEl) titleEl.textContent = info.name;
+        html += '<div class="equip-detail-grid">' + row('重量', info.weight + ' kg') + row('基础价值', (info.value === null || info.value === undefined ? '—' : info.value + ' 开币')) + '<div class="equip-detail-note">' + esc(info.desc || '') + '</div></div>';
+      }
+      body.innerHTML = html;
+      modal.style.display = 'flex';
+    },
+    closeEquipmentDetails: function() {
+      var modal = document.getElementById('stEquipmentModal');
+      if (modal) modal.style.display = 'none';
     },
     fillAction: function(text) {
       window.switchView('story');

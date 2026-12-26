@@ -1155,6 +1155,27 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .location-npc-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .location-act-btn { appearance: none; cursor: pointer; padding: 3px 9px; border: 1px solid var(--border); border-radius: 2px; background: var(--bg-card); color: var(--accent-light, #efc98e); font-family: var(--font); font-size: .69rem; }
 .location-act-btn:hover { border-color: var(--accent); background: var(--accent-soft); color: #f6d5a0; }
+.location-act-btn.attack { color: #efaaa0; border-color: #69463f; }
+.location-act-btn.attack:hover { color: #ffd0c8; border-color: var(--red); background: rgba(201,70,56,.12); }
+.npc-profile-block { margin-top: 7px; padding: 6px 8px; border: 1px solid var(--border-dim); border-left: 2px solid #6f9ebd; border-radius: 2px; background: rgba(0,0,0,.17); }
+.npc-profile-summary { color: #b8cfdc; font-family: var(--mono); font-size: .67rem; line-height: 1.7; }
+.npc-profile-details { margin-top: 4px; }
+.npc-profile-details > summary { cursor: pointer; color: var(--accent); font-family: var(--mono); font-size: .66rem; line-height: 1.7; }
+.npc-profile-details[open] > summary { margin-bottom: 4px; }
+.npc-attr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 5px; margin: 4px 0; }
+.npc-attr-grid span { font-size: .65rem; color: var(--text-dim); white-space: nowrap; }
+.npc-attr-grid i { font-style: normal; color: var(--text-secondary); margin-right: 4px; }
+.npc-skill-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px dotted var(--border-dim); padding-top: 4px; }
+.npc-profile-gear { border-top: 1px dotted var(--border-dim); margin-top: 4px; padding-top: 4px; }
+.npc-profile-gear-title { font-family: var(--mono); color: var(--text-dim); font-size: .62rem; line-height: 1.7; }
+.npc-profile-gear-title b { color: #e7cc9e; font-weight: 500; }
+.npc-profile-gear-title small { color: var(--text-dim); font-size: .57rem; margin-left: 4px; }
+.npc-gear-stats { color: var(--text-secondary); font-family: var(--mono); font-size: .62rem; line-height: 1.75; margin: 1px 0 4px; }
+.npc-gear-row { padding: 2px 0; font-size: .64rem; line-height: 1.65; }
+.npc-gear-row b { color: var(--text-secondary); font-family: var(--mono); font-weight: 500; }
+.npc-gear-row span { display: block; color: var(--text-dim); font-family: var(--mono); font-size: .61rem; }
+.npc-animal-note { margin-top: 5px; }
+.social-card .npc-profile-block { margin-top: 6px; }
 
 /* ========== 交互式世界地图（SVG，离线绘制） ========== */
 .atlas-shell { display: flex; flex-direction: column; gap: 11px; }
@@ -1188,7 +1209,7 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .atlas-region { stroke: rgba(225,222,201,.24); stroke-width: .8px; vector-effect: non-scaling-stroke; fill-opacity: .16; cursor: pointer; transition: fill-opacity .12s; }
 .atlas-region:hover { fill-opacity: .33; stroke: rgba(255,235,195,.72); }
 .atlas-region.selected { fill-opacity: .39; stroke: #ffdc9f; stroke-width: 1.6px; }
-.atlas-region-label { fill: rgba(247,230,198,.55); font-family: var(--mono); pointer-events: none; letter-spacing: .04em; }
+.atlas-region-label { fill: rgba(247,230,198,.55); font-family: var(--mono); pointer-events: auto; cursor: pointer; letter-spacing: .04em; }
 .atlas-places { pointer-events: auto; }
 .atlas-place { cursor: pointer; }
 .atlas-place circle { stroke: #0a1114; stroke-width: 1.2px; vector-effect: non-scaling-stroke; transition: stroke .12s, stroke-width .12s; }
@@ -1196,7 +1217,7 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .atlas-place.selected circle { stroke: #ffffff; stroke-width: 2.4px; }
 .atlas-place.current circle { stroke: #ffd06e; stroke-width: 2.6px; }
 .atlas-place.town circle { stroke-width: 1.8px; }
-.atlas-place-label { fill: #f1dfc2; font-family: var(--mono); pointer-events: none; paint-order: stroke; }
+.atlas-place-label { fill: #f1dfc2; font-family: var(--mono); pointer-events: auto; cursor: pointer; paint-order: stroke; }
 .atlas-place.current .atlas-place-label { fill: #ffd88e; font-weight: 700; }
 .atlas-place.selected .atlas-place-label { fill: #ffffff; }
 .atlas-legend { display: flex; flex-wrap: wrap; gap: 5px 13px; align-items: center; padding: 6px 3px 0; color: var(--text-dim); font-size: .64rem; }
@@ -1237,6 +1258,20 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
   .atlas-count { flex-basis: 100%; margin-left: 0; }
   .atlas-legend-hint { flex-basis: 100%; margin-left: 0; }
 }
+
+/* ========== 物品重量与武器装备详情 ========== */
+.inv-weight { color: var(--text-dim); font-family: var(--mono); font-size: .59rem; line-height: 1.5; margin-top: 2px; white-space: normal; }
+.inv-weight.unknown { color: #88796c; font-style: italic; }
+.inv-detail-btn { appearance: none; cursor: pointer; margin-top: 3px; padding: 1px 5px; border: 1px solid #496577; border-radius: 2px; background: rgba(74,110,135,.12); color: #a9cbdf; font-family: var(--font); font-size: .6rem; line-height: 1.6; }
+.inv-detail-btn:hover { border-color: #8dc4e1; color: #d0edff; }
+.equipment-detail-box { max-width: 700px; width: min(92vw, 700px); }
+.equip-detail-lead { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 10px; }
+.equip-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+.equip-detail-row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px dotted var(--border-dim); font-size: .74rem; line-height: 1.55; }
+.equip-detail-row span { color: var(--text-dim); flex: 0 0 auto; }
+.equip-detail-row b { color: var(--text-secondary); font-family: var(--mono); font-weight: 500; text-align: right; word-break: break-word; }
+.equip-detail-note { margin-top: 10px; color: var(--text-dim); font-size: .67rem; line-height: 1.75; border-left: 2px solid var(--border); padding-left: 7px; }
+@media (max-width: 640px) { .equip-detail-grid { grid-template-columns: 1fr; } }
 @media (max-width: 980px) {
   .battle-lobby-grid { grid-template-columns: 1fr; }
   .battle-field { grid-template-columns: 1fr; }

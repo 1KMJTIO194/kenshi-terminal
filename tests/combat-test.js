@@ -45,6 +45,9 @@ function rate(state, enemyId, policy, n) {
 }
 const wanderer = makeState('绿原之子', '铁棒 - 制造者未知', { '下半身': '破烂缠腰布' });
 const holy = makeState('绿原之子', '野太刀 - 刃行者', { '上半身': '粗布衣', '下半身': '破旧布裤' });
+// With the wiki raw-damage model a high-grade sword needs real strength/dexterity/weapon skill to shine.
+['力量', '敏捷', '韧性', '感知'].forEach(k => { holy['属性与技能']['基础属性'][k].value = 60; });
+['近战攻击', '近战防御', '闪避', '武术'].forEach(k => { holy['属性与技能']['战斗技能'][k].value = 55; });
 const normalRandom = () => ['attack', 'random'];
 const normalTorso = () => ['attack', '躯干'];
 const powerTorso = () => ['power', '躯干'];
@@ -156,7 +159,7 @@ assert.strictEqual(victory.status, 'victory');
 const before = clone(wanderer);
 const next = C.applyOutcomeToState(wanderer, victory);
 assert.deepStrictEqual(wanderer, before, 'applyOutcomeToState must not mutate the input state');
-assert.strictEqual(next['生命状态']['健康值'], '78.3/100.0');
+assert.strictEqual(next['生命状态']['健康值'], '78.4/100.0');
 assert.strictEqual(next['身体部位状态']['头部'].status, '受伤');
 assert.strictEqual(next['身体部位状态']['腹部'].status, '受伤');
 assert.ok(next['当前状态效果'].some(e => e.startsWith('战斗伤势：')));

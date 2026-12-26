@@ -43,7 +43,8 @@ assert.strictEqual(C.mentionedPlaces('The Hub 附近', null)[0].name.zh, '枢纽
 // Prompt wiring: scene packet is inserted before the compact state block; full atlas stays out.
 assert.ok(html.indexOf('js/kenshi-world-context.js') < html.indexOf('js/app.js'));
 assert.ok(app.includes('KenshiWorldContext.buildScenePacket') && app.includes('worldContextInserted') && app.includes('worldContext: worldContext ? worldContext.meta : null'));
-assert.ok(app.includes("JSON.stringify(stat) + '\\n```'") && !app.includes('JSON.stringify(stat, null, 2)'));
+assert.ok(app.includes("JSON.stringify(promptStat) + '\\n```'") && !app.includes('JSON.stringify(stat, null, 2)'));
+assert.ok(app.includes('战斗档案摘要') && app.includes("delete r['战斗档案']"), 'prompt state uses compact NPC summary instead of full profiles');
 assert.ok(app.includes("世界书命中 ' + assembled.matchedLore.entries.length + ' 条 (' + assembled.matchedLore.usedTokens + ' tok)' + (assembled.worldContext"));
 
 console.log('WORLD CONTEXT / PROMPT PACKET TESTS PASSED!');

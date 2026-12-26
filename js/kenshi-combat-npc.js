@@ -123,29 +123,87 @@
 
   function clip(s, max) { return String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max); }
 
+  function isAnimalRelation(relation) {
+    if (!relation || typeof relation !== 'object') return false;
+    var type = String(relation['关系类型'] || '');
+    var text = String(relation['姓名'] || '') + ' ' + String(relation['描述'] || '').slice(0, 140);
+    return /宠物|动物/.test(type) || /骨犬|驮牛|驮兽|公牛|战犬|猎犬|动物/.test(text);
+  }
+
+  function inferRelationRace(relation, fallback) {
+    var text = String(relation && relation['姓名'] || '') + ' ' + String(relation && relation['描述'] || '');
+    if (/骨人|骷髅|skeleton|MK[-\s]?\d/i.test(text)) return '骨人';
+    if (/蜂巢|蜂族/.test(text)) return /王子/.test(text) ? '蜂巢族王子' : (/兵蜂/.test(text) ? '蜂巢族兵蜂' : '蜂巢族工蜂');
+    if (/沙克/.test(text)) return '沙克族';
+    if (/焦土/.test(text)) return '焦土之子';
+    if (/绿原/.test(text)) return '绿原之子';
+    return Data.RACES[fallback] ? fallback : '绿原之子';
+  }
+
+  /** A stable, shared combat profile for a relationship entry. Same object -> same attrs everywhere. */
+  function profileFromRelation(relation, options) {
+    options = options || {};
+    if (!relation || typeof relation !== 'object' || !relation['姓名']) throw new Error('无效的人际关系人物');
+    var index = Number.isInteger(options.relationIndex) ? options.relationIndex : 0;
+    if (relation['战斗档案'] && validate(relation['战斗档案']).ok) {
+      var stored = clone(relation['战斗档案']);
+      stored.relationIndex = index; stored.name = clip(relation['姓名'], 30) || stored.name; stored.generated = false;
+      return stored;
+    }
+    var name = clip(relation['姓名'], 30);
+    var relType = clip(relation['关系类型'], 16) || '陌生人';
+    var desc = String(relation['描述'] || '');
+    var text = name + ' ' + desc;
+    var tier = (/老兵|精锐|队长|赏金猎人|剑士|战士|能力约\s*20|20\s*[~～-]\s*25/.test(text)) ? 2 : 1;
+    var seed = options.seed !== undefined ? normalizeSeed(options.seed) : normalizeSeed('profile:' + name + '|' + relType + '|' + clip(desc, 120));
+    var rng = rngFor(seed);
+    var pool = ARCHETYPES.filter(function(a) { return a.tier === tier; });
+    var chosen = /老兵/.test(text) ? (pool.filter(function(a) { return a.id === 'shek_exile'; })[0] || pool[0]) : pool[rng.int(0, pool.length - 1)];
+    var def = generate({ seed: seed, tier: tier, archetypeId: chosen.id });
+    def.id = 'npc-' + seed.toString(36);
+    def.name = name;
+    def.title = relType;
+    def.race = inferRelationRace(relation, options.playerRace);
+    def.description = clip('人际档案中的' + relType + '。' + (desc || '你在废土结识的人物。'), 240);
+    def.generated = false;
+    def.generatedBy = 'relation-profile';
+    def.relationIndex = index;
+    def.archetypeTitle = chosen.title;
+    return def;
+  }
+
+  /** Persist stable profiles on every non-animal relationship entry once. Returns a new state. */
+  function ensureRelationProfiles(state) {
+    var next = clone(state || {});
+    var rels = Array.isArray(next['人际关系']) ? next['人际关系'] : [];
+    var playerRace = next['角色信息'] && next['角色信息']['种族'];
+    rels.forEach(function(r, i) {
+      if (!r || typeof r !== 'object' || !r['姓名'] || isAnimalRelation(r)) return;
+      var valid = r['战斗档案'] && validate(r['战斗档案']).ok;
+      if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
+      else { r['战斗档案'].relationIndex = i; r['战斗档案'].generated = false; }
+    });
+    return next;
+  }
+
   function companionFromRelation(relation, options) {
     options = options || {};
     if (!relation || typeof relation !== 'object' || !relation['姓名']) throw new Error('无效的助战同伴关系');
+    if (isAnimalRelation(relation)) throw new Error('动物类关系暂不能作为人形助战同伴');
     var index = Number.isInteger(options.relationIndex) ? options.relationIndex : 0;
-    var name = clip(relation['姓名'], 30);
     var relType = clip(relation['关系类型'], 16) || '同伴';
     var desc = String(relation['描述'] || '');
-    var text = name + ' ' + desc;
-    var tier = (/老兵|精锐|队长|赏金猎人|剑士|战士|能力约\s*20/.test(text)) ? 2 : 1;
-    var seed = options.seed !== undefined ? normalizeSeed(options.seed) : normalizeSeed('companion:' + index + ':' + name);
-    var rng = rngFor(seed);
-    var pool = ARCHETYPES.filter(function(a) { return a.tier === tier; });
-    var chosen = /老兵/.test(text) ? pool.filter(function(a) { return a.id === 'shek_exile'; })[0] || pool[0] : pool[rng.int(0, pool.length - 1)];
-    var def = generate({ seed: seed, tier: tier, archetypeId: chosen.id });
-    def.id = 'ally-' + index + '-' + seed.toString(36);
-    def.name = name;
+    var def = profileFromRelation(relation, options);
+    def.id = 'ally-' + index + '-' + def.generatorSeed.toString(36);
+    def.name = clip(relation['姓名'], 30);
     def.title = '助战 · ' + relType;
     if (options.playerRace && Data.RACES[options.playerRace]) def.race = options.playerRace;
     def.description = '来自当前人际关系的助战同伴。' + (clip(desc, 180) || '与你并肩作战的可靠搭档。');
     def.generatedBy = 'companion';
+    def.generated = false;
     def.relationIndex = index;
     def.originRelationType = relType;
-    def.archetypeTitle = chosen.title;
+    def.archetypeTitle = def.archetypeTitle || def.title;
     var valid = validate(def);
     if (!valid.ok) throw new Error('助战同伴定义未通过校验：' + valid.errors.join('；'));
     return def;
@@ -168,6 +226,9 @@
       '位置': info['位置'] || '未知', '外貌': clip(def.title || def.race || '废土来客', 80),
       '想法': '在试炼中输给了你，决定暂时跟着你走一段路。', '来源': '试炼场招募'
     };
+    var profile = clone(def); profile.generated = false; profile.relationIndex = rels.length; profile.title = '同伴';
+    rel['战斗档案'] = profile;
+    rel['种族'] = def.race;
     rels.push(rel);
     next['人际关系'] = rels;
     return { ok: true, state: next, relationIndex: rels.length - 1, relation: rel };
@@ -194,5 +255,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
 });
