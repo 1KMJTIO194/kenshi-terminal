@@ -1812,9 +1812,72 @@
 
   // ==================== 战斗原型：浏览器 UI、存档与结果写回 ====================
   var combatRuntime = { battle: null, aim: '躯干', busy: false };
+  var BATTLE_STATS_KEY = STORAGE_PREFIX + 'battle_stats_v1';
 
   function activeBattleInProgress() {
     return !!(combatRuntime.battle && combatRuntime.battle.status === 'active');
+  }
+
+  function loadBattleStats() {
+    try {
+      var list = JSON.parse(localStorage.getItem(BATTLE_STATS_KEY) || '[]');
+      return Array.isArray(list) ? list.filter(function(r) { return r && typeof r === 'object' && r.status && r.enemyId; }) : [];
+    } catch (e) { return []; }
+  }
+
+  function writeBattleStats(list) {
+    try { localStorage.setItem(BATTLE_STATS_KEY, JSON.stringify(list)); return true; }
+    catch (e) { return false; }
+  }
+
+  // Records what the player actually did, locally only. This is validation telemetry for the prototype:
+  // it helps answer "is it fun / which actions get used", not AI training or remote analytics.
+  function recordBattleStats(battle) {
+    if (!battle || battle.statsRecorded) return;
+    var actions = { attack: 0, power: 0, guard: 0, flee: 0 };
+    var dealt = 0, taken = 0;
+    (battle.log || []).forEach(function(entry) {
+      if (entry.actor === 'player' && Object.prototype.hasOwnProperty.call(actions, entry.kind)) actions[entry.kind]++;
+      if (entry.damage && entry.actor === 'player') dealt += Number(entry.damage) || 0;
+      if (entry.damage && entry.actor === 'enemy') taken += Number(entry.damage) || 0;
+    });
+    var rec = {
+      id: battle.battleId, enemyId: battle.enemyId, enemyName: battle.enemy && battle.enemy.name || battle.enemyId,
+      status: battle.status, rounds: Number(battle.roundsPlayed) || 0, actions: actions,
+      damageDealt: dealt, damageTaken: taken, finishedAt: Date.now()
+    };
+    var list = loadBattleStats();
+    if (list.some(function(r) { return r.id === rec.id; })) { battle.statsRecorded = true; return; }
+    list.push(rec);
+    if (list.length > 200) list = list.slice(-200);
+    if (writeBattleStats(list)) battle.statsRecorded = true;
+  }
+
+  function renderBattleStatsPanel() {
+    var list = loadBattleStats();
+    var title = '<div class="panel-title"><span>试炼统计</span><span class="mvu-badge">仅本机 · 不上传</span></div>';
+    if (!list.length) return '<div class="battle-stats-panel panel-card">' + title + '<div class="battle-stats-empty">完成一场战斗后，这里会记录你的胜负、回合数、实际使用的行动与伤害。仅用于评估这个原型是否好玩，不会联网上传。</div></div>';
+    var tally = { victory: 0, defeat: 0, fled: 0 }, actions = { attack: 0, power: 0, guard: 0, flee: 0 }, rounds = 0, byEnemy = {};
+    list.forEach(function(r) {
+      if (tally[r.status] !== undefined) tally[r.status]++;
+      rounds += Number(r.rounds) || 0;
+      if (!byEnemy[r.enemyId]) byEnemy[r.enemyId] = { name: r.enemyName || r.enemyId, victory: 0, defeat: 0, fled: 0, rounds: 0, n: 0 };
+      var be = byEnemy[r.enemyId];
+      if (be[r.status] !== undefined) be[r.status]++;
+      be.rounds += Number(r.rounds) || 0; be.n++;
+      Object.keys(actions).forEach(function(k) { if (r.actions) actions[k] += Number(r.actions[k]) || 0; });
+    });
+    var rows = Object.keys(byEnemy).map(function(id) {
+      var be = byEnemy[id];
+      return '<div class="battle-stat-row"><span class="bsr-name">' + esc(be.name) + '</span><span class="bsr-record"><b>' + be.victory + '</b>胜 <b>' + be.defeat + '</b>败 <b>' + be.fled + '</b>撤</span><span class="bsr-rounds">均 ' + (be.n ? (be.rounds / be.n).toFixed(1) : '0.0') + ' 回合</span></div>';
+    }).join('');
+    var actionTotal = actions.attack + actions.power + actions.guard + actions.flee;
+    var actionText = '<span>普通 ' + actions.attack + '</span><span>重击 ' + actions.power + '</span><span>防守 ' + actions.guard + '</span><span>撤离 ' + actions.flee + '</span>';
+    return '<div class="battle-stats-panel panel-card">' + title +
+      '<div class="battle-stats-totals"><span>共 <b>' + list.length + '</b> 场</span><span>胜 <b>' + tally.victory + '</b> · 败 <b>' + tally.defeat + '</b> · 撤离 <b>' + tally.fled + '</b></span><span>平均 <b>' + (list.length ? (rounds / list.length).toFixed(1) : '0.0') + '</b> 回合</span></div>' +
+      '<div class="battle-stats-rows">' + rows + '</div>' +
+      '<div class="battle-stats-actions"><span class="bsa-label">玩家行动（' + actionTotal + '）</span>' + actionText + '<button type="button" class="btn btn-outline btn-sm battle-stats-clear" onclick="ST.ui.clearBattleStats()">清除统计</button></div>' +
+      '<div class="battle-stats-note">统计保存在此浏览器 localStorage；仅用于你判断节奏/难度，不会自动反馈给我。</div></div>';
   }
 
   function renderBattleUnitCard(unit, side, battle) {
@@ -1864,7 +1927,8 @@
       '<p class="battle-warning">原型对手为本地预设，尚不是 AI 生成 NPC。战斗会真实影响当前存档的伤势，建议先导出一份存档备份。</p>' +
       '<p class="battle-source">装备数据快照：<a href="' + esc(D.SOURCE.repo) + '" target="_blank" rel="noopener">Kenshi Wiki（mattresspad/kenshi-wiki，MIT）</a> commit ' + esc(String(D.SOURCE.commit).slice(0, 7)) + '（游戏 1.0.68 变体表，武器 ' + esc(Object.keys(D.WEAPONS).length) + ' 条 / 护甲 ' + esc(Object.keys(D.ARMORS).length) + ' 条）。机制参考其 Weapons/Damage、Weapons/Modifiers、Resistances 与 Game Starts；本地仍是简化原型模型。</p></div>' +
       '<div class="battle-lobby-grid"><div class="panel-card"><div class="panel-title"><span>你的角色</span><span class="mvu-badge ok">由当前 MVU 快照生成</span></div>' + renderBattleUnitCard(unit, 'player', null) + '</div>' +
-      '<div class="panel-card"><div class="panel-title"><span>选择试炼对手</span><span class="mvu-badge">1v1</span></div><div class="battle-enemy-grid">' + opponents + '</div></div></div>';
+      '<div class="panel-card"><div class="panel-title"><span>选择试炼对手</span><span class="mvu-badge">1v1</span></div><div class="battle-enemy-grid">' + opponents + '</div></div></div>' +
+      renderBattleStatsPanel();
   }
 
   function renderBattleResult(battle) {
@@ -1945,6 +2009,7 @@
       generatedBy: 'combat-engine', combatReport: true
     });
     try { await chatMgr.saveSession(session); } catch (e) { console.warn('[Battle] chat save failed:', e); }
+    recordBattleStats(battle);
     await saveBattleRecord(battle);
     renderAll();
   }
@@ -2115,6 +2180,12 @@
       if (!b || b.status === 'active') return;
       combatRuntime.battle = null; combatRuntime.aim = '躯干';
       try { await idb.del('battles', 'active_battle'); } catch (e) {}
+      renderBattle();
+    },
+    clearBattleStats: function() {
+      if (!confirm('确定清除本机的试炼统计吗？不会影响角色存档或战斗记录。')) return;
+      try { localStorage.removeItem(BATTLE_STATS_KEY); } catch (e) {}
+      showToast('本机试炼统计已清除', 'ok');
       renderBattle();
     },
     equipWeaponFromInventory: async function(itemName, slot) {

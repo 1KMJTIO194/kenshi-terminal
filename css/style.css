@@ -1067,6 +1067,22 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-result-limb b { font-family: var(--mono); color: var(--text); font-weight: 500; }
 .battle-result-limb em { margin-left: auto; font-style: normal; color: var(--text-secondary); }
 .battle-result-actions { justify-content: center; }
+.battle-stats-panel { margin-top: 14px; }
+.battle-stats-empty { color: var(--text-dim); font-size: .76rem; line-height: 1.75; }
+.battle-stats-totals { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; font-size: .78rem; color: var(--text-secondary); padding: 3px 0 8px; border-bottom: 1px dotted var(--border-dim); }
+.battle-stats-totals b { font-family: var(--mono); color: #f1c786; font-weight: 600; }
+.battle-stats-rows { display: flex; flex-direction: column; gap: 3px; padding: 6px 0; }
+.battle-stat-row { display: grid; grid-template-columns: minmax(120px, 1.5fr) 1fr auto; gap: 8px; align-items: baseline; font-size: .73rem; padding: 4px 6px; background: rgba(0,0,0,.16); border-left: 2px solid var(--border); }
+.battle-stat-row:nth-child(1) { border-left-color: var(--accent); }
+.bsr-name { color: var(--text); font-family: var(--mono); }
+.bsr-record { color: var(--text-secondary); font-family: var(--mono); }
+.bsr-record b { color: #e4c490; font-weight: 600; }
+.bsr-rounds { color: var(--text-dim); font-family: var(--mono); font-size: .67rem; }
+.battle-stats-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .72rem; color: var(--text-secondary); padding-top: 5px; }
+.bsa-label { color: var(--text-dim); font-family: var(--mono); font-size: .65rem; }
+.battle-stats-actions > span:not(.bsa-label) { background: rgba(0,0,0,.18); border: 1px solid var(--border-dim); border-radius: 2px; padding: 1px 5px; font-family: var(--mono); font-size: .65rem; }
+.battle-stats-clear { margin-left: auto; }
+.battle-stats-note { color: var(--text-dim); font-size: .63rem; line-height: 1.7; margin-top: 5px; }
 @media (max-width: 980px) {
   .battle-lobby-grid { grid-template-columns: 1fr; }
   .battle-field { grid-template-columns: 1fr; }
