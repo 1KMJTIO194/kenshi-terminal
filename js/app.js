@@ -1474,12 +1474,29 @@
     ].join('');
   }
 
-  function renderStory() {
+  function pageScrollTop() {
+    return Math.max(window.pageYOffset || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
+  }
+
+  function scrollPageToBottom() {
+    var bottom = Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0);
+    try { window.scrollTo(0, bottom); } catch (e) {}
+    document.documentElement.scrollTop = bottom;
+    document.body.scrollTop = bottom;
+  }
+
+  function renderStory(scrollIntent) {
     renderStatBar();
     var session = chatMgr.getActive();
     var container = document.getElementById('storyContent');
     var sumStrip = document.getElementById('latestSummaryStrip');
     var label = document.getElementById('stCurrentSessionLabel');
+    var storyPanel = document.getElementById('view-story');
+    var storyVisible = !!(storyPanel && storyPanel.classList.contains('active'));
+    var previousScrollTop = pageScrollTop();
+    var previousScrollHeight = Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0);
+    var viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    var wasNearBottom = storyVisible && (previousScrollHeight - (previousScrollTop + viewportHeight) <= 180);
     if (label) label.textContent = session ? ('存档：' + session.title + '（' + session.messages.length + ' 楼）') : '无活动存档';
     if (!container) return;
 
@@ -1498,12 +1515,14 @@
         if (msg.mvuReport.failed && msg.mvuReport.failed.length) {
           badge = '<span class="mvu-badge err">MVU 失败 ' + msg.mvuReport.failed.length + ' 条</span>';
         } else if (msg.mvuReport.applied && msg.mvuReport.applied.length) {
-          badge = '<span class="mvu-badge ok">MVU 更新 ' + msg.mvuReport.applied.length + ' 条</span>';
+          badge = '<span class="mvu-badge ok">' + (msg.mvuRepaired ? 'MVU 补全 ' : 'MVU 更新 ') + msg.mvuReport.applied.length + ' 条</span>';
         }
       }
+      if (msg.mvuMissing && (!msg.mvuReport || !msg.mvuReport.applied || !msg.mvuReport.applied.length)) badge = '<span class="mvu-badge err">MVU 未更新</span>';
       var folds = '';
-      if (msg.updateText || (msg.mvuReport && (msg.mvuReport.errors.length || msg.mvuReport.warnings.length))) {
+      if (msg.updateText || msg.mvuRepairError || (msg.mvuReport && (msg.mvuReport.errors.length || msg.mvuReport.warnings.length))) {
         var detail = (msg.updateText || '');
+        if (msg.mvuRepairError) detail += (detail ? '\n\n' : '') + '[自动补全未果] ' + msg.mvuRepairError;
         if (msg.mvuReport && msg.mvuReport.warnings.length) detail += '\n\n[警告]\n' + msg.mvuReport.warnings.join('\n');
         if (msg.mvuReport && msg.mvuReport.errors.length) detail += '\n\n[错误]\n' + msg.mvuReport.errors.join('\n');
         folds += '<details class="msg-fold"><summary>查看状态更新 (&lt;update&gt;)' + badge + '</summary><pre>' + esc(detail) + '</pre></details>';
@@ -1530,6 +1549,15 @@
         sumStrip.textContent = '最近摘要：' + latestSum;
       } else {
         sumStrip.style.display = 'none';
+      }
+    }
+    if (storyVisible) {
+      if (scrollIntent === 'bottom' || (wasNearBottom && scrollIntent !== 'preserve')) {
+        scrollPageToBottom();
+      } else {
+        // Replacing innerHTML must not throw a reader who scrolled up back to the top.
+        document.documentElement.scrollTop = previousScrollTop;
+        document.body.scrollTop = previousScrollTop;
       }
     }
   }
@@ -2517,7 +2545,7 @@
     var userMsg = { role: 'user', content: text, timestamp: Date.now() };
     var aiMsg = { role: 'assistant', content: '……', raw: '', timestamp: Date.now() };
     session.messages.push(userMsg, aiMsg);
-    renderStory();
+    renderStory('bottom');
 
     try {
       var res = await router.generate(assembled.messages, function(full) {
@@ -2531,20 +2559,46 @@
       aiMsg.raw = res.text;
       aiMsg.content = finalParsed.story || res.text;
       aiMsg.sum = finalParsed.sum;
-      aiMsg.updateText = finalParsed.update;
       aiMsg.thinking = finalParsed.thinking;
       aiMsg.apiUsed = res.apiUsed;
 
-      // Apply MVU updates AFTER streaming finishes
-      if (finalParsed.update) {
-        var report = varMgr.applyMvuUpdate(finalParsed.update);
+      var updateText = finalParsed.update || '';
+      var updateCommandCount = window.Kenshi_MVUEngine.extractCommands(updateText).length;
+      // Models sometimes finish the story and forget the separate <update> block. Ask for one
+      // focused repair turn instead of silently leaving the whole status panel stale.
+      if (!updateCommandCount) {
+        try {
+          var repairMessages = assembled.messages.concat([
+            { role: 'assistant', content: res.text },
+            { role: 'user', content: '系统校验（不是玩家剧情输入）：上一条回复没有给出可执行的 <update> 变量命令。请只根据上一条回复正文和当前 stat_data，补发一个单独的 <update>...</update> 块。只写确实发生的状态变化，沿用原有命令语法；不要重写故事，不要输出 <zhengwen>、<sum> 或其他文字；如果确实没有状态变化，只输出 <update></update>。' }
+          ]);
+          var repairRes = await router.generate(repairMessages, function(full) { aiMsg.mvuRepairRaw = full; }, activeAbort ? activeAbort.signal : undefined);
+          var repairParsed = parser.parse(repairRes.text || '');
+          var repairedUpdate = repairParsed.update || repairRes.text || '';
+          if (window.Kenshi_MVUEngine.extractCommands(repairedUpdate).length > 0) {
+            updateText = repairedUpdate;
+            aiMsg.mvuRepaired = true;
+          } else {
+            aiMsg.mvuMissing = true;
+            aiMsg.mvuRepairError = '补发回复中仍没有可执行的变量命令';
+          }
+        } catch (repairErr) {
+          if (repairErr && repairErr.name === 'AbortError') throw repairErr;
+          aiMsg.mvuMissing = true;
+          aiMsg.mvuRepairError = repairErr && repairErr.message ? repairErr.message : String(repairErr);
+        }
+      }
+      aiMsg.updateText = updateText;
+      if (updateText) {
+        var report = varMgr.applyMvuUpdate(updateText);
         aiMsg.mvuReport = report;
         if (report.errors.length) {
           showToast('MVU 有 ' + report.errors.length + ' 条命令失败，请展开 <update> 查看', 'err');
         } else if (report.applied.length) {
-          showToast('已应用 ' + report.applied.length + ' 条状态更新', 'ok');
+          showToast((aiMsg.mvuRepaired ? 'AI 漏发状态更新，已自动补全并应用 ' : '已应用 ') + report.applied.length + ' 条状态更新', 'ok');
         }
       }
+      if (aiMsg.mvuMissing) showToast('AI 本回合没有给出可执行的变量更新' + (aiMsg.mvuRepairError ? '：' + aiMsg.mvuRepairError : '，状态保持不变'), 'err');
       aiMsg.variablesAfter = window.Kenshi_MVUEngine.deepClone(varMgr.getState());
       await chatMgr.saveSession(session);
       if (statusEl) statusEl.textContent = '本回合完成 · 世界书 ' + assembled.matchedLore.usedTokens + ' tok';
@@ -3917,6 +3971,7 @@ window.switchView = function(viewName) {
     if (viewName === 'location') renderLocation();
     if (viewName === 'map') renderMap();
     if (viewName === 'battle') renderBattle();
+    if (viewName === 'story') renderStory('bottom');
   };
 
   window.toggleSidebar = function() {
