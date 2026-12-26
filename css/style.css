@@ -1109,6 +1109,24 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
   .battle-generated-body { grid-template-columns: 1fr; }
   .battle-generated-controls { align-items: flex-start; }
 }
+.battle-companion { margin-top: 14px; border-left: 3px solid #6f9ebd; background: linear-gradient(150deg, #20272a, #171b1c); }
+.battle-companion-desc { color: var(--text-secondary); font-size: .76rem; line-height: 1.8; margin: 2px 0 8px; }
+.battle-companion-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.battle-companion-option { appearance: none; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 2px; background: var(--bg-card); color: var(--text); font-family: var(--font); text-align: left; }
+.battle-companion-option b { font-size: .75rem; }
+.battle-companion-option small { color: var(--text-dim); font-size: .61rem; }
+.battle-companion-option:hover { border-color: #6f9ebd; }
+.battle-companion-option.active { background: rgba(111,158,189,.16); border-color: #86bbdd; color: #d8edf7; box-shadow: inset 0 0 0 1px rgba(134,187,221,.22); }
+.battle-party { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; min-width: 0; }
+.battle-field-team { grid-template-columns: minmax(0, 1.55fr) 42px minmax(0, 1fr); }
+.battle-unit.ally { border-top-color: #6f9ebd; }
+.battle-ally-result { display: inline-block; color: #b9d6e5; font-size: .74rem; line-height: 1.7; margin: -5px auto 10px; padding: 4px 10px; border: 1px solid #486779; border-radius: 2px; background: rgba(111,158,189,.08); }
+@media (max-width: 1150px) {
+  .battle-party { grid-template-columns: 1fr; }
+}
+@media (max-width: 980px) {
+  .battle-field-team { grid-template-columns: 1fr; }
+}
 @media (max-width: 980px) {
   .battle-lobby-grid { grid-template-columns: 1fr; }
   .battle-field { grid-template-columns: 1fr; }

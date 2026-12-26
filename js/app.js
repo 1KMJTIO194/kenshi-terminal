@@ -1811,7 +1811,7 @@
   }
 
   // ==================== 战斗原型：浏览器 UI、存档与结果写回 ====================
-  var combatRuntime = { battle: null, aim: '躯干', busy: false, generatedNpc: null, aiGenerating: false, aiPrompt: '' };
+  var combatRuntime = { battle: null, aim: '躯干', busy: false, generatedNpc: null, aiGenerating: false, aiPrompt: '', allyRelationIndex: null };
   var BATTLE_STATS_KEY = STORAGE_PREFIX + 'battle_stats_v1';
   var GENERATED_NPC_KEY = STORAGE_PREFIX + 'generated_npc_v1';
 
@@ -1921,6 +1921,37 @@
       '<div class="battle-generated-controls"><button type="button" class="btn btn-accent" onclick="ST.ui.startGeneratedBattle()">挑战这名生成对手</button><div class="btn-row">' + genButtons + '</div></div></div>' + aiControls + note + '</div>';
   }
 
+  function buildSelectedAllyDef() {
+    if (combatRuntime.allyRelationIndex === null || combatRuntime.allyRelationIndex === undefined) return null;
+    var N = window.KenshiCombatNpc;
+    if (!N) return null;
+    var state = varMgr.getState();
+    var candidates = N.companionCandidates(state);
+    var chosen = candidates.filter(function(c) { return c.index === combatRuntime.allyRelationIndex; })[0];
+    if (!chosen) return null;
+    try {
+      return N.companionFromRelation(state['人际关系'][chosen.index], {
+        relationIndex: chosen.index, playerRace: state['角色信息'] && state['角色信息']['种族']
+      });
+    } catch (e) { console.warn('[Battle ally]', e); return null; }
+  }
+
+  function renderCompanionSelector() {
+    var N = window.KenshiCombatNpc;
+    if (!N) return '';
+    var state = varMgr.getState();
+    var candidates = N.companionCandidates(state);
+    if (!candidates.length) return '';
+    if (combatRuntime.allyRelationIndex !== null && !candidates.some(function(c) { return c.index === combatRuntime.allyRelationIndex; })) combatRuntime.allyRelationIndex = null;
+    var options = '<button type="button" class="battle-companion-option' + (combatRuntime.allyRelationIndex === null ? ' active' : '') + '" onclick="ST.ui.setBattleAlly(null)">独自上阵（1v1）</button>' +
+      candidates.map(function(c) {
+        return '<button type="button" class="battle-companion-option' + (combatRuntime.allyRelationIndex === c.index ? ' active' : '') + '" onclick="ST.ui.setBattleAlly(' + c.index + ')"><b>' + esc(c.name) + '</b><small>' + esc(c.relationType) + ' · 自动助战</small></button>';
+      }).join('');
+    return '<div class="battle-companion panel-card"><div class="panel-title"><span>多人队伍原型 · 助战同伴</span><span class="mvu-badge">2v1 · 可选</span></div>' +
+      '<p class="battle-companion-desc">从当前「人际关系」中选一名人类同伴，下一场试炼会与你并肩作战（2v1）。同伴会自动攻击，也可能被敌人选为目标；战后若其关系条目仍在，会写回 <code>战斗状态</code>。宠物 / 驮兽暂不参战；未选择时仍为 1v1。</p>' +
+      '<div class="battle-companion-list">' + options + '</div></div>';
+  }
+
   function renderBattleUnitCard(unit, side, battle) {
     var C = window.KenshiCombat, D = window.KenshiCombatData;
     var hp = unit.defeated ? 0 : C.healthPercent(unit);
@@ -1968,8 +1999,9 @@
       '<p class="battle-warning">原型对手为本地预设，尚不是 AI 生成 NPC。战斗会真实影响当前存档的伤势，建议先导出一份存档备份。</p>' +
       '<p class="battle-source">装备数据快照：<a href="' + esc(D.SOURCE.repo) + '" target="_blank" rel="noopener">Kenshi Wiki（mattresspad/kenshi-wiki，MIT）</a> commit ' + esc(String(D.SOURCE.commit).slice(0, 7)) + '（游戏 1.0.68 变体表，武器 ' + esc(Object.keys(D.WEAPONS).length) + ' 条 / 护甲 ' + esc(Object.keys(D.ARMORS).length) + ' 条）。机制参考其 Weapons/Damage、Weapons/Modifiers、Resistances 与 Game Starts；本地仍是简化原型模型。</p></div>' +
       '<div class="battle-lobby-grid"><div class="panel-card"><div class="panel-title"><span>你的角色</span><span class="mvu-badge ok">由当前 MVU 快照生成</span></div>' + renderBattleUnitCard(unit, 'player', null) + '</div>' +
-      '<div class="panel-card"><div class="panel-title"><span>选择试炼对手</span><span class="mvu-badge">1v1</span></div><div class="battle-enemy-grid">' + opponents + '</div></div></div>' +
+      '<div class="panel-card"><div class="panel-title"><span>选择试炼对手</span><span class="mvu-badge">1v1 / 2v1</span></div><div class="battle-enemy-grid">' + opponents + '</div></div></div>' +
       renderGeneratedNpcPanel() +
+      renderCompanionSelector() +
       renderBattleStatsPanel();
   }
 
@@ -1980,12 +2012,17 @@
       var l = battle.player.limbs[part];
       return '<div class="battle-result-limb"><span>' + esc(part) + '</span><b>' + Math.round(l.value) + ' / ' + l.max + '</b><em>' + esc(l.status) + '</em></div>';
     }).join('');
+    var allyResult = '';
+    if (battle.ally) {
+      var allyHp = battle.ally.defeated ? 0 : window.KenshiCombat.healthPercent(battle.ally);
+      allyResult = '<div class="battle-ally-result">助战同伴：<b>' + esc(battle.ally.name) + '</b> · ' + (battle.ally.defeated ? '倒下' : '仍在场') + ' · 健康 ' + allyHp.toFixed(1) + '%</div>';
+    }
     var actions = '';
     if (!battle.applied) actions += '<button type="button" class="btn btn-primary" onclick="ST.ui.finalizeCurrentBattle()">应用战斗结果</button>';
     else actions += '<button type="button" class="btn btn-accent" onclick="ST.ui.leaveBattle()">返回剧情</button>';
     actions += '<button type="button" class="btn btn-outline" onclick="ST.ui.rematchBattle()">再战此对手</button><button type="button" class="btn btn-outline" onclick="ST.ui.clearBattleResult()">更换对手</button>';
     return '<div class="battle-result ' + tone + '"><div class="battle-result-kicker">TRIAL COMPLETE</div><h3>' + esc(label) + '</h3><p>' + esc(battle.enemy.name) + ' · 共 ' + esc(battle.roundsPlayed) + ' 回合 · ' + (battle.applied ? '结果已写入当前存档' : '结果尚未写入') + '</p>' +
-      '<div class="battle-result-limbs">' + limbs + '</div><div class="btn-row battle-result-actions">' + actions + '</div></div>' +
+      '<div class="battle-result-limbs">' + limbs + '</div>' + allyResult + '<div class="btn-row battle-result-actions">' + actions + '</div></div>' +
       '<div class="panel-card"><div class="panel-title"><span>战斗记录</span></div><div class="battle-log" id="battleLog">' + battle.log.map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('') + '</div></div>';
   }
 
@@ -2012,9 +2049,12 @@
     var hint = '';
     if (b.enemy.guarding) hint += '<div class="battle-tip defend">对手正在防御姿态：本回合命中率 −35%，受到的伤害 ×0.42。</div>';
     if (b.player.counterReady) hint += '<div class="battle-tip ready">你已蓄势：下一次攻击命中 +20%、伤害 +40%。</div>';
+    var partyHtml = renderBattleUnitCard(b.player, 'player', b);
+    if (b.ally) partyHtml = '<div class="battle-party">' + partyHtml + renderBattleUnitCard(b.ally, 'ally', b) + '</div>';
+    var fieldHtml = '<div class="battle-field' + (b.ally ? ' battle-field-team' : '') + '">' + partyHtml + '<div class="battle-vs">VS</div>' + renderBattleUnitCard(b.enemy, 'enemy', b) + '</div>';
     el.innerHTML = '<div class="battle-arena">' +
       '<div class="battle-arena-head"><div><span class="battle-round-label">ROUND ' + esc(b.round) + '</span><span class="battle-arena-subtitle">试炼场 · ' + esc(b.enemy.title || b.enemy.name) + '</span></div><span class="battle-arena-subtitle">战斗进行中 · 暂时无法操作其他页面</span></div>' +
-      '<div class="battle-field">' + renderBattleUnitCard(b.player, 'player', b) + '<div class="battle-vs">VS</div>' + renderBattleUnitCard(b.enemy, 'enemy', b) + '</div>' +
+      fieldHtml +
       '<div class="battle-command-panel panel-card"><div class="battle-aim-label">瞄准部位 <span>（非随机瞄准会降低命中率；点击选择后使用普通攻击 / 重击）</span></div><div class="battle-aim-grid">' + aimBtns + '</div>' + hint + '<div class="battle-action-grid">' + actionBtns + '</div></div>' +
       '<div class="battle-log-panel panel-card"><div class="panel-title"><span>战斗日志</span><span class="mono" style="font-size:.68rem;color:var(--text-dim);">种子 ' + esc(String(b.seed).slice(-6)) + ' · 本地结算</span></div><div class="battle-log" id="battleLog">' + (logs || '<div class="battle-log-line system">战斗即将开始。</div>') + '</div></div>' +
       '</div>';
@@ -2026,7 +2066,7 @@
     catch (e) { console.warn('[Battle] persist failed:', e); }
   }
 
-  async function launchBattleFromDef(enemyDef, seed) {
+  async function launchBattleFromDef(enemyDef, seed, allyDef) {
     try {
       var check = window.KenshiCombatNpc.validate(enemyDef);
       if (!check.ok) throw new Error(check.errors.join('；'));
@@ -2034,6 +2074,7 @@
       if (!session) throw new Error('当前没有存档角色');
       var opts = { sessionId: session.id };
       if (typeof seed === 'number' && Number.isFinite(seed)) opts.seed = seed;
+      if (allyDef) opts.allyDef = allyDef;
       var battle = window.KenshiCombat.createBattleWithEnemyDef(varMgr.getState(), enemyDef, opts);
       combatRuntime.battle = battle;
       combatRuntime.aim = '躯干';
@@ -2195,7 +2236,7 @@
       if (activeBattleInProgress()) { showToast('当前已有一场进行中的战斗', 'err'); window.switchView('battle'); return; }
       var def = window.KenshiCombatData.getEnemy(enemyId);
       if (!def) { showToast('未知的对手：' + enemyId, 'err'); return; }
-      await launchBattleFromDef(def, seed);
+      await launchBattleFromDef(def, seed, buildSelectedAllyDef());
     },
     generateNpcCandidate: function(tier, seed) {
       if (activeBattleInProgress()) { showToast('战斗进行中，不能生成新对手', 'err'); return; }
@@ -2246,14 +2287,14 @@
       if (activeBattleInProgress()) { showToast('当前已有一场进行中的战斗', 'err'); window.switchView('battle'); return; }
       if (!combatRuntime.generatedNpc) combatRuntime.generatedNpc = loadGeneratedNpc();
       if (!combatRuntime.generatedNpc) { showToast('请先生成一名本地挑战者', 'err'); return; }
-      await launchBattleFromDef(combatRuntime.generatedNpc, seed);
+      await launchBattleFromDef(combatRuntime.generatedNpc, seed, buildSelectedAllyDef());
     },
     rematchBattle: async function() {
       var b = combatRuntime.battle;
       if (!b || b.status === 'active') return;
       var def = b.enemyDef || (b.enemyId ? window.KenshiCombatData.getEnemy(b.enemyId) : null);
       if (!def) { showToast('找不到原对手的定义，无法重赛', 'err'); return; }
-      await launchBattleFromDef(def);
+      await launchBattleFromDef(def, undefined, b.allyDef || null);
     },
     combatAction: async function(action) {
       if (combatRuntime.busy) return;
@@ -2294,6 +2335,19 @@
       if (!confirm('确定清除本机的试炼统计吗？不会影响角色存档或战斗记录。')) return;
       try { localStorage.removeItem(BATTLE_STATS_KEY); } catch (e) {}
       showToast('本机试炼统计已清除', 'ok');
+      renderBattle();
+    },
+    setBattleAlly: function(index) {
+      if (activeBattleInProgress()) { showToast('战斗进行中，不能更换助战同伴', 'err'); return; }
+      if (index === null || index === undefined || index === 'null') {
+        combatRuntime.allyRelationIndex = null;
+        renderBattle();
+        return;
+      }
+      var n = Number(index);
+      var candidates = window.KenshiCombatNpc ? window.KenshiCombatNpc.companionCandidates(varMgr.getState()) : [];
+      if (!Number.isInteger(n) || !candidates.some(function(c) { return c.index === n; })) { showToast('该人物当前不能作为助战同伴', 'err'); return; }
+      combatRuntime.allyRelationIndex = n;
       renderBattle();
     },
     equipWeaponFromInventory: async function(itemName, slot) {

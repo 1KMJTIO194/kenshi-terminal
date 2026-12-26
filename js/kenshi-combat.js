@@ -103,6 +103,14 @@
     };
   }
 
+  function unitFromAllyDef(def) {
+    var u = unitFromEnemy(def);
+    u.id = 'ally';
+    u.team = 'player';
+    u.relationIndex = (def && def.relationIndex !== undefined) ? def.relationIndex : null;
+    return u;
+  }
+
   function nextRandom(battle) {
     battle.rngState = (battle.rngState + 0x6D2B79F5) | 0;
     var t = battle.rngState;
@@ -124,13 +132,16 @@
     var player = unitFromState(playerState);
     if (isDefeated(player)) throw new Error('你当前已经倒下了，无法进入试炼场');
     var enemy = unitFromEnemy(enemyDef);
+    var ally = opts.allyDef ? unitFromAllyDef(opts.allyDef) : null;
     var seed = num(opts.seed, (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) >>> 0;
     var battle = {
       version: 1, id: 'active_battle', battleId: 'battle_' + seed.toString(36), sessionId: opts.sessionId || null,
       seed: seed, rngState: seed | 0, round: 1, roundsPlayed: 0, status: 'active', turn: 'player',
-      enemyId: enemyDef.id || 'custom_enemy', enemyDef: clone(enemyDef), player: player, enemy: enemy, log: [], applied: false
+      enemyId: enemyDef.id || 'custom_enemy', enemyDef: clone(enemyDef), player: player, enemy: enemy, ally: ally, log: [], applied: false
     };
+    if (ally) battle.allyDef = clone(opts.allyDef);
     addLog(battle, 'system', 'start', '试炼开始：' + player.name + ' 对阵 ' + enemy.title + '（' + enemy.race + '）。');
+    if (ally) addLog(battle, 'system', 'start', '助战同伴：' + ally.name + '（' + ally.title + '）加入试炼。');
     return battle;
   }
 
@@ -219,7 +230,7 @@
   function logAttack(battle, actorId, defender, part, hit, chance, result, power) {
     var attacker = battle[actorId];
     var actorLabel = actorId === 'player' ? '你' : attacker.name;
-    var targetLabel = actorId === 'player' ? defender.name + '的' + part : '你的' + part;
+    var targetLabel = defender.id === 'player' ? '你的' + part : defender.name + '的' + part;
     var weapon = Data.getWeapon(attacker.weaponName);
     var weaponLabel = weapon.name || attacker.weaponName;
     var verb = power ? '蓄力重击' : '挥动';
@@ -231,9 +242,9 @@
     addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。', { part: part, hit: true, chance: chance, damage: result.damage });
   }
 
-  function resolveAttack(battle, attackerId, aim, power) {
+  function resolveAttack(battle, attackerId, aim, power, targetId) {
     var attacker = battle[attackerId];
-    var defenderId = attackerId === 'player' ? 'enemy' : 'player';
+    var defenderId = targetId || (attacker && attacker.team === 'player' ? 'enemy' : 'player');
     var defender = battle[defenderId];
     if (!attacker || !defender || attacker.defeated || defender.defeated) return;
     var aimPart = (aim && aim !== 'random') ? aim : 'random';
@@ -252,12 +263,20 @@
     limb.status = getLimbStatus(limb.value, limb.max);
     result.before = before; result.after = limb.value; result.afterStatus = limb.status;
     logAttack(battle, attackerId, defender, part, true, chance, result, !!power);
-    if (before > 0 && limb.value <= 0) addLog(battle, attackerId, 'down', (attackerId === 'player' ? defender.name + '的' : '你的') + part + '被彻底击毁，失去机能。', { part: part });
+    if (before > 0 && limb.value <= 0) addLog(battle, attackerId, 'down', (defenderId === 'player' ? '你的' : defender.name + '的') + part + '被彻底击毁，失去机能。', { part: part });
     if (isDefeated(defender)) {
       defender.defeated = true;
-      battle.status = defenderId === 'enemy' ? 'victory' : 'defeat';
-      battle.turn = 'ended';
-      addLog(battle, defenderId === 'enemy' ? 'player' : 'enemy', defenderId === 'enemy' ? 'victory' : 'defeat', defenderId === 'enemy' ? defender.name + '倒下了。你赢下了这场试炼。' : '你眼前一黑，倒在了地上。');
+      if (defenderId === 'enemy') {
+        battle.status = 'victory';
+        battle.turn = 'ended';
+        addLog(battle, 'player', 'victory', defender.name + '倒下了。你赢下了这场试炼。');
+      } else if (defenderId === 'player') {
+        battle.status = 'defeat';
+        battle.turn = 'ended';
+        addLog(battle, 'enemy', 'defeat', '你眼前一黑，倒在了地上。');
+      } else if (defenderId === 'ally') {
+        addLog(battle, 'system', 'ally-down', defender.name + '倒下了，无法继续助战。');
+      }
     }
   }
 
@@ -285,12 +304,25 @@
     var roll = nextRandom(battle);
     if (roll < num(ai.guardChance, 0)) {
       e.guarding = true;
-      addLog(battle, 'enemy', 'guard', e.name + '稳住重心，架起防御姿势。\n下一回合你的命中率与伤害会降低。');
+      addLog(battle, 'enemy', 'guard', e.name + '稳住重心，架起防御姿势。\n下一回合' + (battle.ally && !battle.ally.defeated ? '你和同伴' : '你') + '的命中率与伤害会降低。');
       return;
     }
     var power = nextRandom(battle) < num(ai.heavyChance, 0);
     var aim = ai.aim || 'random';
-    resolveAttack(battle, 'enemy', aim, power);
+    var targetId = 'player';
+    if (battle.ally && !battle.ally.defeated && nextRandom(battle) < 0.45) targetId = 'ally';
+    resolveAttack(battle, 'enemy', aim, power, targetId);
+  }
+
+  // A companion always follows the player's action. This first 2v1 prototype uses a
+  // deliberately simple ally policy: one normal/heavy attack aimed mostly at the torso.
+  function allyTurn(battle) {
+    var a = battle.ally;
+    if (!a || a.defeated || battle.status !== 'active') return;
+    var ai = a.ai || {};
+    var power = nextRandom(battle) < num(ai.heavyChance, 0) * 0.5;
+    var aim = nextRandom(battle) < 0.65 ? '躯干' : 'random';
+    resolveAttack(battle, 'ally', aim, power, 'enemy');
   }
 
   function playerAction(inputBattle, action, aim) {
@@ -316,6 +348,7 @@
       b.player.counterReady = false;
       attemptFlee(b);
     }
+    if (b.status === 'active' && b.ally) allyTurn(b);
     if (b.status === 'active') {
       enemyTurn(b);
       b.player.guarding = false;
@@ -369,6 +402,17 @@
     if (injured.length) effects.push('战斗伤势：' + injured.join('、'));
     if (battle.status === 'defeat') effects.push('战败昏迷：试炼失利，需要救治与休养');
     state['当前状态效果'] = effects;
+    if (battle.ally && battle.allyDef && Number.isInteger(battle.allyDef.relationIndex) && Array.isArray(state['人际关系'])) {
+      var rel = state['人际关系'][battle.allyDef.relationIndex];
+      if (rel && typeof rel === 'object') {
+        rel['战斗状态'] = {
+          '健康值': (battle.ally.defeated ? 0 : healthPercent(battle.ally)).toFixed(1) + '%',
+          '状态': battle.ally.defeated ? '倒下' : '可行动',
+          '最近试炼': resultLabel(battle.status),
+          '部位': PART_ORDER.map(function(p) { var l = battle.ally.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max; }).join('；')
+        };
+      }
+    }
     return state;
   }
 
@@ -377,16 +421,22 @@
   function formatReport(battle) {
     if (!battle) return '';
     var lines = ['【战斗记录 · 试炼场】', '对手：' + battle.enemy.name + '（' + battle.enemy.race + '）', '结果：' + resultLabel(battle.status) + ' · 共 ' + battle.roundsPlayed + ' 回合', '', '战斗经过：'];
+    if (battle.ally) lines.splice(2, 0, '助战同伴：' + battle.ally.name + '（' + battle.ally.title + '）');
     battle.log.forEach(function(entry) { lines.push('· ' + entry.text.replace(/\n/g, ' ')); });
     var after = PART_ORDER.map(function(p) { var l = battle.player.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
     lines.push('', '战后状态：健康 ' + (battle.status === 'defeat' ? '0.0' : healthPercent(battle.player).toFixed(1)) + '/100.0');
     lines.push(after);
+    if (battle.ally) {
+      var allyAfter = PART_ORDER.map(function(p) { var l = battle.ally.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
+      lines.push('同伴状态：' + battle.ally.name + ' 健康 ' + (battle.ally.defeated ? '0.0' : healthPercent(battle.ally).toFixed(1)) + '/100.0');
+      lines.push(allyAfter);
+    }
     return lines.join('\n');
   }
 
   return {
     VERSION: 'combat-prototype-0.1', PARTS: PART_ORDER.slice(), VITAL_PARTS: VITAL_PARTS.slice(),
-    getLimbStatus: getLimbStatus, isDefeated: isDefeated, unitFromState: unitFromState, unitFromEnemy: unitFromEnemy,
+    getLimbStatus: getLimbStatus, isDefeated: isDefeated, unitFromState: unitFromState, unitFromEnemy: unitFromEnemy, unitFromAllyDef: unitFromAllyDef,
     createBattle: createBattle, createBattleWithEnemyDef: createBattleWithEnemyDef, playerAction: playerAction, previewHitChance: previewHitChance, previewFleeChance: function(battle) { return Math.round(fleeChanceFor(battle) * 100); },
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY

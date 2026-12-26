@@ -106,6 +106,51 @@
     return def;
   }
 
+  // ---- stage 2C bridge: turn an existing friendly relationship into an optional battle companion ----
+  function companionCandidates(state) {
+    var rels = state && Array.isArray(state['人际关系']) ? state['人际关系'] : [];
+    var out = [];
+    rels.forEach(function(r, index) {
+      if (!r || typeof r !== 'object' || !r['姓名']) return;
+      var type = String(r['关系类型'] || '');
+      var text = String(r['姓名'] || '') + ' ' + String(r['描述'] || '').slice(0, 120);
+      if (!/同伴|队友|伙伴/.test(type)) return;
+      if (/宠物|骨犬|驮牛|驮兽|公牛|战犬|动物/.test(type + ' ' + text)) return;
+      out.push({ index: index, name: String(r['姓名']), relationType: type, bio: clip(r['描述'], 90) });
+    });
+    return out;
+  }
+
+  function clip(s, max) { return String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max); }
+
+  function companionFromRelation(relation, options) {
+    options = options || {};
+    if (!relation || typeof relation !== 'object' || !relation['姓名']) throw new Error('无效的助战同伴关系');
+    var index = Number.isInteger(options.relationIndex) ? options.relationIndex : 0;
+    var name = clip(relation['姓名'], 30);
+    var relType = clip(relation['关系类型'], 16) || '同伴';
+    var desc = String(relation['描述'] || '');
+    var text = name + ' ' + desc;
+    var tier = (/老兵|精锐|队长|赏金猎人|剑士|战士|能力约\s*20/.test(text)) ? 2 : 1;
+    var seed = options.seed !== undefined ? normalizeSeed(options.seed) : normalizeSeed('companion:' + index + ':' + name);
+    var rng = rngFor(seed);
+    var pool = ARCHETYPES.filter(function(a) { return a.tier === tier; });
+    var chosen = /老兵/.test(text) ? pool.filter(function(a) { return a.id === 'shek_exile'; })[0] || pool[0] : pool[rng.int(0, pool.length - 1)];
+    var def = generate({ seed: seed, tier: tier, archetypeId: chosen.id });
+    def.id = 'ally-' + index + '-' + seed.toString(36);
+    def.name = name;
+    def.title = '助战 · ' + relType;
+    if (options.playerRace && Data.RACES[options.playerRace]) def.race = options.playerRace;
+    def.description = '来自当前人际关系的助战同伴。' + (clip(desc, 180) || '与你并肩作战的可靠搭档。');
+    def.generatedBy = 'companion';
+    def.relationIndex = index;
+    def.originRelationType = relType;
+    def.archetypeTitle = chosen.title;
+    var valid = validate(def);
+    if (!valid.ok) throw new Error('助战同伴定义未通过校验：' + valid.errors.join('；'));
+    return def;
+  }
+
   function validate(def) {
     var errors = [];
     if (!def || typeof def !== 'object') return { ok: false, errors: ['定义不是对象'] };
@@ -127,5 +172,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, normalizeSeed: normalizeSeed };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation };
 });
