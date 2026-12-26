@@ -128,7 +128,7 @@
     var battle = {
       version: 1, id: 'active_battle', battleId: 'battle_' + seed.toString(36), sessionId: opts.sessionId || null,
       seed: seed, rngState: seed | 0, round: 1, roundsPlayed: 0, status: 'active', turn: 'player',
-      enemyId: enemyDef.id || 'custom_enemy', player: player, enemy: enemy, log: [], applied: false
+      enemyId: enemyDef.id || 'custom_enemy', enemyDef: clone(enemyDef), player: player, enemy: enemy, log: [], applied: false
     };
     addLog(battle, 'system', 'start', '试炼开始：' + player.name + ' 对阵 ' + enemy.title + '（' + enemy.race + '）。');
     return battle;

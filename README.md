@@ -24,6 +24,7 @@
 - **地图**：读取 MVU 中的当前位置和 `人际关系[*].位置`，显示当前地点的 NPC、外貌与想法。
 - **1v1 回合制战斗原型（本地实验分支）**：在「战斗原型」页用当前角色挑战 3 个本地预设对手，可随机/指定部位攻击、重击、防守蓄势、撤离；武器/护甲数据改为从公开在线 Kenshi Wiki 逐项抓取并固化的快照（480 条武器变体、238 条护甲/衣物记录，附带来源 commit 与 MIT 许可），规则参考在线伤害/护甲/穿甲资料后在本地简化并调平衡。结果写回 MVU 与存档，并生成战斗记录供后续剧情参考。详见 [docs/combat-prototype.md](docs/combat-prototype.md)。此功能尚未上线，原型数值不是原版 Kenshi 精确公式。
   - 试炼场内置**仅本机**的试玩统计（胜负/回合/各行动使用次数/对手战绩，localStorage，不上传），用来验证玩法是否好玩；可随时清除。
+  - **本地 NPC 生成器（阶段 2A）**：5 个原型模板（拾荒学徒 / 沙原游民 / 沙克流亡剑士 / 蜂巢流浪猎手 / 锈骨巡哨）× 3 个难度，可生成带种子、可复现、通过在线装备库校验的新对手。当前是本地程序化生成，还不是 LLM 自由生成。
 - **SillyTavern 风格预设**：提示词分块启停、排序、单独编辑，采样参数随预设保存；内置标准预设不可覆盖，支持副本、导入导出 ST Chat Completion 风格 JSON。
 - **SillyTavern 风格世界书**：关键词、辅助关键词、常驻/停用、顺序、概率、正文预览与完整内容；支持 ST World Info JSON 和 Character Book 导入、导出。
 - **本地存档**：IndexedDB 保存所有会话与变量快照，支持读取、切换、删除、导入和导出。
@@ -114,9 +115,10 @@ node tests/mvu-test.js
 node tests/preset-test.js
 node tests/game-feature-test.js
 node tests/combat-test.js
+node tests/combat-npc-test.js
 ```
 
-四套测试分别覆盖 MVU 引擎与开局数据、SillyTavern 风格预设模型、静态数据与界面契约、战斗数据库/1v1引擎与平衡模拟。
+五套测试分别覆盖 MVU 引擎与开局数据、SillyTavern 风格预设模型、静态数据与界面契约、战斗数据库/1v1引擎与平衡模拟、本地 NPC 生成器的确定性与合法性。
 
 ## 项目结构
 
@@ -131,6 +133,7 @@ kenshi-terminal/
 │   ├── kenshi-presets.js    # SillyTavern 风格提示词预设模型
 │   ├── kenshi-combat-data.js # 在线 Wiki 快照归一化：武器、护甲、种族受击权重、预设对手
 │   ├── kenshi-combat.js     # 1v1 回合制纯函数引擎与结算写回
+│   ├── kenshi-combat-npc.js # 阶段 2A：本地程序化 NPC 挑战者生成器（数据校验）
 │   └── app.js               # 页面控制、状态、提示词装配、AI 请求与存档
 ├── tests/                   # Node 测试
 ├── docs/combat-prototype.md # 战斗原型设计、规则、模拟结果与后续阶段

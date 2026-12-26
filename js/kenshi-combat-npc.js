@@ -1,0 +1,131 @@
+/* =================================================================================
+   KenshiCombatNpc — local procedural NPC challenger generator (prototype stage 2a)
+   Pure, deterministic, data-validated. Every equipment choice resolves to the online
+   wiki snapshot in kenshi-combat-data.js. This is NOT LLM-generated narrative yet;
+   it is the local, reproducible baseline that future AI NPC generation can replace.
+   ================================================================================= */
+(function(root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'));
+  else root.KenshiCombatNpc = factory(root.KenshiCombatData);
+})(typeof self !== 'undefined' ? self : this, function(Data) {
+  'use strict';
+  if (!Data) throw new Error('KenshiCombatNpc requires KenshiCombatData');
+  var VERSION = 'npc-generator-0.1';
+  var TIER_LABEL = { 1: '入门', 2: '有挑战', 3: '高难' };
+  var WEAPON_NAMES = ['Iron Club', 'Iron Stick', 'Katana', 'Nodachi', 'Wakizashi', 'Ringed Sabre', 'Short-Cleaver', 'Mercenary Club', 'Staff'];
+
+  // Gear entries are canonical online record ids. They are resolved to display names at generation time.
+  var ARCHETYPES = [
+    {
+      id: 'scrap_apprentice', title: '拾荒学徒', names: ['灰耳·阿砾', '小疤·七斤', '沙眼·木棘', '瘦狼·阿麦'], tier: 1, race: '绿原之子',
+      attrs: { '力量': 3, '敏捷': 3, '韧性': 2, '感知': 3, '智力': 2, '魅力': 2 }, skills: { '近战攻击': 2, '近战防御': 2, '闪避': 3, '奔跑': 4, '武术': 1, '急救': 1 },
+      ai: { aim: 'random', heavyChance: 0.12, guardChance: 0.06 }, gear: [
+        { weapon: 'iron-club--rusted-junk', armors: ['rag-shirt--shoddy'] },
+        { weapon: 'short-cleaver--rusting-blade', armors: ['rag-shirt--shoddy'] },
+        { weapon: 'wakizashi--old-refitted-blade', armors: ['dyed-robes--standard'] }
+      ], flavor: ['刚从废墟里爬出来，满身尘土，只想抢走你手里的食物。', '饿得两眼发直，手里的破铁却握得很紧。', '在垃圾堆边上长大，知道怎样用最便宜的武器换命。']
+    },
+    {
+      id: 'dust_nomad', title: '沙原游民', names: ['沙棘·褐袍', '砾沙·独眼', '枯麦·伊萨', '灰烬·阿图'], tier: 1, race: '焦土之子',
+      attrs: { '力量': 3, '敏捷': 4, '韧性': 2, '感知': 3, '智力': 2, '魅力': 3 }, skills: { '近战攻击': 3, '近战防御': 2, '闪避': 3, '奔跑': 4, '武术': 1, '急救': 1 },
+      ai: { aim: 'random', heavyChance: 0.15, guardChance: 0.07 }, gear: [
+        { weapon: 'iron-stick--rusting-blade', armors: ['rag-shirt--shoddy'] },
+        { weapon: 'short-cleaver--rusting-blade', armors: ['dyed-robes--standard'] },
+        { weapon: 'iron-club--rusting-blade', armors: ['leather-vest--shoddy'] }
+      ], flavor: ['沙暴里走散的旅人，把每位陌生人都当成追兵。', '在大沙漠靠拾荒活了下来，眼神比刀还冷。', '背着一只空水囊，开口前先掂量你的武器。']
+    },
+    {
+      id: 'shek_exile', title: '沙克流亡剑士', names: ['裂角·拉兹', '断牙·格鲁', '红沙·乌拉', '铁颚·库克'], tier: 2, race: '沙克族',
+      attrs: { '力量': 5, '敏捷': 3, '韧性': 5, '感知': 3, '智力': 3, '魅力': 3 }, skills: { '近战攻击': 3, '近战防御': 2, '闪避': 2, '奔跑': 3, '武术': 2, '急救': 1 },
+      ai: { aim: '躯干', heavyChance: 0.20, guardChance: 0.08 }, gear: [
+        { weapon: 'short-cleaver--refitted-blade', armors: ['armoured-rags--shoddy', 'samurai-clothpants--standard'] },
+        { weapon: 'ringed-sabre--old-refitted-blade', armors: ['armoured-rags--shoddy', 'leather-vest--shoddy'] },
+        { weapon: 'katana--catun-no-1', armors: ['leather-shirt--standard', 'samurai-clothpants--standard'] }
+      ], flavor: ['在沙克王国输掉了一场决斗，从此不再提自己的氏族。', '盔甲上的漆早已磨掉，只剩一柄保养得很好的刀。', '背负屈辱的流亡者，把每一场试炼都当作洗刷耻辱的机会。']
+    },
+    {
+      id: 'hive_stalker', title: '蜂巢流浪猎手', names: ['细足·喀', '灰翅·缇', '无声·伊克', '薄壳·莫'], tier: 2, race: '蜂巢族兵蜂',
+      attrs: { '力量': 7, '敏捷': 6, '韧性': 4, '感知': 4, '智力': 2, '魅力': 2 }, skills: { '近战攻击': 6, '近战防御': 5, '闪避': 4, '奔跑': 4, '武术': 2, '急救': 1 },
+      ai: { aim: 'random', heavyChance: 0.12, guardChance: 0.10 }, gear: [
+        { weapon: 'wakizashi--old-refitted-blade', armors: ['assassins-rags--standard', 'leather-turtleneck--standard'] },
+        { weapon: 'ninja-blade--refitted-blade', armors: ['assassins-rags--standard', 'leather-vest--standard'] },
+        { weapon: 'short-cleaver--refitted-blade', armors: ['armoured-rags--standard', 'samurai-clothpants--standard'] }
+      ], flavor: ['离开蜂巢的异类，动作轻得几乎听不见。', '避开了族群的视线，在废土上靠自己狩猎。', '薄甲之下是紧绷的肢体，出手快得像本能。']
+    },
+    {
+      id: 'skeleton_watch', title: '锈骨巡哨', names: ['旧哨 MK-3', '锈钟-07', '灰骨·零九', '残灯·MK-2'], tier: 3, race: '骨人',
+      attrs: { '力量': 8, '敏捷': 4, '韧性': 10, '感知': 6, '智力': 4, '魅力': 1 }, skills: { '近战攻击': 5, '近战防御': 5, '闪避': 2, '奔跑': 3, '武术': 2, '急救': 1 },
+      ai: { aim: 'random', heavyChance: 0.20, guardChance: 0.10 }, gear: [
+        { weapon: 'iron-club--catun-no-2', armors: ['samurai-armour--high', 'samurai-clothpants--standard'] },
+        { weapon: 'mercenary-club--catun-no-1', armors: ['samurai-armour--high'] },
+        { weapon: 'staff--catun-no-2', armors: ['dustcoat--specialist'] }
+      ], flavor: ['被遗忘了几个世纪的哨兵，仍在执行早已失效的命令。', '关节锈得咯吱作响，铁盔下两点红光却从未熄灭。', '它不记得守卫谁，只知道不能让陌生人通过。']
+    }
+  ];
+
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+  function rngFor(seed) {
+    var state = (Number(seed) >>> 0) || 1;
+    function next() { state = (state + 0x6D2B79F5) | 0; var t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+    return { next: next, pick: function(arr) { return arr[Math.floor(next() * arr.length) % arr.length]; }, int: function(a, b) { return a + Math.floor(next() * (b - a + 1)); } };
+  }
+  function normalizeSeed(seed) { if (typeof seed === 'number' && Number.isFinite(seed)) return seed >>> 0; if (seed !== undefined && seed !== null) { var h = 2166136261; String(seed).split('').forEach(function(ch) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }); return h >>> 0; } return (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0; }
+  function weaponName(id) { var w = Data.getWeapon(id); if (!w || w.missing) throw new Error('NPC 武器不在在线数据库：' + id); return w.name; }
+  function armorName(id) { var a = Data.getArmor(id); if (!a) throw new Error('NPC 护甲不在在线数据库：' + id); return a.name; }
+  function jitter(rng, n, amount) { return Math.max(1, Math.round(n + (amount ? rng.int(-amount, amount) : 0))); }
+
+  function generate(options) {
+    options = options || {};
+    var seed = normalizeSeed(options.seed);
+    var rng = rngFor(seed);
+    var tier = options.tier === 1 || options.tier === 2 || options.tier === 3 ? Number(options.tier) : rng.int(1, 3);
+    var pool = ARCHETYPES.filter(function(a) { return a.tier === tier; });
+    var arche = options.archetypeId ? ARCHETYPES.filter(function(a) { return a.id === options.archetypeId; })[0] : rng.pick(pool);
+    if (!arche || arche.tier !== tier) arche = rng.pick(pool);
+    var gear = rng.pick(arche.gear);
+    var variance = tier === 1 ? 1 : (tier === 2 ? 1 : 0);
+    var attrs = {}, skills = {};
+    Object.keys(arche.attrs).forEach(function(k) { attrs[k] = jitter(rng, arche.attrs[k], variance); });
+    Object.keys(arche.skills).forEach(function(k) { skills[k] = jitter(rng, arche.skills[k], variance); });
+    var armorDisplay = gear.armors.map(armorName);
+    var weaponDisplay = weaponName(gear.weapon);
+    var flavor = rng.pick(arche.flavor);
+    var ai = clone(arche.ai);
+    ai.heavyChance = Math.round(clamp(ai.heavyChance + (rng.next() - 0.5) * 0.06, 0.05, 0.35) * 100) / 100;
+    ai.guardChance = Math.round(clamp(ai.guardChance + (rng.next() - 0.5) * 0.04, 0.02, 0.20) * 100) / 100;
+    var def = {
+      id: 'gen-' + arche.id + '-' + seed.toString(36), name: rng.pick(arche.names), title: arche.title, race: arche.race,
+      threat: tier, difficultyLabel: TIER_LABEL[tier], weapon: weaponDisplay, armors: armorDisplay,
+      attributes: attrs, skills: skills, ai: ai,
+      description: flavor + ' 本地生成挑战者：' + weaponDisplay + '，护甲：' + (armorDisplay.join('、') || '无') + '。',
+      generated: true, generatorVersion: VERSION, generatorSeed: seed, archetypeId: arche.id
+    };
+    var valid = validate(def);
+    if (!valid.ok) throw new Error('生成的 NPC 未通过数据校验：' + valid.errors.join('；'));
+    return def;
+  }
+
+  function validate(def) {
+    var errors = [];
+    if (!def || typeof def !== 'object') return { ok: false, errors: ['定义不是对象'] };
+    if (!def.id) errors.push('缺少 id');
+    if (!def.name) errors.push('缺少 name');
+    if (!Data.RACES[def.race]) errors.push('未知种族：' + def.race);
+    var w = Data.getWeapon(def.weapon);
+    if (!w || w.missing) errors.push('武器无法解析：' + def.weapon);
+    var a = Array.isArray(def.armors) ? def.armors : [];
+    if (def.armors && !Array.isArray(def.armors)) errors.push('armors 必须是数组');
+    a.forEach(function(name) { if (!Data.getArmor(name)) errors.push('护甲无法解析：' + name); });
+    if (a.length > 7) errors.push('护甲槽过多');
+    ['力量', '敏捷', '韧性', '感知', '智力', '魅力'].forEach(function(k) { if (!Number.isFinite(Number(def.attributes && def.attributes[k])) || Number(def.attributes[k]) < 1 || Number(def.attributes[k]) > 100) errors.push('属性无效：' + k); });
+    ['近战攻击', '近战防御', '闪避', '武术', '奔跑'].forEach(function(k) { if (!Number.isFinite(Number(def.skills && def.skills[k])) || Number(def.skills[k]) < 1 || Number(def.skills[k]) > 100) errors.push('技能无效：' + k); });
+    if ([1, 2, 3].indexOf(def.threat) === -1) errors.push('threat 必须为 1~3');
+    var ai = def.ai || {};
+    if (ai.aim && ai.aim !== 'random' && !Data.LIMB_ORDER.includes(ai.aim)) errors.push('AI aim 无效');
+    ['heavyChance', 'guardChance'].forEach(function(k) { if (ai[k] !== undefined && (!Number.isFinite(Number(ai[k])) || Number(ai[k]) < 0 || Number(ai[k]) > 1)) errors.push('AI 概率无效：' + k); });
+    return { ok: errors.length === 0, errors: errors };
+  }
+
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, normalizeSeed: normalizeSeed };
+});

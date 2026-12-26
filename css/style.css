@@ -1083,6 +1083,26 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-stats-actions > span:not(.bsa-label) { background: rgba(0,0,0,.18); border: 1px solid var(--border-dim); border-radius: 2px; padding: 1px 5px; font-family: var(--mono); font-size: .65rem; }
 .battle-stats-clear { margin-left: auto; }
 .battle-stats-note { color: var(--text-dim); font-size: .63rem; line-height: 1.7; margin-top: 5px; }
+.battle-generated { margin-top: 14px; border-left: 3px solid var(--accent); background: linear-gradient(150deg, #26211c, #1b1612); }
+.battle-generated.generated-ready { border-left-color: var(--accent); }
+.battle-generated.generated-ready.threat-2 { border-left-color: var(--yellow); }
+.battle-generated.generated-ready.threat-3 { border-left-color: var(--red); }
+.battle-generated-desc { color: var(--text-secondary); font-size: .79rem; line-height: 1.8; margin: 3px 0 8px; }
+.battle-generate-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0; }
+.battle-generated-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(175px, .26fr); gap: 14px; align-items: center; margin-top: 4px; }
+.battle-generated-info { min-width: 0; }
+.battle-generated-name { font-family: var(--mono); font-size: 1.15rem; color: #f1d1a5; font-weight: 700; margin-top: 2px; }
+.battle-generated-title { color: var(--text-dim); font-family: var(--mono); font-size: .68rem; margin-top: 2px; }
+.battle-generated-stats { color: var(--text-secondary); font-size: .72rem; line-height: 1.75; margin-top: 4px; }
+.battle-generated-stats b { color: var(--text); font-family: var(--mono); font-weight: 500; }
+.battle-generated-valid { color: var(--green); font-family: var(--mono); font-size: .65rem; margin-top: 3px; }
+.battle-generated-controls { display: flex; flex-direction: column; align-items: stretch; gap: 7px; }
+.battle-generated-controls .btn-row { gap: 4px; }
+.battle-generated-controls .btn { font-size: .69rem; padding: 5px 8px; }
+@media (max-width: 980px) {
+  .battle-generated-body { grid-template-columns: 1fr; }
+  .battle-generated-controls { align-items: flex-start; }
+}
 @media (max-width: 980px) {
   .battle-lobby-grid { grid-template-columns: 1fr; }
   .battle-field { grid-template-columns: 1fr; }

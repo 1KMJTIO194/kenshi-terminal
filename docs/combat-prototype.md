@@ -114,6 +114,19 @@ python -m http.server 8080
 - `KENSHI_MVU_RULES` 要求后续 AI 把记录当既成事实，不得无代价复活/重掷。
 - IndexedDB `battles`（DB_VERSION 2）逐回合持久化；`applied:true` 后结果不会重复应用；回剧情才清记录。
 
+## 阶段 2A：本地 NPC 生成器（从固定三预设走向可变对手）
+
+新增 [js/kenshi-combat-npc.js](../js/kenshi-combat-npc.js) 与大厅的「本地 NPC 生成器 · 原型 0.1」：
+
+- **5 个原型模板**：拾荒学徒（入门）、沙原游民（入门）、沙克流亡剑士（有挑战）、蜂巢流浪猎手（有挑战）、锈骨巡哨（高难）。每个模板有独立种族、名字池、属性技能、AI 倾向、装备池与氛围描述。
+- **确定性生成**：`generate({seed,tier})` 对同一种子/难度返回同一名 NPC；输出含 `generatorSeed`、`generatorVersion` 以便复现。
+- **在线装备校验**：武器/护甲不是随机字符串，而是从 `kenshi-combat-data.js` 的在线快照按 record id 选择后再解析成标准名；`validate(def)` 校验种族、武器、护甲、六维属性、五项技能、威胁级与 AI 概率。非法定义不会开始战斗。
+- **难度按钮**：大厅可分别生成「入门 / 有挑战 / 高难」新对手；当前候选保存在 localStorage `kenshi_generated_npc_v1`。点击「挑战这名生成对手」后通过 `createBattleWithEnemyDef` 开战；战斗记录同时保存完整 `enemyDef` 快照，因此**生成对手可以「再战此对手」**，刷新后也能恢复。
+- **平衡抽样**（初始流浪者、固定种子 ×80 生成种子，仅为工程参照）：入门模板瞄准躯干约 89% 胜；有挑战层用防守蓄势→重击约 57% 胜；高难层同策略约 26%。不同模板是不同曲线：例如沙克流亡剑士偏硬、蜂巢猎手更脆更快。
+- **测试**：[tests/combat-npc-test.js](../tests/combat-npc-test.js) 覆盖 3 级 × 240 个种子确定性/合法性/多样性、非法定义拒绝、引擎集成、战斗快照往返与难度抽样。
+
+**边界**：这是“本地程序化 NPC 生成”，还不是 LLM 根据世界观/剧情自由生成人物。它先为后续 AI 生成提供可验证的数据骨架、装备池与安全回退。下一步才是让 AI 生成符合此 schema 的 NPC（并接入人际关系/队伍）。
+
 ## 好玩性验证（固定种子模拟，仅工程指标）
 
 测试：[tests/combat-test.js](../tests/combat-test.js)。下表为在线数据+最终调参后，以固定种子 ×120 局（初始流浪者：全属性 1，Iron Club · Rusted Junk，Rag Loincloth）：
@@ -132,7 +145,7 @@ python -m http.server 8080
 
 ## 本轮刻意没做 / 后续
 
-- AI 生成 NPC、按地点/势力组装备（当前 3 个固定预设；`createBattleWithEnemyDef` 是预留接入点）。
+- AI 自由生成 NPC、按地点/势力组装备（当前已有 3 固定预设 + 5 模板的本地程序化生成器；LLM 生成尚未实现）。
 - 多人队伍、多敌人、队友 AI、NPC 背包经济。
 - 对话、交易、招募、偷窃、威胁、比武等更多角色交互。
 - 原版 Kenshi 实时暂停、距离、攻击动作帧、完整武器技能类别、出血/感染/义肢/医疗。
