@@ -2553,12 +2553,15 @@
       var tone = C.isPartDisabled(unit, part) ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
       return '<div class="battle-limb ' + tone + '"><span class="bl-name">' + esc(part) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div><span class="bl-state">' + esc(limb.status) + '</span></div>';
     }).join('');
+    var collapseLine = C.vitalCollapseThreshold(unit.attributes['韧性']);
+    var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';
     var badges = '';
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
     return '<div class="battle-unit ' + side + (unit.defeated ? ' defeated' : '') + '">' +
       '<div class="battle-unit-head"><div><div class="battle-unit-name">' + esc(unit.name) + '</div><div class="battle-unit-sub">' + esc(unit.race) + (unit.title ? ' · ' + esc(unit.title) : '') + '</div></div><div class="battle-unit-flags">' + badges + '</div></div>' +
       '<div class="battle-health"><span>综合生命状态</span><div class="battle-health-track"><div class="battle-health-fill" style="width:' + Math.max(0, Math.min(100, hp)).toFixed(1) + '%;"></div><b>' + hp.toFixed(0) + '%</b></div></div>' +
       '<div class="battle-limb-grid">' + limbs + '</div>' +
+      collapseHtml +
       '<div class="battle-gear"><div><span>武器 · 在线图鉴</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div>' +
       '<div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + '</div>' +
       '<div class="battle-stat-line">力量 ' + esc(unit.attributes['力量']) + ' · 敏捷 ' + esc(unit.attributes['敏捷']) + ' · 韧性 ' + esc(unit.attributes['韧性']) + ' · 近战攻击 ' + esc(unit.skills['近战攻击']) + ' · 闪避 ' + esc(unit.skills['闪避']) + ' · 近战防御 ' + esc(unit.skills['近战防御']) + '</div>' +

@@ -166,7 +166,10 @@ assert.ok(next['当前状态效果'].some(e => e.startsWith('战斗伤势：')))
 assert.ok(next['当前状态效果'].join('|').includes('头部受伤'));
 const report = C.formatReport(victory);
 assert.ok(report.includes('【战斗记录 · 试炼场】') && report.includes('结果：胜利') && report.includes('共 15 回合'));
-assert.ok(report.includes('被近战防御格挡（命中率 21%；近战攻击 1 对 近战防御 2）') && report.includes('铁棒 · 生锈的垃圾'), 'combat report uses Chinese names and states which defense skill blocked the attack');
+assert.ok(report.includes('战斗经过：（经历了一场战斗）') && !report.includes('你挥动「'), 'story report is concise and leaves the per-blow play-by-play in battle.log');
+assert.ok(report.includes('我方 · 测试者：健康 69.7/100.0') && report.includes('敌方 · 饥饿土匪·灰牙：健康 82.9/100.0') && report.includes('重要部位昏迷线：我方 -10.75；敌方 -11.5'), 'post-battle report includes both sides health/parts and their own toughness-based collapse thresholds');
+assert.ok(appSrc.includes('battle-collapse-line') && appSrc.includes('C.vitalCollapseThreshold(unit.attributes') && appSrc.includes('任一处 ≤ 昏迷线才昏迷'), 'battle unit cards display the per-unit vital collapse line');
+assert.ok(victory.log.some(e => e.text.includes('被近战防御格挡（命中率 21%；近战攻击 1 对 近战防御 2）') && e.text.includes('铁棒 · 生锈的垃圾')), 'detailed battle.log still uses Chinese names and states which defense skill blocked the attack');
 
 const weak = makeState('绿原之子', '铁棒 - 制造者未知', { '裤子': '破烂缠腰布' });
 D.LIMB_ORDER.forEach(p => { weak['身体部位状态'][p].value = 40; });

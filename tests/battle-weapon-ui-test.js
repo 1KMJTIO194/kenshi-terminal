@@ -54,7 +54,9 @@ for (let i = 0; i < 20 && hitBattle.status === 'active' && !hitLogged; i++) {
   hitLogged = hitBattle.log.filter(e => e.actor === 'player' && e.hit && e.text.includes('本次伤害使用武器技能：军刀 1')).slice(-1)[0] || null;
 }
 assert.ok(hitLogged, 'actual hit log reports which weapon skill was used for damage');
-assert.ok(C.formatReport(hitBattle).includes('本次伤害使用武器技能：军刀 1'));
+const conciseReport = C.formatReport(hitBattle);
+assert.ok(conciseReport.includes('战斗经过：（经历了一场战斗）') && !conciseReport.includes('本次伤害使用武器技能：'), 'story report is concise; detailed weapon-skill line stays in battle.log');
+assert.ok(conciseReport.includes('我方 · ') && conciseReport.includes('敌方 · ') && conciseReport.includes('重要部位昏迷线：我方 '), 'concise report keeps both sides post-battle status and thresholds');
 // A different weapon switches the active skill name/value immediately (same state, weapon slot changed).
 let katana = clone(s); katana['装备状态']['武器']['主武器'] = '武士刀 · 开顿废品大师2'; katana['装备状态']['武器']['当前使用'] = '武士刀 · 开顿废品大师2'; setSkill(katana, '武士刀', 7);
 const ku = C.unitFromState(katana);

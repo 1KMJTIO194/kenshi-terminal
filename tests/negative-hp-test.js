@@ -73,6 +73,19 @@ assert.strictEqual(C.isDefeated(allLimbsGone), true, 'all four disabled limbs le
 assert.strictEqual(C.isDefeated(unit({ '左臂': -103 }, 100)), false);
 assert.strictEqual(C.isPartDisabled(unit({ '左臂': -100 }, 100), '左臂'), false, 'exactly -max is not disabled');
 
+// Reported 44-round fight: enemy was badly hurt but never crossed its own unconsciousness line.
+// At toughness 1 the collapse line is -10.75; head -6 / torso -2 / abdomen -4 are "重伤" but still awake.
+const hurtEnemy = unit({ '头部': -6, '躯干': -2, '腹部': -4, '左臂': -6, '左腿': -46, '右腿': 72, '右臂': 100 }, 1);
+assert.strictEqual(C.getLimbStatus(-6, 100, '头部', 1), '重伤');
+assert.strictEqual(C.getLimbStatus(-4, 100, '腹部', 1), '重伤');
+assert.strictEqual(C.vitalCollapseThreshold(1), -10.75);
+assert.strictEqual(C.isDefeated(hurtEnemy), false, '负值重伤 but above toughness collapse threshold is not unconscious');
+const justKnockedOut = unit({ '头部': -6, '躯干': -11, '腹部': -4 }, 1);
+assert.strictEqual(C.isDefeated(justKnockedOut), true);
+assert.strictEqual(C.getLimbStatus(-11, 100, '躯干', 1), '昏迷');
+assert.strictEqual(C.isDefeated(unit({ '躯干': -11 }, 2)), false, 'toughness 2 moves collapse line to -11.5');
+assert.strictEqual(C.isDefeated(unit({ '躯干': -12 }, 2)), true);
+
 // Actual engine: damage overflows past -max (no lower clamp). 20 - 145 = -125, immediately marking death.
 let b = C.createBattle(highState(), 'hungry_bandit', { seed: 1 });
 b.enemy.limbs['躯干'].value = 20; b.enemy.limbs['躯干'].status = '受伤';

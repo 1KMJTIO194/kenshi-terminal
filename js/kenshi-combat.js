@@ -567,17 +567,22 @@
 
   function formatReport(battle) {
     if (!battle) return '';
-    var lines = ['【战斗记录 · 试炼场】', '对手：' + battle.enemy.name + '（' + battle.enemy.race + '）', '结果：' + resultLabel(battle.status) + (battle.lethal ? ' · 当场死亡' : '') + ' · 共 ' + battle.roundsPlayed + ' 回合', '', '战斗经过：'];
+    var lines = ['【战斗记录 · 试炼场】', '对手：' + battle.enemy.name + '（' + battle.enemy.race + '）', '结果：' + resultLabel(battle.status) + (battle.lethal ? ' · 当场死亡' : '') + ' · 共 ' + battle.roundsPlayed + ' 回合', '', '战斗经过：（经历了一场战斗）'];
     if (battle.ally) lines.splice(2, 0, '助战同伴：' + battle.ally.name + '（' + battle.ally.title + '）');
-    battle.log.forEach(function(entry) { lines.push('· ' + entry.text.replace(/\n/g, ' ')); });
-    var after = PART_ORDER.map(function(p) { var l = battle.player.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
-    lines.push('', '战后状态：健康 ' + healthPercent(battle.player).toFixed(1) + '/100.0');
-    lines.push(after);
-    if (battle.ally) {
-      var allyAfter = PART_ORDER.map(function(p) { var l = battle.ally.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
-      lines.push('同伴状态：' + battle.ally.name + ' 健康 ' + healthPercent(battle.ally).toFixed(1) + '/100.0');
-      lines.push(allyAfter);
+    function afterline(unit) {
+      return PART_ORDER.map(function(p) { var l = unit.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
     }
+    function thresholdOf(unit) { return Math.round(vitalCollapseThreshold(unit.attributes && unit.attributes['韧性']) * 100) / 100; }
+    lines.push('', '战后状态：');
+    lines.push('我方 · ' + battle.player.name + '：健康 ' + healthPercent(battle.player).toFixed(1) + '/100.0');
+    lines.push(afterline(battle.player));
+    lines.push('敌方 · ' + battle.enemy.name + '：健康 ' + healthPercent(battle.enemy).toFixed(1) + '/100.0');
+    lines.push(afterline(battle.enemy));
+    if (battle.ally) {
+      lines.push('同伴状态：' + battle.ally.name + ' · 健康 ' + healthPercent(battle.ally).toFixed(1) + '/100.0');
+      lines.push(afterline(battle.ally));
+    }
+    lines.push('重要部位昏迷线：我方 ' + thresholdOf(battle.player) + '；敌方 ' + thresholdOf(battle.enemy) + (battle.ally ? '；同伴 ' + thresholdOf(battle.ally) : '') + '（头部/躯干/腹部任何一处 ≤ 此值才昏迷；低于 −max 才死亡）');
     return lines.join('\n');
   }
 
