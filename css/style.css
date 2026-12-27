@@ -1441,3 +1441,9 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .story-summary-list { margin: 0; padding-left: 1.8em; color: var(--text-secondary); line-height: 1.75; font-size: .77rem; }
 .story-summary-list li { margin-bottom: 4px; padding-left: 2px; }
 .story-summary-list li::marker { color: var(--accent); font-family: var(--mono); }
+
+/* NPC combat-profile provenance and template metadata. */
+.npc-profile-source { display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px solid var(--border-dim); border-radius: 2px; font-size: .6rem; line-height: 1.55; vertical-align: baseline; white-space: nowrap; color: var(--text-dim); }
+.npc-profile-source.source-template { color: #b9d6ad; border-color: rgba(126,165,110,.48); background: rgba(126,165,110,.08); }
+.npc-profile-source.source-legacy, .npc-profile-source.source-estimated { color: #d7b585; border-color: rgba(199,151,89,.48); background: rgba(199,151,89,.08); }
+.npc-profile-provenance { margin: 6px 0 8px; padding: 5px 8px; border-left: 2px solid var(--border-accent, #8d7a5a); background: rgba(0,0,0,.14); color: var(--text-dim); font-size: .65rem; line-height: 1.65; }

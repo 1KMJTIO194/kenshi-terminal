@@ -42,6 +42,26 @@
     return '# 玩家称谓（本轮硬性校对）\n当前玩家角色的姓名是「' + playerName + '」。在正文和摘要里指代玩家时，必须完整使用这个姓名，或在与角色性别相符时使用“他/她”；禁止出现“讲的人”“讲话的人”“说话的人”“提问的人”“发问的人”“开口的人”“玩家”等代称。此前历史中若有这些旧代称，指的都是当前玩家，必须一律改称「' + playerName + '」。即使姓名像口语、误填或不合常理，也把它当作专名原样使用，不得自行改名。';
   }
 
+  function npcProfileOrigin(profile) {
+    var src = profile && profile.profileSource || '';
+    if (src === 'wiki-archetype-template') return {
+      kind: 'template', label: '设定模板 · ' + (profile.templateTitle || profile.templateId || ''),
+      detail: '档案来源：设定模板「' + (profile.templateTitle || profile.templateId || '') + '」。属性范围来自公开 Wiki 的该兵种统计；武器/护甲从本地装备库中的模板允许清单确定性生成。模板未覆盖的字段/装备有本地推定或省略，不代表每个原版实例的精确随机结果。'
+    };
+    if (src === 'legacy-relation-heuristic') return {
+      kind: 'legacy', label: '旧版本地推定',
+      detail: '档案来源：旧版本地推定。此档案在模板匹配上线前生成，已保留原数值与装备、不会自动重写；它们可能与人物描述或世界书设定不一致。'
+    };
+    if (src === 'local-estimated') return {
+      kind: 'estimated', label: '本地推定',
+      detail: '档案来源：本地推定。没有匹配到任何已知 NPC 原型模板；使用通用兜底模板，不代表设定中的真实数值与装备。'
+    };
+    if (src === 'trial-recruited') return { kind: 'trial', label: '试炼场招募原档', detail: '档案来源：试炼场生成并招募，保留那场战斗的原始数值与装备。' };
+    if (src === 'companion') return { kind: 'companion', label: '同伴原档案', detail: '档案来源：同伴系统沿用已有档案。' };
+    if (src === 'trial-generated') return { kind: 'trial', label: '试炼场生成', detail: '档案来源：试炼场本地生成。' };
+    return { kind: 'unknown', label: '已保存档案', detail: '档案来源未标记。' };
+  }
+
   function escJsStr(str) {
     return esc(String(str === undefined || str === null ? '' : str)
       .replace(/\\/g, '\\\\')
@@ -769,7 +789,7 @@
         if (Array.isArray(promptStat['人际关系'])) promptStat['人际关系'].forEach(function(r) {
           var p = r && r['战斗档案'];
           if (!p || !p.attributes || !p.attributes['力量']) return;
-          r['战斗档案摘要'] = '本地档案：健康' + (r['健康'] !== undefined ? r['健康'] : 100) + ' / 100 · 饱食' + (r['饱食'] !== undefined ? r['饱食'] : 250) + ' / 250（' + (window.KenshiNutrition ? window.KenshiNutrition.statusOf(Number(r['饱食'] !== undefined ? r['饱食'] : 250)).label : '') + '）；力量' + p.attributes['力量'] + ' 敏捷' + p.attributes['敏捷'] + ' 韧性' + p.attributes['韧性'] + ' 感知' + p.attributes['感知'] + ' 智力' + p.attributes['智力'] + ' 魅力' + p.attributes['魅力'] + '；近战攻击' + p.skills['近战攻击'] + ' 近战防御' + p.skills['近战防御'] + ' 躲闪' + (p.skills['躲闪'] !== undefined ? p.skills['躲闪'] : p.skills['闪避']) + ' 武术' + p.skills['武术'] + ' 潜行' + p.skills['潜行'] + ' 开锁' + p.skills['开锁'] + ' 偷窃' + p.skills['偷窃'] + ' 暗杀' + p.skills['暗杀'] + '；武器' + p.weapon + '；护甲' + ((p.armors || []).join('、') || '无') + '。';
+          r['战斗档案摘要'] = '本地档案：健康' + (r['健康'] !== undefined ? r['健康'] : 100) + ' / 100 · 饱食' + (r['饱食'] !== undefined ? r['饱食'] : 250) + ' / 250（' + (window.KenshiNutrition ? window.KenshiNutrition.statusOf(Number(r['饱食'] !== undefined ? r['饱食'] : 250)).label : '') + '）；力量' + p.attributes['力量'] + ' 敏捷' + p.attributes['敏捷'] + ' 韧性' + p.attributes['韧性'] + ' 感知' + p.attributes['感知'] + ' 智力' + p.attributes['智力'] + ' 魅力' + p.attributes['魅力'] + '；近战攻击' + p.skills['近战攻击'] + ' 近战防御' + p.skills['近战防御'] + ' 躲闪' + (p.skills['躲闪'] !== undefined ? p.skills['躲闪'] : p.skills['闪避']) + ' 武术' + p.skills['武术'] + ' 潜行' + p.skills['潜行'] + ' 开锁' + p.skills['开锁'] + ' 偷窃' + p.skills['偷窃'] + ' 暗杀' + p.skills['暗杀'] + '；武器' + p.weapon + '；护甲' + ((p.armors || []).join('、') || '无') + '；档案来源：' + npcProfileOrigin(p).label + '。';
           delete r['战斗档案'];
         });
       } catch (e) { promptStat = stat; }
@@ -803,6 +823,9 @@
         }
       }
       if (worldContext && worldContext.text && !worldContextInserted) { sysParts.push(worldContext.text); worldContextInserted = true; }
+      if (window.KenshiNpcTemplates) {
+        sysParts.push('# NPC 原型模板（仅用于本轮新增的普通类人NPC）\n新增普通人形关系时，如果该人物明确属于以下兵种，请在新增的关系对象里加可选字段 "NPC原型":"<id>"，只填下面列出的英文id。程序会按该模板抽取属性并匹配武器/护甲；不要自行编造或覆盖“战斗档案”、数值、品级或装备ID。关系的“描述”只写种族、外貌、气质和身份，不要在刚认识时写具体数值、武器名或护甲品级，后续以系统提供的战斗档案摘要为准。不属于以下模板（包括独特具名角色）时省略NPC原型，程序会标为本地推定，不要硬套。\n' + window.KenshiNpcTemplates.listForPrompt());
+      }
       flushSystem();
       // Put the naming correction after the whole history, immediately before the new action:
       // recency beats dozens of old “讲的人” occurrences in the history.
@@ -2382,10 +2405,12 @@
     var hungerNow = relation && Number.isFinite(Number(relation['饱食'])) ? Number(relation['饱食']) : 250;
     var nutritionNow = window.KenshiNutrition ? window.KenshiNutrition.statusOf(hungerNow) : { label: hungerNow < 100 ? '严重营养不良' : (hungerNow < 200 ? '营养不良' : '正常'), malnourished: hungerNow < 200 };
     var vitalsSummary = relation ? '<span style="color:' + (healthNow <= 0 || nutritionNow.dead ? 'var(--red)' : (nutritionNow.malnourished ? 'var(--yellow)' : 'var(--green)')) + ';">健康 ' + esc(healthNow) + ' / 100 · 饱食 ' + esc(hungerNow) + ' / 250 · ' + esc(nutritionNow.label) + '</span> · ' : '';
-    var summary = vitalsSummary + '力量 ' + esc(profile.attributes['力量']) + ' · 敏捷 ' + esc(profile.attributes['敏捷']) + ' · 韧性 ' + esc(profile.attributes['韧性']) + ' · ' + esc(zhWeapon(w));
+    var profileOrigin = npcProfileOrigin(profile);
+    var summary = vitalsSummary + '力量 ' + esc(profile.attributes['力量']) + ' · 敏捷 ' + esc(profile.attributes['敏捷']) + ' · 韧性 ' + esc(profile.attributes['韧性']) + ' · ' + esc(zhWeapon(w)) + ' <span class="npc-profile-source source-' + esc(profileOrigin.kind) + '" title="' + esc(profileOrigin.detail) + '">' + esc(profileOrigin.label) + '</span>';
     var detailKey = npcDetailKey(relation, profile);
     var openAttr = npcDetailsShouldOpen(relation, profile, openByDefault) ? ' open' : '';
     return '<div class="npc-profile-block"><div class="npc-profile-summary">' + summary + '</div><details class="npc-profile-details" data-npc-detail-key="' + esc(detailKey) + '" ontoggle="ST.ui.rememberNpcDetailState(this)"' + openAttr + '><summary>详细属性与武器装备</summary>' +
+      '<div class="npc-profile-provenance">' + esc(profileOrigin.detail) + '</div>' +
       '<div class="npc-attr-grid">' + attrs + '</div>' +
       skills +
       '<div class="npc-profile-gear"><div class="npc-profile-gear-title">武器 <b>' + esc(zhWeapon(w)) + '</b> <small>' + esc(window.KenshiLocale ? window.KenshiLocale.manufacturerLabel(w.manufacturer) : w.manufacturer) + '</small></div>' +

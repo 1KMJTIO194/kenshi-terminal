@@ -5,12 +5,13 @@
    it is the local, reproducible baseline that future AI NPC generation can replace.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'), require('./kenshi-skills.js'));
-  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale, root.KenshiSkills);
-})(typeof self !== 'undefined' ? self : this, function(Data, Locale, Skills) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'), require('./kenshi-skills.js'), require('./kenshi-npc-templates.js'));
+  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale, root.KenshiSkills, root.KenshiNpcTemplates);
+})(typeof self !== 'undefined' ? self : this, function(Data, Locale, Skills, Templates) {
   'use strict';
   if (!Data) throw new Error('KenshiCombatNpc requires KenshiCombatData');
   if (!Skills) throw new Error('KenshiCombatNpc requires KenshiSkills');
+  if (!Templates) throw new Error('KenshiCombatNpc requires KenshiNpcTemplates');
   var VERSION = 'npc-generator-0.1';
   var TIER_LABEL = { 1: '入门', 2: '有挑战', 3: '高难' };
   var WEAPON_NAMES = ['Iron Club', 'Iron Stick', 'Katana', 'Nodachi', 'Wakizashi', 'Ringed Sabre', 'Short-Cleaver', 'Mercenary Club', 'Staff'];
@@ -149,6 +150,58 @@
     return def;
   }
 
+  /** Roll a wiki-published [min,max] range into this engine's integer 1..100 domain. */
+  function rollTemplateRange(rng, range) {
+    var lo = Number(range && range[0]), hi = Number(range && range[1]);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return 1;
+    if (lo > hi) { var swap = lo; lo = hi; hi = swap; }
+    return clamp(Math.round(lo + (hi - lo) * rng.next()), 1, 100);
+  }
+
+  /** New-relation MVP: stats/ranges and gear come only from the local wiki-source registry. */
+  function profileFromTemplate(relation, template, seed, index) {
+    var rng = rngFor(seed);
+    var attrs = {}, skillBase = {};
+    BASE_ATTRIBUTES.forEach(function(k) {
+      // The wiki tables list the four primary combat attributes; intelligence/charisma use a
+      // documented local fallback so every profile still satisfies the 35-skill schema.
+      attrs[k] = template.attributes[k] ? rollTemplateRange(rng, template.attributes[k]) : 3;
+    });
+    DETAIL_SKILLS.forEach(function(k) { if (template.skills[k]) skillBase[k] = rollTemplateRange(rng, template.skills[k]); });
+    var weaponId = template.gear.weapons[Math.floor(rng.next() * template.gear.weapons.length) % template.gear.weapons.length];
+    var armors = [];
+    template.gear.armor.forEach(function(options) {
+      var id = options[Math.floor(rng.next() * options.length) % options.length];
+      var item = Data.getArmor(id);
+      if (item) armors.push(armorName(id));
+    });
+    var weapon = weaponName(weaponId);
+    var skills = completeSkills(skillBase, attrs, template.id, weaponId);
+    var relType = clip(relation['关系类型'], 16) || '陌生人';
+    var desc = String(relation['描述'] || '');
+    var def = {
+      id: 'npc-' + seed.toString(36), name: clip(relation['姓名'], 30), title: relType, race: template.race,
+      threat: template.threat, difficultyLabel: TIER_LABEL[template.threat], weapon: weapon, armors: armors,
+      attributes: attrs, skills: skills, ai: { aim: 'random', heavyChance: template.threat === 1 ? 0.12 : (template.threat === 2 ? 0.18 : 0.22) },
+      profileVersion: 2, description: clip('人际档案中的' + relType + '。' + (desc || '你在废土结识的人物。'), 240),
+      generated: false, generatedBy: 'relation-profile', relationIndex: index, archetypeTitle: template.title,
+      generatorSeed: seed, templateId: template.id, templateTitle: template.title, templateVersion: Templates.VERSION,
+      profileSource: 'wiki-archetype-template'
+    };
+    return def;
+  }
+
+  /** Add provenance to old profiles without changing any of their stats/equipment (v0.28 MVP migration policy). */
+  function classifyProfileSource(profile, relation) {
+    if (!profile || typeof profile !== 'object' || profile.profileSource) return profile;
+    if (relation && relation['来源'] === '试炼场招募') profile.profileSource = 'trial-recruited';
+    else if (profile.generatedBy === 'companion') profile.profileSource = 'companion';
+    else if (profile.generatedBy === 'ai' || profile.generated === true) profile.profileSource = 'trial-generated';
+    else if (profile.generatedBy === 'relation-profile') profile.profileSource = 'legacy-relation-heuristic';
+    else profile.profileSource = 'legacy-relation-heuristic';
+    return profile;
+  }
+
   // ---- stage 2C bridge: turn an existing friendly relationship into an optional battle companion ----
   function companionCandidates(state) {
     var rels = state && Array.isArray(state['人际关系']) ? state['人际关系'] : [];
@@ -243,6 +296,7 @@
       var stored = upgradeProfile(relation['战斗档案']);
       if (!validate(stored).ok) stored = null;
       if (stored) {
+      classifyProfileSource(stored, relation);
       stored.relationIndex = index; stored.name = clip(relation['姓名'], 30) || stored.name; stored.generated = false;
       applyRelationVitals(stored, relation);
       return stored;
@@ -254,6 +308,14 @@
     var text = name + ' ' + desc;
     var tier = (/老兵|精锐|队长|赏金猎人|剑士|战士|能力约\s*20|20\s*[~～-]\s*25/.test(text)) ? 2 : 1;
     var seed = options.seed !== undefined ? normalizeSeed(options.seed) : normalizeSeed('profile:' + name + '|' + relType + '|' + clip(desc, 120));
+    // New NPCs only (stored legacy profiles returned above are never rebuilt): prefer an explicit
+    // validated NPC原型, else a conservative name/role keyword. Never infer from narrative prose.
+    var templateMatch = Templates ? Templates.resolve(relation) : { template: null, via: 'none' };
+    if (templateMatch.template) {
+      var templated = profileFromTemplate(relation, templateMatch.template, seed, index);
+      applyRelationVitals(templated, relation);
+      return templated;
+    }
     var rng = rngFor(seed);
     var pool = ARCHETYPES.filter(function(a) { return a.tier === tier; });
     var chosen = /老兵/.test(text) ? (pool.filter(function(a) { return a.id === 'shek_exile'; })[0] || pool[0]) : pool[rng.int(0, pool.length - 1)];
@@ -267,6 +329,9 @@
     def.generatedBy = 'relation-profile';
     def.relationIndex = index;
     def.archetypeTitle = chosen.title;
+    def.profileSource = 'local-estimated';
+    def.templateResolution = templateMatch.via;
+    if (templateMatch.warning) def.templateWarning = templateMatch.warning;
     applyRelationVitals(def, relation);
     return def;
   }
@@ -292,7 +357,7 @@
       var upgraded = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
       var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
-      else { r['战斗档案'] = upgraded; r['战斗档案'].relationIndex = i; r['战斗档案'].generated = false; }
+      else { classifyProfileSource(upgraded, r); r['战斗档案'] = upgraded; r['战斗档案'].relationIndex = i; r['战斗档案'].generated = false; }
       ensureRelationGender(r, r['战斗档案'] && r['战斗档案'].race);
       if (r['战斗档案']) r['战斗档案'].gender = r['性别'];
     });
@@ -368,5 +433,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, ensureRelationGender: ensureRelationGender, inferRelationGender: inferRelationGender, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), NPC_TEMPLATES: Templates.TEMPLATES, TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, ensureRelationGender: ensureRelationGender, inferRelationGender: inferRelationGender, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
 });
