@@ -56,7 +56,7 @@
     'Meitou': ['铭物']
   };
   var BASE_ALIASES = {
-    'guardless-katana': ['无护手武士刀', '无锷野太刀'], 'paladins-cross': ['圣骑士十字'],
+    'guardless-katana': ['无护手武士刀', '无锷野太刀'], 'paladins-cross': ['圣骑士十字剑'],
     'moon-cleaver': ['月亮砍刀'], 'naginata': ['薙刀'], 'naginata-katana': ['薙刀武士刀'],
     'short-cleaver': ['短砍刀', '短-cleaver'], 'moon-cleaver-2': [], 'topper': ['长卷刀'], 'staff': ['长棍']
   };

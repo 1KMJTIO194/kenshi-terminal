@@ -1,4 +1,4 @@
-﻿/* =================================================================================
+/* =================================================================================
    KenshiLocale — Chinese display names for canonical English equipment records.
    Names come from kenshi.zone/zh-CN/items-by-type (official Chinese game localization
    lookup, retrieved 2026-12-27). Internal ids/slugs stay English for data compatibility.
@@ -28,12 +28,12 @@
   "long-cleaver": "长砍刀",
   "longsword": "长剑",
   "mercenary-club": "雇佣兵棍棒",
-  "moon-cleaver": "月亮砍刀",
+  "moon-cleaver": "月刃刀",
   "naginata-katana": "长柄武士刀",
   "naginata": "长刀",
   "ninja-blade": "忍者之刃",
   "nodachi": "野太刀",
-  "paladins-cross": "圣骑士十字剑",
+  "paladins-cross": "圣骑士十字",
   "plank": "平板剑",
   "polearm": "长柄刀",
   "ringed-sabre": "九环刀",
@@ -140,4 +140,3 @@
     weaponBaseName: weaponBaseName, weaponGradeLabel: weaponGradeLabel, manufacturerLabel: manufacturerLabel, weaponName: weaponName,
     armorBaseName: armorBaseName, armorGradeLabel: armorGradeLabel, armorName: armorName, armorKindLabel: armorKindLabel, weaponCategoryLabel: weaponCategoryLabel };
 });
-

@@ -6,6 +6,7 @@ const root = path.join(__dirname, '..');
 const C = require(path.join(root, 'js', 'kenshi-combat.js'));
 const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
 const Skills = require(path.join(root, 'js', 'kenshi-skills.js'));
+const WM = require(path.join(root, 'js', 'kenshi-weapon-moves.js'));
 const YAML = require(path.join(root, 'js', 'kenshi-yaml.js'));
 const W = { window: {}, globalThis: {} };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'js', 'kenshi-data.js'), 'utf8'), W);
@@ -59,8 +60,31 @@ let katana = clone(s); katana['装备状态']['武器']['主武器'] = '武士�
 const ku = C.unitFromState(katana);
 assert.strictEqual(ku.weaponSkillName, '武士刀'); assert.strictEqual(ku.skills['武器技能'], 7);
 
-// UI now labels universal attack/power actions with the active weapon skill and explains the split.
-for (const fragment of ["var actionSkillName = b.player.weaponSkillName || '武术';", "<span>' + esc(actionSkillName) + '攻击</span>", "<span>' + esc(actionSkillName) + '重击</span>", '普通攻击 · 命中 ', '重击 · 命中 ', '当前武器伤害技能：', '命中率则按上面的近战攻击判定']) {
+// Source-file reference: categories, official move names and requirements as transcribed from 武器技能.txt.
+assert.ok(WM.SOURCE.file.endsWith('武器技能.txt') && WM.SOURCE.lines === 359);
+assert.deepStrictEqual(WM.moveNames('武士刀'), ['左砍', '向下二连斩', '重下劈']);
+assert.deepStrictEqual(WM.moveNames('军刀'), ['左砍', '重下劈']);
+assert.deepStrictEqual(WM.moveNames('砍刀'), ['重挥', '重下劈']);
+assert.deepStrictEqual(WM.moveNames('重型武器'), ['重挥', '重下劈']);
+assert.deepStrictEqual(WM.moveNames('钝器'), ['重挥', '重下劈']);
+assert.deepStrictEqual(WM.moveNames('长柄刀'), ['左砍', '重挥', '重下劈']);
+assert.deepStrictEqual(WM.labels('军刀'), { basic: '左砍', heavy: '重下劈' });
+assert.deepStrictEqual(WM.labels('钝器'), { basic: '重挥', heavy: '重下劈' });
+assert.deepStrictEqual(WM.forSkill('长柄刀').weapons, ['长柄刀', '长刀', '长柄武士刀', '杖', '重型长柄刀']);
+for (const sk of Object.keys(WM.BY_SKILL)) for (const mv of WM.forSkill(sk).moves) {
+  assert.strictEqual(mv.requiredSkill, '-100~999'); assert.strictEqual(mv.maxWeight, 999); assert.strictEqual(mv.probability, 1);
+}
+assert.deepStrictEqual(WM.forSkill('武士刀').moves.find(x => x.name === '向下二连斩').damage, [80, 60]);
+for (const [slug, skill] of [['ringed-sabre','军刀'],['longsword','军刀'],['short-cleaver','砍刀'],['guardless-katana','武士刀'],['falling-sun','重型武器'],['fragment-axe','重型武器'],['plank','重型武器'],['jitte','钝器'],['heavy-polearm','长柄刀'],['staff','长柄刀'],['exile-plank','重型武器'],['bull-horn-axe','重型武器']]) assert.strictEqual(Skills.weaponSkillForSlug(slug), skill, slug);
+assert.strictEqual(D.getWeapon('月刃刀 · 改装刀').id, 'moon-cleaver--refitted-blade');
+assert.strictEqual(D.getWeapon('月亮砍刀 - 改装刀').id, 'moon-cleaver--refitted-blade', 'old localized name remains an alias');
+assert.strictEqual(D.getWeapon('圣骑士十字 · 改装刀').id, 'paladins-cross--refitted-blade');
+assert.strictEqual(D.getWeapon('圣骑士十字剑 - 改装刀').id, 'paladins-cross--refitted-blade', 'old localized name remains an alias');
+assert.strictEqual(D.getWeapon('九环刀 · 改装刀').slug, 'ringed-sabre');
+assert.strictEqual(D.getWeapon('环首直刃刀 · 改装刀').slug, 'short-cleaver');
+
+// UI labels use official move names from the source file, with weapon skill in the sublabel/tooltip.
+for (const fragment of ["var actionSkillName = b.player.weaponSkillName || '武术';", 'window.KenshiWeaponMoves.forSkill(actionSkillName)', "esc(moveLabels.basic)", "esc(moveLabels.heavy)", ' · 普通攻击 · 命中 ', ' · 重击 · 命中 ', '当前武器伤害技能：', '命中率则按上面的近战攻击判定', 'battle-move-list']) {
   assert.ok(app.includes(fragment), 'UI wiring missing: ' + fragment);
 }
 assert.ok(app.includes('武器技能 ') && app.includes(' 计入伤害/XP'), 'attack buttons visibly include the active weapon skill name/value');
@@ -72,4 +96,5 @@ assert.ok(app.includes("disabled = k !== 'random' && (!b.enemy.limbs[k] || C.isP
 assert.ok(!app.includes('limb.value <= 0 ? \'broken\''));
 console.log('BATTLE WEAPON-SKILL UI / ACTION-LABEL TESTS PASSED!');
 console.log(' - reported 九环刀·改装刀 case: weapon category=军刀, value=1 used in raw damage/log; accuracy uses 近战攻击5; other-weapon switch verified');
-console.log(' - buttons now show 军刀攻击/军刀重击 with weapon skill in sublabel/tooltip; universal 普通/重击 is explained; negative-HP aim-button stale logic fixed');
+console.log(' - 武器技能.txt move table transcribed: 武士刀3招, 军刀2招, 砍刀/重型/钝器2招, 长柄刀3招; buttons show official 左砍/重下劈 etc. with weapon skill in sublabel/tooltip');
+console.log(' - official names 月刃刀/圣骑士十字 localized with old names kept as aliases; two listed unique heavy slugs mapped; negative-HP aim-button stale logic fixed');

@@ -2652,15 +2652,21 @@
     var actionSkillNumber = Number(actionSkillValue);
     if (!Number.isFinite(actionSkillNumber)) actionSkillNumber = 0;
     var actionSkillText = actionSkillName + ' ' + (Math.round(actionSkillNumber * 100) / 100);
-    var actionTip = '当前武器技能：' + actionSkillText + '。普通攻击/重击是通用出力方式；伤害与武器经验使用该武器技能，命中率使用近战攻击。';
-    var actionBtns = '<button type="button" class="battle-action-btn primary" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>' + esc(actionSkillName) + '攻击</span><small>普通攻击 · 命中 ' + hitNormal + '% · 当前瞄准：' + esc(combatRuntime.aim === 'random' ? '随机部位' : combatRuntime.aim) + ' · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
-      '<button type="button" class="battle-action-btn power" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>' + esc(actionSkillName) + '重击</span><small>重击 · 命中 ' + hitPower + '% · 伤害 ×1.5 · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
+    var weaponMoveRef = window.KenshiWeaponMoves ? window.KenshiWeaponMoves.forSkill(actionSkillName) : null;
+    var moveLabels = window.KenshiWeaponMoves ? window.KenshiWeaponMoves.labels(actionSkillName) : { basic: actionSkillName + '攻击', heavy: actionSkillName + '重击' };
+    var actionTip = '当前武器技能：' + actionSkillText + '。普通攻击显示招式「' + moveLabels.basic + '」，重击显示招式「' + moveLabels.heavy + '」；伤害与武器经验使用该武器技能，命中率使用近战攻击。';
+    var actionBtns = '<button type="button" class="battle-action-btn primary" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>' + esc(moveLabels.basic) + '</span><small>' + esc(actionSkillName) + ' · 普通攻击 · 命中 ' + hitNormal + '% · 当前瞄准：' + esc(combatRuntime.aim === 'random' ? '随机部位' : combatRuntime.aim) + ' · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
+      '<button type="button" class="battle-action-btn power" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>' + esc(moveLabels.heavy) + '</span><small>' + esc(actionSkillName) + ' · 重击 · 命中 ' + hitPower + '% · 伤害 ×1.5 · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
       '<button type="button" class="battle-action-btn flee" onclick="ST.ui.combatAction(\'flee\')"' + disabled + '><span>撤离</span><small>成功率 ' + flee + '% · 失败会让对手白打一轮</small></button>';
+    var moveListHtml = '';
+    if (weaponMoveRef) {
+      moveListHtml = '<span class="battle-move-list">《武器技能》' + esc(actionSkillName) + '招式：' + weaponMoveRef.moves.map(function(m) { return '<b title="' + esc(m.description || m.name) + '">' + esc(m.name) + '</b><small>' + esc(m.damage.join('+')) + '%</small>'; }).join('、') + '（所需技能 ' + esc(weaponMoveRef.moves[0].requiredSkill) + '，均无解锁等级门槛）。本原型当前用「' + esc(moveLabels.basic) + '」显示普通攻击、用「' + esc(moveLabels.heavy) + '」显示重击；尚未逐招结算多段伤害/范围/最大打击数。</span>';
+    }
     var logs = b.log.slice(-14).map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('');
     var hint = '<div class="battle-tip route">本次命中判定：你的 <b>' + esc(hitDetail.attackSkill) + ' ' + esc(hitDetail.attackValue) + '</b> 对敌方 <b>' + esc(hitDetail.defenseSkill) + ' ' + esc(hitDetail.defenseValue) + '</b>。' +
       (hitDetail.defenderUnarmed ? '目标徒手，只能用躲闪。' : '目标持械，只能用近战防御格挡，不会用躲闪。') +
       ' 同级基础格挡 ' + Math.round(hitDetail.blockChance * 100) + '%，叠加瞄准/武器等修正后最终命中 ' + hitNormal + '%。 ' +
-      '<span class="battle-weapon-route">当前武器伤害技能：<b>' + esc(actionSkillName) + ' ' + esc(Math.round(actionSkillNumber * 100) / 100) + '</b>；普通攻击 / 重击都会用该技能计算伤害并增加其经验，命中率则按上面的近战攻击判定。</span></div>';
+      '<span class="battle-weapon-route">当前武器伤害技能：<b>' + esc(actionSkillName) + ' ' + esc(Math.round(actionSkillNumber * 100) / 100) + '</b>；普通攻击 / 重击都会用该技能计算伤害并增加其经验，命中率则按上面的近战攻击判定。' + moveListHtml + '</span></div>';
     var partyHtml = renderBattleUnitCard(b.player, 'player', b);
     if (b.ally) partyHtml = '<div class="battle-party">' + partyHtml + renderBattleUnitCard(b.ally, 'ally', b) + '</div>';
     var fieldHtml = '<div class="battle-field' + (b.ally ? ' battle-field-team' : '') + '">' + partyHtml + '<div class="battle-vs">VS</div>' + renderBattleUnitCard(b.enemy, 'enemy', b) + '</div>';

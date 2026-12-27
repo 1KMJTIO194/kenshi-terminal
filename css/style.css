@@ -1342,3 +1342,7 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 
 .battle-weapon-route { display: block; margin-top: 5px; padding-top: 5px; border-top: 1px dotted var(--border-dim); color: #d8bc89; }
 .battle-weapon-route b { color: #ffd796; }
+
+.battle-move-list { display: block; margin-top: 4px; color: var(--text-dim); font-size: .68rem; line-height: 1.65; }
+.battle-move-list b { color: #e7cc9e; font-weight: 500; }
+.battle-move-list small { color: var(--text-dim); margin: 0 3px 0 2px; font-family: var(--mono); }

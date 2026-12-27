@@ -30,6 +30,8 @@
     'desert-sabre': '军刀', 'foreign-sabre': '军刀', 'holed-sabre': '军刀', 'horse-chopper': '军刀', 'longsword': '军刀', 'ringed-sabre': '军刀',
     'combat-cleaver': '砍刀', 'flesh-cleaver': '砍刀', 'long-cleaver': '砍刀', 'moon-cleaver': '砍刀', 'paladins-cross': '砍刀', 'short-cleaver': '砍刀',
     'falling-sun': '重型武器', 'fragment-axe': '重型武器', 'plank': '重型武器',
+    // 武器技能.txt also lists these unique heavy weapons; map them for future/snapshot imports.
+    'exile-plank': '重型武器', 'bull-horn-axe': '重型武器',
     'heavy-jitte': '钝器', 'iron-club': '钝器', 'iron-stick': '钝器', 'jitte': '钝器', 'mercenary-club': '钝器', 'spiked-club': '钝器',
     'heavy-polearm': '长柄刀', 'naginata-katana': '长柄刀', 'naginata': '长柄刀', 'polearm': '长柄刀', 'staff': '长柄刀'
   };
