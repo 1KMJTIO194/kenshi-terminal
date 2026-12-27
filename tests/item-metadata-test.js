@@ -43,7 +43,7 @@ assert.strictEqual(knife.record.offhandAllowed, true);
 assert.strictEqual(M.resolve({}, '残破的能量棒').kind, 'food', '残破的能量棒 is food, not a weapon just because its name contains 棒');
 assert.strictEqual(M.weaponRecord({}, '残破的能量棒'), null);
 assert.strictEqual(M.totalWeight({}, '干肉', 2), 0.4);
-assert.strictEqual(M.totalValue({}, '干肉', 2), 24);
+assert.strictEqual(M.totalValue({}, '干肉', 2), 156, 'v0.21 bar research: dried meat average base 78 Cats');
 assert.strictEqual(M.totalWeight({}, '绳索', 1), 0.5);
 assert.strictEqual(M.totalValue({}, '磨尖的骨刀', 1), 100);
 // Unknown names are estimated deterministically, requiring no external lookup and no randomness.

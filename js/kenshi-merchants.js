@@ -1,0 +1,209 @@
+/* =================================================================================
+   KenshiMerchants — local, program-driven trading prototype for named resident traders.
+
+   This is the first real buy/sell layer after the read-only trade-culture advisory.
+   - A humanoid relation is a merchant when explicit role fields or name/type/description
+     identify a bartender, shopkeeper or merchant. A structured 商人类型 can refine the shop.
+   - Each merchant gets one persistent `交易档案` on the relation: deterministic starter
+     stock and cash from the NPC identity. No AI is called to decide stock, prices or trades.
+   - Buy/sell prices use existing item base values + KenshiTradeCultures local culture
+     multiplier. Resale percentage is a simplified local rule: trade goods 100%, ordinary
+     goods 50%, weapons/armour/limbs/backpacks 25%.
+   - Contraband is refused by ordinary town merchants; a detected 忍者/黑市商人 buys it.
+   - Stock/cash ranges and stock lists are a compact local prototype informed by public
+     kenshi.zone pages (bars, general shop, travel gear). They are not full town/FCS shop data.
+   - No restock, shoplifting, crime reporting or full merchant economy is implemented.
+   ================================================================================= */
+(function(root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-trade-cultures.js'), require('./kenshi-item-meta.js'));
+  else root.KenshiMerchants = factory(root.KenshiTradeCultures, root.KenshiItemMeta);
+})(typeof self !== 'undefined' ? self : this, function(TradeCultures, ItemMeta) {
+  'use strict';
+  var VERSION = 'merchants-prototype-0.1';
+  var SOURCE = {
+    bar: 'https://kenshi.zone/en/adventurer-bar + /flats-lagoon-bar (stock/food examples)',
+    general: 'https://kenshi.zone/en/general-shop',
+    economy: 'https://kenshi.zone/zh-CN/economy (cash range, cultural price, resale classes)',
+    note: '公开资料参考的本地精简商店原型，非完整城镇商户库存表'
+  };
+  // label: display type; aliases are also accepted in an explicit relation.商人类型/商店类型.
+  var PROFILES = {
+    bar: { label: '酒吧', aliases: ['bar', '酒吧', '酒馆', 'pub', 'tavern'], cash: [2500, 9000], stock: [['干肉', 2, 5], ['米饭', 1, 4], ['清酒', 2, 4], ['仙人掌朗姆酒', 1, 3], ['基础急救包', 1, 3], ['标准急救包', 1, 2]] },
+    general: { label: '杂货/综合商店', aliases: ['general', 'store', 'shop', '杂货', '杂货店', '杂货铺', '综合商店', '综合商', '百货'], cash: [5000, 25000], stock: [['钢锯', 1, 3], ['基础急救包', 1, 3], ['标准急救包', 1, 2], ['夹板包', 1, 2], ['布料', 1, 3], ['铁板', 1, 3], ['建筑材料', 1, 4], ['米饭', 1, 4], ['奢侈品', 1, 2]] },
+    weapons: { label: '武器店', aliases: ['weapons', 'weapon', '武器', '武器店', '武器商人', '铁匠'], cash: [10000, 25000], stock: [['铁棍 · 生锈的垃圾', 1, 2], ['铁棒 · 生锈的垃圾', 1, 2], ['九环刀 · 生锈的垃圾', 1, 1], ['长卷刀 · 生锈的垃圾', 1, 1], ['十手 · 生锈的垃圾', 1, 1]] },
+    armor: { label: '护甲/防具店', aliases: ['armor', 'armour', '护甲', '护甲店', '护甲商人', '防具', '防具店', '铠甲店', '铠甲商人'], cash: [8000, 22000], stock: [['破烂缠腰布', 1, 3], ['粗布衣', 1, 2], ['破旧布裤', 1, 3], ['轻皮甲 · 赝品', 1, 1]] },
+    clothing: { label: '衣物/服装店', aliases: ['clothing', 'clothes', '衣物', '衣物店', '服装店', '裁缝'], cash: [6000, 18000], stock: [['破烂缠腰布', 1, 4], ['粗布衣', 1, 3], ['破旧布裤', 1, 3]] },
+    medical: { label: '医疗用品店', aliases: ['medical', '医疗', '医疗店', '药店', '医疗用品'], cash: [5000, 15000], stock: [['基础急救包', 2, 5], ['标准急救包', 1, 3], ['夹板包', 1, 2], ['高级急救包', 1, 2], ['骨人修理包', 1, 1]] },
+    travel: { label: '旅行用品店', aliases: ['travel', '旅行', '旅行用品', '旅行装备', '旅行商店', '旅行和修理'], cash: [5000, 18000], stock: [['基础急救包', 2, 4], ['标准急救包', 1, 3], ['夹板包', 1, 2], ['高级夹板包', 1, 1], ['绳索', 1, 3], ['钢锯', 1, 2]] },
+    tech: { label: '科技/机械商店', aliases: ['tech', 'robotics', 'mechanical', '科技', '科技商店', '机械店', '机器人店', '科技猎人商店', '机器人技术车间'], cash: [9000, 25000], stock: [['骨人修理包', 1, 1], ['高级急救包', 1, 2], ['钢锯', 1, 2], ['铁板', 1, 2], ['高级夹板包', 1, 1]] },
+    food: { label: '食品/农牧商店', aliases: ['food', '食品', '食品店', '食物店', '食品商人', '农场商店', '面包店'], cash: [3000, 12000], stock: [['干肉', 2, 5], ['米饭', 2, 5], ['面包', 1, 3], ['清酒', 1, 3], ['仙人掌朗姆酒', 1, 3]] },
+    shinobi: { label: '黑市/忍者商人', aliases: ['shinobi', 'ninja', '黑市', '黑市商人', '忍者商人', '小偷商人'], cash: [6000, 25000], stock: [['大麻制剂', 1, 3], ['大麻', 2, 5], ['血色朗姆酒', 1, 2], ['清酒', 1, 3]] }
+  };
+  var SALE_RATIO = { trade: 1.0, ordinary: 0.5, gear: 0.25 };
+  var TRADE_GOOD_NAMES = ['大麻制剂', '大麻', '血色朗姆酒', '仙人掌朗姆酒', '清酒', '格洛格酒', '奢侈品'];
+
+  function clean(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
+  function num(v, f) { var n = Number(v); return Number.isFinite(n) ? n : f; }
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  function hash(text) { var h = 2166136261, s = String(text || ''); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function noEquipment(v) { v = clean(v); return !v || v === '无' || v === '无装备' || v === '无使用装备' || v === '空'; }
+
+  function typeFromExplicit(value) {
+    var v = clean(value).toLowerCase(); if (!v) return '';
+    for (var key in PROFILES) {
+      var p = PROFILES[key];
+      if (v === key.toLowerCase() || p.label === value || p.aliases.some(function(a) { return a.toLowerCase() === v || clean(value).indexOf(a) !== -1; })) return key;
+    }
+    return '';
+  }
+  var TYPE_RULES = [
+    ['shinobi', /忍者商人|忍者商贩|黑市商人|黑市商贩|小偷商人|盗贼商人|黑市交易员/],
+    ['bar', /酒保|酒馆|酒吧|调酒师|酒侍|酒馆老板|酒吧老板/],
+    ['weapons', /武器商|武器店|武器铺|武器贩|射弩商|铁匠|铸剑师|铸剑/],
+    ['armor', /护甲商|护甲店|防具商|防具店|铠甲商|铠甲店|铠甲匠|盔甲商|盔甲店|盔甲匠|护甲匠/],
+    ['clothing', /衣物商|衣物店|服装商|服装店|裁缝|成衣店|服装铺/],
+    ['medical', /医疗用品商|医疗商人|医疗店|药店|药剂师|药商|医生|诊所|医院/],
+    ['tech', /机器人商|机器人店|机械商|机械店|科技商店|科技店|科技商人|科技猎人商店|义肢商|电子商|零件商|废品大师|废料场|机器人技术/],
+    ['travel', /旅行用品|旅行装备|旅行商|旅行者用品|旅行者装备|旅行杂货|远行用品|补给商|旅行和修理/],
+    ['food', /食物商|食物店|食品商|食品店|农场商店|农场主|粮商|粮食商|面包店|面包师|餐馆|饭馆|餐馆老板|厨师/],
+    ['general', /杂货商|杂货店|杂货铺|综合商店|综合商|综合商贩|百货|百货商|军火商|店主|掌柜|交易员|售货员|店员|商人|摊主|商贩|供应商|老板/]
+  ];
+  /** Identify a shopkeeper from explicit role fields or the name/relationship/description text. */
+  function identifyMerchant(rel) {
+    if (!rel || typeof rel !== 'object') return null;
+    var explicit = clean(rel['商人类型'] || rel['商店类型'] || rel['商户类型'] || rel['经营类型']);
+    var byExplicit = typeFromExplicit(explicit);
+    if (byExplicit) return { type: byExplicit, label: PROFILES[byExplicit].label, reason: 'explicit', explicit: explicit };
+    var hay = [rel['姓名'], rel['关系类型'], rel['描述'], rel['职业'], rel['身份'], rel['头衔'], rel['商店类型'], rel['商人类型'], rel['战斗档案'] && rel['战斗档案'].title].map(clean).join(' ');
+    for (var i = 0; i < TYPE_RULES.length; i++) if (TYPE_RULES[i][1].test(hay)) return { type: TYPE_RULES[i][0], label: PROFILES[TYPE_RULES[i][0]].label, reason: 'text' };
+    return null;
+  }
+  function parseInventoryItem(item) {
+    if (typeof item === 'string') { var idx = item.lastIndexOf(':'); if (idx > 0) return { name: item.slice(0, idx).trim(), qty: Math.max(0, parseInt(item.slice(idx + 1), 10) || 0) }; return { name: item.trim(), qty: 1 }; }
+    if (item && typeof item === 'object') { var k = Object.keys(item)[0]; return { name: item.name || k || '物品', qty: Math.max(0, parseInt(item.qty || item[k] || 1, 10) || 0) }; }
+    return null;
+  }
+  function inventoryList(state) { return state && Array.isArray(state['物品栏']) ? state['物品栏'] : []; }
+  function inventoryQty(inv, name) { return (Array.isArray(inv) ? inv : []).reduce(function(sum, item) { var p = parseInventoryItem(item); return sum + (p && p.name === name ? p.qty : 0); }, 0); }
+  function addInventory(inv, name, qty) {
+    if (!Array.isArray(inv) || !name || !(qty > 0)) return false;
+    for (var i = 0; i < inv.length; i++) { var p = parseInventoryItem(inv[i]); if (p && p.name === name) { inv[i] = name + ':' + (p.qty + qty); return true; } }
+    if (inv.length >= 20) return false;
+    inv.push(name + ':' + qty); return true;
+  }
+  function removeInventory(inv, name, qty) {
+    if (!Array.isArray(inv) || !name || !(qty > 0)) return false;
+    for (var i = 0; i < inv.length; i++) { var p = parseInventoryItem(inv[i]); if (p && p.name === name) { if (p.qty < qty) return false; var left = p.qty - qty; if (left > 0) inv[i] = name + ':' + left; else inv.splice(i, 1); return true; } }
+    return false;
+  }
+  function catsOf(state) { var n = Number(state && state['生命状态'] && state['生命状态']['开币']); return Number.isFinite(n) ? n : 0; }
+  function setCats(state, value) { if (!state['生命状态'] || typeof state['生命状态'] !== 'object') state['生命状态'] = {}; state['生命状态']['开币'] = Math.round((Number(value) || 0) * 100) / 100; }
+  function profileKey(rel, info) { return [clean(rel['姓名']), clean(rel['位置']), info.type].join('|'); }
+  function buildProfile(rel, info) {
+    var seed = hash(profileKey(rel, info)), def = PROFILES[info.type];
+    var cash = def.cash[0] + seed % (def.cash[1] - def.cash[0] + 1); cash = Math.round(cash / 10) * 10;
+    var stock = {};
+    def.stock.forEach(function(s) { var q = s[1] + (hash(seed + '|' + s[0]) % (s[2] - s[1] + 1)); if (q > 0) stock[s[0]] = q; });
+    return { '版本': 1, '类型': info.type, '开币': cash, '库存': stock };
+  }
+  function validProfile(raw, info) {
+    return !!(raw && typeof raw === 'object' && raw['版本'] === 1 && raw['类型'] === info.type && PROFILES[info.type] && Number.isFinite(Number(raw['开币'])) && raw['库存'] && typeof raw['库存'] === 'object' && !Array.isArray(raw['库存']));
+  }
+  /** Return a clone with this relation's `交易档案` initialized if absent/invalid. Missing merchant → ok:false. */
+  function ensureMerchantProfile(state, index) {
+    var next = clone(state || {}); var rel = Array.isArray(next['人际关系']) ? next['人际关系'][index] : null;
+    if (!rel || typeof rel !== 'object' || !rel['姓名']) return { ok: false, code: 'no-npc', message: '当前地点找不到这名人物。' };
+    var info = identifyMerchant(rel); if (!info) return { ok: false, code: 'not-merchant', message: '这名人物没有酒保、店主或商人的交易身份。' };
+    if (!validProfile(rel['交易档案'], info)) { rel['交易档案'] = buildProfile(rel, info); return { ok: true, state: next, created: true, type: info.type, info: info }; }
+    // Keep stored stock/cash on normal calls. If AI changes the role type explicitly, rebuild as a new shop type.
+    return { ok: true, state: next, created: false, type: rel['交易档案']['类型'], info: info };
+  }
+  function getProfile(state, index) {
+    var rel = state && Array.isArray(state['人际关系']) ? state['人际关系'][index] : null;
+    if (!rel) return null; var info = identifyMerchant(rel); if (!info) return null; var p = rel['交易档案']; if (!validProfile(p, info)) return null; return p;
+  }
+
+  /** Trade-culture adjusted local values. Unlisted/unknown culture entries use 100% and are labelled as such. */
+  function itemEconomics(state, name) {
+    var ctx = TradeCultures ? TradeCultures.resolveContext(state) : null;
+    var info = ItemMeta ? ItemMeta.resolve(state, name) : null;
+    var q = TradeCultures && ctx ? TradeCultures.quote(ctx, name, state) : { baseValue: info ? Number(info.value) : null, rule: { status: 'no-culture', percent: null } };
+    var base = q && Number.isFinite(Number(q.baseValue)) ? Number(q.baseValue) : null;
+    var rule = q && q.rule ? q.rule : null;
+    var listed = !!(rule && rule.status === 'known' && Number.isFinite(Number(rule.percent)));
+    var percent = listed ? Number(rule.percent) : 100;
+    var kind = info ? info.kind : 'misc';
+    var gear = kind === 'weapon' || kind === 'armor' || kind === 'limb' || kind === 'backpack';
+    var tradeGood = TRADE_GOOD_NAMES.indexOf(name) !== -1 || kind === 'trade';
+    var saleClass = gear ? 'gear' : (tradeGood ? 'trade' : 'ordinary');
+    var ratio = SALE_RATIO[saleClass];
+    var local = base === null ? null : base * percent / 100;
+    return { name: name, kind: kind, baseValue: base, percent: percent, cultureListed: listed, cultureRule: rule, localValue: local, buyPrice: local === null ? null : Math.max(1, Math.round(local)), sellPrice: local === null ? null : Math.max(1, Math.floor(local * ratio)), saleClass: saleClass, resaleRatio: ratio, culture: ctx };
+  }
+  function contrabandBlocked(state, merchantType, name) {
+    if (merchantType === 'shinobi' || !TradeCultures) return false;
+    var ctx = TradeCultures.resolveContext(state); var c = TradeCultures.contrabandFor(ctx, name);
+    return !!(c && c.listed === true);
+  }
+  /** Read-only UI snapshot: persistent stock, per-row computed buy prices, player's sell offers and eligibility. */
+  function tradeView(state, index) {
+    var rel = state && Array.isArray(state['人际关系']) ? state['人际关系'][index] : null; var info = identifyMerchant(rel || {});
+    if (!rel || !info) return { ok: false, code: 'not-merchant', message: '当前地点已找不到这名商人。' };
+    var p = rel['交易档案']; if (!validProfile(p, info)) return { ok: false, code: 'not-initialized', message: '商人的交易档案尚未初始化。' };
+    var cats = catsOf(state), inv = inventoryList(state), type = p['类型'];
+    var stock = [];
+    Object.keys(p['库存'] || {}).forEach(function(name) {
+      var qty = Math.max(0, Math.floor(num(p['库存'][name], 0))); if (!qty) return;
+      var eco = itemEconomics(state, name); if (eco.buyPrice === null) return;
+      var existing = inventoryQty(inv, name) > 0;
+      var hasRoom = existing || inv.length < 20;
+      stock.push({ name: name, qty: qty, price: eco.buyPrice, baseValue: eco.baseValue, percent: eco.percent, cultureListed: eco.cultureListed, canAfford: cats >= eco.buyPrice, hasRoom: hasRoom, canBuy: cats >= eco.buyPrice && hasRoom, blockedReason: !hasRoom ? 'full' : (cats < eco.buyPrice ? 'poor' : '') });
+    });
+    var offers = [];
+    inv.forEach(function(raw, i) {
+      var it = parseInventoryItem(raw); if (!it || !(it.qty > 0)) return;
+      var eco = itemEconomics(state, it.name); var blocked = contrabandBlocked(state, type, it.name);
+      var offer = eco.sellPrice;
+      var can = !blocked && offer !== null && offer > 0 && num(p['开币'], 0) >= offer;
+      var reason = blocked ? 'contraband' : (offer === null ? 'no-value' : (num(p['开币'], 0) < offer ? 'no-cash' : ''));
+      offers.push({ index: i, name: it.name, qty: it.qty, unitOffer: offer, totalOffer: offer === null ? null : offer * it.qty, maxAffordable: offer > 0 ? Math.floor(num(p['开币'], 0) / offer) : 0, saleClass: eco.saleClass, resaleRatio: eco.resaleRatio, blocked: blocked, blockedReason: reason, canSell: can, percent: eco.percent, cultureListed: eco.cultureListed });
+    });
+    return { ok: true, relationIndex: index, name: String(rel['姓名']), type: type, typeLabel: PROFILES[type].label, cash: num(p['开币'], 0), playerCats: cats, stock: stock, inventory: offers,
+      context: TradeCultures ? TradeCultures.resolveContext(state) : null, source: SOURCE };
+  }
+
+  function validQty(qty) { var n = Number(qty); return Number.isFinite(n) && n >= 1 && Math.floor(n) === n ? n : null; }
+  /** Pure atomic purchase: returns new state or ok:false; never relies on AI. */
+  function buy(state, index, name, qty) {
+    qty = validQty(qty); if (!qty) return { ok: false, code: 'bad-qty', message: '购买数量必须是正整数。' };
+    var ens = ensureMerchantProfile(state, index); if (!ens.ok) return ens; var next = ens.state;
+    var rel = next['人际关系'][index], p = rel['交易档案']; name = clean(name);
+    if (!Object.prototype.hasOwnProperty.call(p['库存'], name) || Math.floor(num(p['库存'][name], 0)) < qty) return { ok: false, code: 'stock', message: '商人没有这么多「' + name + '」现货。', state: next };
+    var eco = itemEconomics(next, name); if (eco.buyPrice === null) return { ok: false, code: 'no-value', message: '这件商品没有可用的本地基准价值。', state: next };
+    var total = eco.buyPrice * qty, cats = catsOf(next);
+    if (cats < total) return { ok: false, code: 'poor', message: '开币不足：需要 ' + total + '，只有 ' + cats + ' 开币。', state: next };
+    var inv = inventoryList(next);
+    if (inventoryQty(inv, name) <= 0 && inv.length >= 20) return { ok: false, code: 'full', message: '行囊已满（最多20种物品），无法放入新的商品。', state: next };
+    if (!addInventory(inv, name, qty)) return { ok: false, code: 'full', message: '行囊已满，无法买入。', state: next };
+    p['库存'][name] = Math.floor(num(p['库存'][name], 0)) - qty; p['开币'] = num(p['开币'], 0) + total; setCats(next, cats - total);
+    return { ok: true, state: next, action: 'buy', item: name, qty: qty, unitPrice: eco.buyPrice, total: total, message: '买入 ' + name + ' ×' + qty + '，支付 ' + total + ' 开币。' };
+  }
+  /** Pure atomic sale: validates merchant cash, stock addition, contraband and inventory. */
+  function sell(state, index, name, qty) {
+    qty = validQty(qty); if (!qty) return { ok: false, code: 'bad-qty', message: '出售数量必须是正整数。' };
+    var ens = ensureMerchantProfile(state, index); if (!ens.ok) return ens; var next = ens.state;
+    var rel = next['人际关系'][index], p = rel['交易档案']; name = clean(name); var inv = inventoryList(next);
+    if (inventoryQty(inv, name) < qty) return { ok: false, code: 'inventory', message: '行囊里的「' + name + '」不够 '+qty+' 件。', state: next };
+    var info = identifyMerchant(rel); var type = p['类型'];
+    if (contrabandBlocked(next, type, name)) return { ok: false, code: 'contraband', message: '「' + name + '」在当前控制派系的贸易文化里是违禁品，普通城镇商人拒收' + (info ? '；资料注明小偷塔忍者商人例外。' : '。'), state: next };
+    var eco = itemEconomics(next, name); if (eco.sellPrice === null) return { ok: false, code: 'no-value', message: '这件物品没有可用的本地基准价值。', state: next };
+    var total = eco.sellPrice * qty, cash = num(p['开币'], 0);
+    if (cash < total) return { ok: false, code: 'merchant-cash', message: '商人开币不足：最多能收 ' + Math.floor(cash / eco.sellPrice) + ' 件，需 ' + total + '，只有 ' + cash + '。', state: next };
+    if (!removeInventory(inv, name, qty)) return { ok: false, code: 'inventory', message: '行囊里找不到足够的「' + name + '」。', state: next };
+    setCats(next, catsOf(next) + total); p['开币'] = cash - total; p['库存'][name] = Math.floor(num(p['库存'][name], 0)) + qty;
+    return { ok: true, state: next, action: 'sell', item: name, qty: qty, unitPrice: eco.sellPrice, total: total, message: '卖出 ' + name + ' ×' + qty + '，收到 ' + total + ' 开币。' };
+  }
+
+  return { VERSION: VERSION, SOURCE: SOURCE, PROFILES: PROFILES, SALE_RATIO: SALE_RATIO, TRADE_GOOD_NAMES: TRADE_GOOD_NAMES.slice(), identifyMerchant: identifyMerchant, ensureMerchantProfile: ensureMerchantProfile, getProfile: getProfile, itemEconomics: itemEconomics, tradeView: tradeView, buy: buy, sell: sell, parseInventoryItem: parseInventoryItem, inventoryQty: inventoryQty };
+});

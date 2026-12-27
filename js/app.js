@@ -1109,6 +1109,7 @@
   var currentCodexTab = 'races';
   var inventorySubView = 'backpack';
   var locationSubView = 'people';
+  var tradeOpenIndex = null;
   var NPC_DETAIL_OPEN_STORAGE_KEY = STORAGE_PREFIX + 'npc_detail_open_v1';
   var npcDetailOpenMemory = {};
   var loreDetailOpenState = {};
@@ -2197,6 +2198,7 @@
         var col = val >= 50 ? 'var(--green)' : (val >= 0 ? 'var(--accent)' : 'var(--red)');
         var pct = Math.min(100, Math.max(0, (val + 100) / 2));
         var profile = r['战斗档案'];
+        if (profile && window.KenshiCombatNpc && typeof window.KenshiCombatNpc.upgradeProfile === 'function') { try { profile = window.KenshiCombatNpc.upgradeProfile(profile); } catch (e) {} }
         var npcGender = window.KenshiCombatNpc ? window.KenshiCombatNpc.inferRelationGender(r, profile && profile.race) : (r['性别'] || '未知');
         var profileHtml = profile && window.KenshiCombatNpc && window.KenshiCombatNpc.validate(profile).ok ? renderNpcBattleProfile(profile, false, r) : '';
         return (
@@ -2301,11 +2303,14 @@
   function renderNpcBattleProfile(profile, openByDefault, relation) {
     if (!profile) return '';
     var Npc = window.KenshiCombatNpc, D = window.KenshiCombatData;
+    // Older/AI-authored profiles may lack skills added to the current schema. Fill them
+    // with the same deterministic derivation as generated NPCs instead of rendering "—".
+    if (Npc && typeof Npc.upgradeProfile === 'function') { try { profile = Npc.upgradeProfile(profile); } catch (e) {} }
     if (!Npc || !D || !Npc.validate(profile).ok) return '<div class="form-hint">该人物暂无可用的人形战斗档案。</div>';
     var w = D.getWeapon(profile.weapon);
     var attrs = ['力量', '敏捷', '韧性', '感知', '智力', '魅力'].map(function(k) { return '<span><i>' + k + '</i>' + esc(profile.attributes[k]) + '</span>'; }).join('');
     var skills = window.KenshiSkills ? window.KenshiSkills.GROUPS.filter(function(g) { return g.key !== '基础属性'; }).map(function(g) {
-      var cells = g.skills.map(function(k) { return '<span><i>' + esc(k) + '</i>' + esc(profile.skills[k] === undefined ? '—' : profile.skills[k]) + '</span>'; }).join('');
+      var cells = g.skills.map(function(k) { var v = profile.skills[k]; return '<span title="旧存档或AI手写的残缺档案会缺项；显示时已按当前人形档案规则补齐。"><i>' + esc(k) + '</i>' + esc(Number.isFinite(Number(v)) ? v : '未记录') + '</span>'; }).join('');
       return '<div class="npc-profile-gear-title">' + esc(g.label) + '</div><div class="npc-attr-grid npc-skill-grid">' + cells + '</div>';
     }).join('') : '';
     var armorDetails = (profile.armors || []).map(function(name) {
@@ -2370,7 +2375,63 @@
       ? '<div class="form-hint">已收录的非法建筑：' + esc(ctx.factionCulture.knownIllegalBuildings.join('、')) + '（仅资料，建筑系统未接入、不触发惩罚）。</div>' : '';
     return '<div class="panel-card trade-advisory">' + head + '<div class="trade-location-line">' + townLine + '</div>' + blockers +
       '<div class="trade-culture-line">' + priceHead + '</div>' + priceHtml + contraHtml + knownBuildings +
-      '<div class="form-hint">不可生成物品、非法建筑执行和实际买卖尚未接入；这里不会扣开币、改物品栏或改存档。价格/违禁候选补充自 ' + esc(T.SOURCE.supplement.label) + '（' + esc(T.SOURCE.supplement.gameVersion) + ' 概览，可能不完整）；未知项不推断。</div></div>';
+      '<div class="form-hint">本卡只读；实际买卖只在所在地可交易 NPC 的「交易」按钮中进行，由本地商户程序结算，不经过 AI。不可生成物品、非法建筑执行尚未接入；本卡不会直接扣开币、改物品栏或改存档。价格/违禁候选补充自 ' + esc(T.SOURCE.supplement.label) + '（' + esc(T.SOURCE.supplement.gameVersion) + ' 概览，可能不完整）；未知项不推断。</div></div>';
+  }
+
+  function renderTradeModal() {
+    var modal = document.getElementById('stTradeModal'), titleEl = document.getElementById('stTradeTitle'), body = document.getElementById('stTradeDetail');
+    if (!modal || !body || tradeOpenIndex === null) return;
+    var M = window.KenshiMerchants;
+    if (!M) { body.innerHTML = '<div class="form-hint">商人交易模块尚未加载。</div>'; return; }
+    var view = M.tradeView(varMgr.getState(), tradeOpenIndex);
+    if (!view.ok) { if (titleEl) titleEl.textContent = '交易'; body.innerHTML = '<div class="form-hint">' + esc(view.message || '无法打开交易。') + '</div>'; return; }
+    if (titleEl) titleEl.textContent = '交易 · ' + view.name + '（' + view.typeLabel + '）';
+    var ctx = view.context || {};
+    var cultureBits = [];
+    if (ctx.townCulture) cultureBits.push('城镇价格文化「' + ctx.townCulture.label + '」');
+    if (ctx.factionCulture) cultureBits.push('派系规则文化「' + ctx.factionCulture.label + '」');
+    if (!cultureBits.length) cultureBits.push('未收录贸易文化（价格按基础价×100%原型处理）');
+    var cultureHtml = cultureBits.map(esc).join(' · ') + (ctx.warnings && ctx.warnings.length ? '<div class="trade-warning">' + ctx.warnings.map(esc).join('<br>') + '</div>' : '');
+    var reasonText = { poor: '开币不足', full: '行囊已满（20种物品）', contraband: '违禁品：普通城镇商人拒收', 'no-cash': '商人开币不足', 'no-value': '没有本地估值', inventory: '行囊数量不足' };
+    var stockRows = view.stock.map(function(row, ri) {
+      var reason = reasonText[row.blockedReason] || '';
+      return '<div class="trade-row">' +
+        '<div class="trade-row-info"><b>' + esc(row.name) + '</b><small>库存 ' + esc(row.qty) + ' · 基准价 ' + esc(fmtItemNumber(row.baseValue)) + ' × ' + esc(row.percent) + '%' + (row.cultureListed ? '（当地贸易文化）' : '（未列/未知，原型按100%）') + '</small></div>' +
+        '<div class="trade-row-price">' + esc(fmtItemNumber(row.price)) + ' <small>开币 / 件</small></div>' +
+        '<input class="trade-qty-input" id="tradeBuyQty-' + ri + '" type="number" min="1" max="' + esc(row.qty) + '" value="1" aria-label="买入数量">' +
+        '<button type="button" class="btn btn-outline btn-sm trade-action" ' + (!row.canBuy ? 'disabled title="' + esc(reason) + '"' : '') + ' onclick="ST.ui.tradeBuy(' + view.relationIndex + ',' + ri + ')">买入</button>' +
+        '</div>';
+    }).join('');
+    if (!stockRows) stockRows = '<div class="form-hint">商人货架上已经卖空了。</div>';
+    var sellRows = view.inventory.map(function(row, ii) {
+      var reason = row.blockedReason === 'contraband' ? '违禁品，普通城镇商人拒收' : (reasonText[row.blockedReason] || '');
+      var ratioLabel = row.saleClass === 'trade' ? '贸易品 · 全价' : (row.saleClass === 'gear' ? '装备 · 25%' : '普通物资 · 50%');
+      var max = Math.max(1, Math.min(row.qty, row.maxAffordable || row.qty));
+      return '<div class="trade-row">' +
+        '<div class="trade-row-info"><b>' + esc(row.name) + '</b><small>持有 ' + esc(row.qty) + ' · ' + esc(ratioLabel) + ' · 基准价×' + esc(row.percent) + '%' + (row.blocked ? ' · <span class="trade-blocked">' + esc(reason) + '</span>' : '') + '</small></div>' +
+        '<div class="trade-row-price">' + (row.unitOffer === null ? '—' : esc(fmtItemNumber(row.unitOffer)) + ' <small>开币 / 件</small>') + '</div>' +
+        '<input class="trade-qty-input" id="tradeSellQty-' + ii + '" type="number" min="1" max="' + esc(max) + '" value="1" aria-label="出售数量">' +
+        '<button type="button" class="btn btn-outline btn-sm trade-action" ' + (!row.canSell ? 'disabled title="' + esc(reason || '现在无法收购') + '"' : '') + ' onclick="ST.ui.tradeSell(' + view.relationIndex + ',' + ii + ')">卖出</button>' +
+        '</div>';
+    }).join('');
+    if (!sellRows) sellRows = '<div class="form-hint">行囊里没有可出售的物品。</div>';
+    body.innerHTML = '<div class="trade-header-stats"><span>商人开币 <b>' + esc(fmtItemNumber(view.cash)) + '</b> c.</span><span>你的开币 <b>' + esc(fmtItemNumber(view.playerCats)) + '</b> c.</span><span>商店类型 <b>' + esc(view.typeLabel) + '</b></span></div>' +
+      '<div class="form-hint trade-culture-strip">贸易文化：' + cultureHtml + '</div>' +
+      '<div class="trade-columns"><div class="trade-section"><div class="trade-section-head"><b>商店库存 · 买入</b><small>现货</small></div>' + stockRows + '</div>' +
+      '<div class="trade-section"><div class="trade-section-head"><b>你的行囊 · 卖出</b><small>' + (view.type === 'shinobi' ? '黑市收购：可收违禁品' : '普通商人：拒收违禁品') + '</small></div>' + sellRows + '</div></div>' +
+      '<div class="form-hint trade-footnote">本地程序结算：买入价＝基准价值×当地已知贸易文化倍率；卖出倍率为贸易品100%、普通物资50%、武器/护甲/假肢/背包装备25%。未列出或资料未知的倍率在原型中按100%处理，城镇±30%浮动、交易技能折扣、自动补货均未实现。库存与初始开币按这名商人的身份确定性生成并写入其「交易档案」；每次成交立即写回存档，不经过AI。</div>';
+  }
+
+  async function commitMerchantTradeResult(result) {
+    if (!result || !result.ok) { showToast((result && result.message) || '交易未能完成', 'err'); return result; }
+    varMgr.setState(result.state, false);
+    syncLastAssistantSnapshot(result.state);
+    try { await chatMgr.saveSession(chatMgr.getActive()); }
+    catch (err) { showToast('交易已结算，但写入存档失败：' + err.message, 'err'); renderAll(); if (tradeOpenIndex !== null) renderTradeModal(); return { ok: false, message: err.message, state: result.state }; }
+    renderAll();
+    if (tradeOpenIndex !== null) renderTradeModal();
+    showToast(result.message, 'ok');
+    return result;
   }
 
   function renderLocation() {
@@ -2409,8 +2470,10 @@
       var realIndex = allRelations.indexOf(r);
       var Npc = window.KenshiCombatNpc;
       var isAnimal = !!(Npc && Npc.isAnimalRelation(r));
+      var merchantInfo = !isAnimal && window.KenshiMerchants ? window.KenshiMerchants.identifyMerchant(r) : null;
       var isTempEncounter = !!r['临时遭遇'];
       var profile = r['战斗档案'];
+      if (profile && Npc && typeof Npc.upgradeProfile === 'function') { try { profile = Npc.upgradeProfile(profile); } catch (e) {} }
       if ((!profile || (Npc && !Npc.validate(profile).ok)) && Npc && !isAnimal) {
         try { profile = Npc.profileFromRelation(r, { relationIndex: realIndex, playerRace: info['种族'] }); } catch (e) { profile = null; }
       }
@@ -2440,7 +2503,9 @@
         assassinateText = '暗杀 ' + Math.round(assassinateInfo.chance * 100) + '%';
         if (stealthStatus === '昏迷') { assassinateText = '昏迷中'; assassinateDisabled = true; }
       }
-      var interactButtons = '<div class="location-npc-actions">' +
+      var tradeDisabled = merchantInfo && (Number(r['健康']) <= 0 || stealthStatus === '昏迷');
+      var tradeButton = merchantInfo ? '<button type="button" class="location-act-btn trade-btn"' + (tradeDisabled ? ' disabled title="对方已昏迷或死亡，暂时无法交易"' : ' title="打开本地商店：由程序校验库存、现金与贸易文化，不经 AI"') + ' onclick="ST.ui.openTrade(' + realIndex + ')">交易 · ' + esc(merchantInfo.label) + '</button>' : '';
+      var interactButtons = '<div class="location-npc-actions">' + tradeButton +
         '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'talk\')">交谈</button>' +
         '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'observe\')">观察</button>' +
         '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'ask\')">询问去向</button>' +
@@ -2459,6 +2524,7 @@
           '<div class="map-npc-head"><span class="map-npc-name">' + esc(name) + '</span>' +
             '<span class="social-type" style="color:' + color + ';border-color:' + color + ';">' + esc(type) + '</span>' +
             (isTempEncounter ? '<span class="encounter-badge">临时遭遇</span>' : '') +
+            (merchantInfo ? '<span class="encounter-badge merchant-badge">' + esc(merchantInfo.label) + ' · 可交易</span>' : '') +
             '<span class="map-npc-affinity" style="color:' + color + ';">好感 ' + val + '</span></div>' +
           '<div class="map-npc-desc">' + esc(desc) + '</div>' +
           '<div class="map-npc-detail"><span>性别</span>' + esc(npcGender) + '</div>' +
@@ -3699,6 +3765,60 @@
       }
       body.innerHTML = html;
       modal.style.display = 'flex';
+    },
+    openTrade: async function(index) {
+      if (isGenerating) { showToast('AI 正在生成剧情，请稍后再进行本地交易', 'err'); return; }
+      if (activeBattleInProgress()) { showToast('战斗进行中，无法与商人交易', 'err'); window.switchView('battle'); return; }
+      var M = window.KenshiMerchants;
+      if (!M) { showToast('商人交易模块尚未加载', 'err'); return; }
+      var state = varMgr.getState();
+      var rel = state && Array.isArray(state['人际关系']) ? state['人际关系'][index] : null;
+      if (!rel || !rel['姓名']) { showToast('当前地点已找不到这名商人', 'err'); return; }
+      if (window.KenshiCombatNpc && window.KenshiCombatNpc.isAnimalRelation(rel)) { showToast('动物不能进行本地商店交易', 'err'); return; }
+      if (Number(rel['健康']) <= 0 || (rel['潜行交互'] && rel['潜行交互']['状态'] === '昏迷')) { showToast('这名商人已昏迷或死亡，暂时无法交易', 'err'); return; }
+      var ens = M.ensureMerchantProfile(state, index);
+      if (!ens.ok) { showToast(ens.message || '这名人物不能交易', 'err'); return; }
+      tradeOpenIndex = index;
+      if (ens.created) {
+        varMgr.setState(ens.state, false);
+        syncLastAssistantSnapshot(ens.state);
+        try { await chatMgr.saveSession(chatMgr.getActive()); }
+        catch (err) { showToast('商人档案初始化后写入存档失败：' + err.message, 'err'); }
+      }
+      renderTradeModal();
+      var modal = document.getElementById('stTradeModal');
+      if (modal) modal.style.display = 'flex';
+    },
+    closeTrade: function() {
+      tradeOpenIndex = null;
+      var modal = document.getElementById('stTradeModal');
+      if (modal) modal.style.display = 'none';
+    },
+    tradeBuy: async function(index, rowIndex) {
+      if (isGenerating) { showToast('AI 正在生成剧情，请稍后再进行本地交易', 'err'); return; }
+      if (activeBattleInProgress()) { showToast('战斗进行中，无法交易', 'err'); return; }
+      var M = window.KenshiMerchants; if (!M) { showToast('商人交易模块尚未加载', 'err'); return; }
+      var state = varMgr.getState(); var view = M.tradeView(state, index);
+      if (!view.ok) { showToast(view.message || '交易已失效', 'err'); return; }
+      var row = view.stock[rowIndex]; if (!row) { showToast('找不到这件商品', 'err'); return; }
+      var input = document.getElementById('tradeBuyQty-' + rowIndex);
+      var qty = input ? Number(input.value) : 1;
+      var result = M.buy(state, index, row.name, qty);
+      if (!result.ok) { showToast(result.message || '买入失败', 'err'); renderTradeModal(); return; }
+      await commitMerchantTradeResult(result);
+    },
+    tradeSell: async function(index, rowIndex) {
+      if (isGenerating) { showToast('AI 正在生成剧情，请稍后再进行本地交易', 'err'); return; }
+      if (activeBattleInProgress()) { showToast('战斗进行中，无法交易', 'err'); return; }
+      var M = window.KenshiMerchants; if (!M) { showToast('商人交易模块尚未加载', 'err'); return; }
+      var state = varMgr.getState(); var view = M.tradeView(state, index);
+      if (!view.ok) { showToast(view.message || '交易已失效', 'err'); return; }
+      var row = view.inventory[rowIndex]; if (!row) { showToast('找不到这件物品', 'err'); return; }
+      var input = document.getElementById('tradeSellQty-' + rowIndex);
+      var qty = input ? Number(input.value) : 1;
+      var result = M.sell(state, index, row.name, qty);
+      if (!result.ok) { showToast(result.message || '出售失败', 'err'); renderTradeModal(); return; }
+      await commitMerchantTradeResult(result);
     },
     closeEquipmentDetails: function() {
       var modal = document.getElementById('stEquipmentModal');

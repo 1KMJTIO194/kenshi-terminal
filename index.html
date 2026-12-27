@@ -449,6 +449,15 @@
   </div>
 </div>
 
+<!-- ===== 弹窗：本地商店交易（程序结算，不经过AI） ===== -->
+<div id="stTradeModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box trade-modal-box">
+    <button class="modal-close" onclick="ST.ui.closeTrade()" aria-label="Close">×</button>
+    <h3 class="modal-title" id="stTradeTitle">交易</h3>
+    <div id="stTradeDetail"></div>
+  </div>
+</div>
+
 <!-- ===== 弹窗：存档管理 ===== -->
 <div id="stArchiveModal" class="modal-overlay" style="display:none;">
   <div class="modal-box" style="max-width:640px;">
@@ -496,6 +505,7 @@
 <script src="js/kenshi-items.js"></script>
 <script src="js/kenshi-item-meta.js"></script>
 <script src="js/kenshi-trade-cultures.js"></script>
+<script src="js/kenshi-merchants.js"></script>
 <script src="js/kenshi-combat.js"></script>
 <script src="js/kenshi-combat-npc.js"></script>
 <script src="js/kenshi-combat-npc-ai.js"></script>

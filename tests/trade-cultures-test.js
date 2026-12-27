@@ -78,18 +78,18 @@ txt = T.buildPromptContext(stateAt('旧控制塔')); assert.ok(txt.includes('已
 ctx = T.resolveContext('x', { townName: '无此城', ownerFaction: '古代遗迹' }); assert.strictEqual(ctx.factionCulture.id, 'ashlands'); assert.strictEqual(ctx.priceStatus, 'unknown'); assert.strictEqual(c(ctx, '大麻制剂').status, 'unknown');
 // 8. No trade culture: Hub/Mongrel are not assigned; prompt says standard/no known and invents nothing.
 for (const loc of ['边境之地 - 枢纽城', '雾岛 - 蒙格勒']) { ctx = T.resolveContext(stateAt(loc)); assert.strictEqual(ctx.townCulture, null); assert.strictEqual(ctx.factionCulture, null); assert.strictEqual(ctx.priceStatus, 'no-culture'); assert.strictEqual(p(ctx, '大麻制剂').percent, null); assert.strictEqual(T.contrabandHint(ctx).status, 'no-culture'); }
-txt = T.buildPromptContext(stateAt('边境之地 - 枢纽城')); assert.ok(txt.includes('未列入已知贸易文化') && txt.includes('没有接入本地规则的项目'));
+txt = T.buildPromptContext(stateAt('边境之地 - 枢纽城')); assert.ok(txt.includes('未列入已知贸易文化') && txt.includes('仍未接入本地规则的项目'));
 
 // 9. AI prompt context has read-only boundary and concrete known values/unknown caveats.
 txt = T.buildPromptContext(stateAt('钩子海滨 - 科隆斯城'));
-for (const need of ['# 本地行情 · 贸易文化（只读提示，不是交易结算）', '城镇价格文化：西南覆盖的帝国', '控制派系规则文化：帝国', '大麻制剂：500%（×5，来自城镇文化）', '大麻：300%（×3，来自城镇文化）', '血色朗姆酒：400%（×4，来自派系文化）', '违禁品（按控制派系文化）：大麻制剂、血色朗姆酒、大麻', '没有接入本地规则的项目', '不要编造缺失的官方倍率或违禁清单']) assert.ok(txt.includes(need), 'prompt missing: ' + need);
+for (const need of ['# 本地行情 · 贸易文化（只读提示，不是交易结算）', '城镇价格文化：西南覆盖的帝国', '控制派系规则文化：帝国', '大麻制剂：500%（×5，来自城镇文化）', '大麻：300%（×3，来自城镇文化）', '血色朗姆酒：400%（×4，来自派系文化）', '违禁品（按控制派系文化）：大麻制剂、血色朗姆酒、大麻', '你只负责叙事', '仍未接入本地规则的项目', '不要编造缺失的官方倍率或违禁清单']) assert.ok(txt.includes(need), 'prompt missing: ' + need);
 assert.ok(txt.length < 2800, 'trade context stays compact: ' + txt.length);
 
 // 10. UI/static contract: advisory in location page, AI prompt injection, read-only note, no button that executes a sale.
-for (const token of ['window.KenshiTradeCultures', 'function renderTradeAdvisory', '当地行情 · 贸易文化', '只读提示 · 不结算', '不会扣开币、改物品栏或改存档', 'trade-price-chip', 'trade-contra-chip', 'var tradeAdvisoryHtml = renderTradeAdvisory(s)', 'KenshiTradeCultures.buildPromptContext(stat)', 'worldContext.meta.tradeCulture = true']) assert.ok(app.includes(token), 'app integration missing: ' + token);
+for (const token of ['window.KenshiTradeCultures', 'function renderTradeAdvisory', '当地行情 · 贸易文化', '只读提示 · 不结算', '本卡不会直接扣开币、改物品栏或改存档', 'trade-price-chip', 'trade-contra-chip', 'var tradeAdvisoryHtml = renderTradeAdvisory(s)', 'KenshiTradeCultures.buildPromptContext(stat)', 'worldContext.meta.tradeCulture = true']) assert.ok(app.includes(token), 'app integration missing: ' + token);
 assert.ok(css.includes('.trade-advisory') && css.includes('.trade-price-chip') && css.includes('.trade-contra-chip'));
 assert.ok(html.indexOf('js/kenshi-world-data.js') < html.indexOf('js/kenshi-trade-cultures.js') && html.indexOf('js/kenshi-item-meta.js') < html.indexOf('js/kenshi-trade-cultures.js') && html.indexOf('js/kenshi-trade-cultures.js') < html.indexOf('js/app.js'));
 assert.ok(!app.includes('executeTrade') && !app.includes('tradeCultures.execute'), 'this phase has no trade execution handler');
 console.log('READ-ONLY TRADE CULTURE ADVISORY TESTS PASSED!');
 console.log(' - 11 cultures roster; 恒城 Empire 1200% hashish contraband; 科隆斯城 town 500% price + Empire ban; 洼地泻湖镇 500% legal via Tech Hunters; 商人刃 occupation keeps 1200% but removes ban; unknown/ambiguous/no-culture preserved');
-console.log(' - price quote 144→1728/720 read-only, no state mutation; prompt limits and UI card wired; actual shop remains unimplemented by design');
+console.log(' - price quote 144→1728/720 read-only, no state mutation; prompt limits and UI card wired; this advisory module stays read-only while real buying/selling is handled by KenshiMerchants');

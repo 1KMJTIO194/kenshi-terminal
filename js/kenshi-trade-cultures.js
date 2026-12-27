@@ -207,7 +207,8 @@
     lines.push(prices.length ? '已收录的价格倍率：' + prices.join('；') + '。仅这些商品；未列项可能无修正或资料未知。' : '已收录的价格倍率：无可用条目（' + priceStatusText(ctx.priceStatus) + '）。');
     var ch = contrabandHint(ctx);
     lines.push(ch.status === 'unknown' ? '违禁品：资料未知，不能断言合法或非法。' : ((ch.culture ? '违禁品（按控制派系文化' + (ch.status === 'reported-partial' ? '，已收录部分' : '') + '）：' + (ch.items.length ? ch.items.join('、') : '概览称无违禁品') + '。' : '违禁品：未列入已知派系文化。') + '普通城镇商人拒收违禁品，资料注明小偷塔的忍者商人例外；不要自动推定玩家被捕或扣开币。'));
-    lines.push('没有接入本地规则的项目：不可生成物品过滤、非法建筑、商户库存/现金、真实买入卖出。不得声称已经完成交易或改动开币/物品栏；不要编造缺失的官方倍率或违禁清单。');
+    lines.push('本地已接入的贸易：所在地具名的酒保、店主或商人 NPC 的「交易」按钮由本地商户模块结算库存、现金、背包与买卖价格。你只负责叙事；不得自行决定成交、报价成交、扣除开币、增减物品或改写交易档案，也不要声称已经通过叙事完成交易。玩家点击交易后的最新程序状态才是真实结果。');
+    lines.push('仍未接入本地规则的项目：不可生成物品过滤、非法建筑执行、商店自动补货，以及完整的原版城镇商户库存与随机浮动。不要编造缺失的官方倍率或违禁清单。');
     if (ctx.warnings.length) lines.push('资料警告：' + ctx.warnings.join(' '));
     var text = lines.join('\n');
     return text;
