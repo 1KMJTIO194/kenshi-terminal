@@ -4,9 +4,9 @@
    伤害公式是本项目的简化原型规则，不是原版 Kenshi 的精确公式。
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'), require('./kenshi-nutrition.js'));
-  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale, root.KenshiNutrition);
-})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks, Locale, Nutrition) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'), require('./kenshi-nutrition.js'), require('./kenshi-item-meta.js'));
+  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale, root.KenshiNutrition, root.KenshiItemMeta);
+})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks, Locale, Nutrition, ItemMeta) {
   'use strict';
   if (!Data) throw new Error('KenshiCombat requires KenshiCombatData');
 
@@ -110,7 +110,12 @@
     if (!weaponName || /^无/.test(weaponName)) weaponName = wpn['主武器'];
     if (!weaponName || /^无/.test(weaponName)) weaponName = '赤手空拳';
     var playerWeapon = Data.getWeapon(weaponName);
-    var playerWeaponSkill = Skills && Skills.weaponSkillForSlug(playerWeapon.slug);
+    if (playerWeapon.missing && ItemMeta) {
+      var generatedWeapon = ItemMeta.weaponRecord(state, weaponName);
+      if (generatedWeapon) playerWeapon = generatedWeapon;
+    }
+    var playerWeaponSkill = playerWeapon && playerWeapon.weaponSkill;
+    if (!playerWeaponSkill && Skills) playerWeaponSkill = Skills.weaponSkillForSlug(playerWeapon.slug);
     var playerWeaponEntry = playerWeaponSkill && statSkills['武器技能'] && statSkills['武器技能'][playerWeaponSkill];
     skills['武器技能'] = num(playerWeaponEntry && playerWeaponEntry.value, skills['近战攻击']);
     if (Limbs) {
@@ -141,7 +146,7 @@
     });
     return {
       id: 'player', team: 'player', name: String(info['姓名'] || '流浪者'), race: race,
-      weaponName: String(weaponName), weaponSkillName: playerWeaponSkill || '武术', armorNames: armors,
+      weaponName: String(weaponName), weaponRecord: playerWeapon, weaponSkillName: playerWeaponSkill || '武术', armorNames: armors,
       attributes: attrs, skills: skills, limbs: limbs, defeated: false,
       combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null
     };
@@ -179,7 +184,7 @@
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
       description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), weaponSkillName: enemyWeaponSkill || '武术', armorNames: (def.armors || []).slice(),
-      attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {})
+      attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {}), weaponRecord: enemyWeaponRecord
     };
   }
 
@@ -233,8 +238,12 @@
   }
 
   function isUnarmedUnit(unit) {
-    var weapon = Data.getWeapon(unit && unit.weaponName);
+    var weapon = weaponRecordOf(unit);
     return !weapon || weapon.id === 'unarmed' || !weapon.slug || weapon.missing;
+  }
+  function weaponRecordOf(unit) {
+    if (unit && unit.weaponRecord) return unit.weaponRecord;
+    return Data.getWeapon(unit && unit.weaponName);
   }
 
   // Kenshi skill notes (user file + kenshi.zone/zh-CN/combat):
@@ -256,8 +265,8 @@
       : TUNING.defenseBaseBlock - (aSkill - dSkill) * TUNING.defenseDisadvantagePerLevel;
     blockChance = clamp(blockChance, TUNING.minBlockChance, TUNING.maxBlockChance);
     var chance = 1 - blockChance;
-    var weapon = Data.getWeapon(attacker.weaponName);
-    var defenderWeapon = Data.getWeapon(defender.weaponName);
+    var weapon = weaponRecordOf(attacker);
+    var defenderWeapon = weaponRecordOf(defender);
     var aim = options.aim || 'random';
     chance += num(weapon.attackBonus, 0) * TUNING.hitWeaponBonus;
     chance -= num(defenderWeapon.defenceBonus, 0) * TUNING.hitDefenderWeaponBonus;
@@ -353,7 +362,7 @@
   function damageResistanceFor(toughness) { return clamp(-0.65 + TUNING.toughnessResistSlope * num(toughness, 1), -0.65, 0.65); }
 
   function damageFor(battle, attacker, defender, part, power) {
-    var weapon = Data.getWeapon(attacker.weaponName);
+    var weapon = weaponRecordOf(attacker);
     var shares = weaponShares(weapon);
     var parts = rawDamageParts(attacker, weapon);
     var multiplier = 1;
@@ -378,7 +387,7 @@
     var attacker = battle[actorId];
     var actorLabel = actorId === 'player' ? '你' : attacker.name;
     var targetLabel = defender.id === 'player' ? '你的' + part : defender.name + '的' + part;
-    var weapon = Data.getWeapon(attacker.weaponName);
+    var weapon = weaponRecordOf(attacker);
     var weaponLabel = (Locale && Locale.weaponName ? Locale.weaponName(weapon) : weapon.name) || attacker.weaponName;
     var attackSkillName = isUnarmedUnit(attacker) ? '武术' : '近战攻击';
     var defenseSkillName = isUnarmedUnit(defender) ? '躲闪' : '近战防御';
@@ -592,7 +601,7 @@
     createBattle: createBattle, createBattleWithEnemyDef: createBattleWithEnemyDef, playerAction: playerAction, previewHitChance: previewHitChance, previewFleeChance: function(battle) { return Math.round(fleeChanceFor(battle) * 100); },
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
-    rawDamageParts: rawDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor,
+    rawDamageParts: rawDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor, weaponRecordOf: weaponRecordOf,
     hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit
   };
 });

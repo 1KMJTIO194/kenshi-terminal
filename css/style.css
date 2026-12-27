@@ -1374,3 +1374,13 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .lore-flag small { color: var(--text-dim); font-family: var(--mono); font-size: .6rem; font-weight: 400; }
 .lore-flag em { display: block; color: var(--text-dim); font-style: normal; font-size: .66rem; line-height: 1.55; margin-top: 1px; }
 @media (max-width: 720px) { .lore-settings-grid { grid-template-columns: 1fr 1fr; } .lore-chip { font-size: .61rem; } }
+
+/* Numeric buffs / penalties on weapon and armor detail cards. */
+.equip-modifiers { margin-top: 10px; padding: 8px 9px; border: 1px solid var(--border-dim); border-radius: 2px; background: rgba(0,0,0,.14); }
+.equip-modifiers-title { color: var(--text-secondary); font-size: .71rem; margin-bottom: 6px; }
+.equip-modifiers-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.equip-mod-tag { display: inline-flex; align-items: center; padding: 2px 7px; border: 1px solid var(--border-dim); border-radius: 2px; font-family: var(--mono); font-size: .66rem; line-height: 1.65; }
+.equip-mod-tag.buff { color: #b7d8a8; border-color: #516750; background: rgba(105,144,96,.10); }
+.equip-mod-tag.nerf { color: #e2aaa3; border-color: #684b47; background: rgba(171,86,77,.09); }
+.equip-mod-tag.neutral { color: var(--text-dim); background: rgba(255,255,255,.02); }
+.equip-modifiers-note { margin-top: 6px; color: var(--text-dim); font-size: .63rem; line-height: 1.65; }

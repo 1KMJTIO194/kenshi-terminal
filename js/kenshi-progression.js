@@ -129,14 +129,14 @@
     var race = (next['角色信息'] && next['角色信息']['种族']) || battle.player.race || '';
     var totals = {}, levelUps = [];
     var player = battle.player, enemy = battle.enemy;
-    var weapon = Data.getWeapon(player.weaponName);
+    var weapon = player.weaponRecord || Data.getWeapon(player.weaponName);
     var unarmed = isUnarmed(player, weapon);
     var toughnessLevel = num(player.attributes && player.attributes['韧性'], 1);
     var load = parseWeightState(next['生命状态'] && next['生命状态']['负重状态']);
     var strengthCoeff = strengthCoefficient(player, weapon, unarmed, load.freedom);
-    var weaponSkillName = unarmed ? '' : Skills.weaponSkillForSlug(weapon.slug);
+    var weaponSkillName = unarmed ? '' : (weapon.weaponSkill || Skills.weaponSkillForSlug(weapon.slug));
     var weaponSkillValue = unarmed ? 0 : asUnitSkill(battle, 'player', '武器技能');
-    var enemyWeapon = enemy ? Data.getWeapon(enemy.weaponName) : null;
+    var enemyWeapon = enemy ? (enemy.weaponRecord || Data.getWeapon(enemy.weaponName)) : null;
     var enemyUnarmed = enemy ? isUnarmed(enemy, enemyWeapon) : false;
     var enemyOffense = enemyUnarmed ? asUnitSkill(battle, 'enemy', '武术') : asUnitSkill(battle, 'enemy', '近战攻击');
     var enemyDefense = enemyUnarmed ? asUnitSkill(battle, 'enemy', '武术') : asUnitSkill(battle, 'enemy', '近战防御');
