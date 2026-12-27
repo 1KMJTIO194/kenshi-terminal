@@ -1388,3 +1388,19 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 /* Injury-derived effective stat penalties. */
 .battle-injury-line { margin-top: 5px; padding: 4px 7px; border-left: 2px solid #8f5148; background: rgba(143,76,69,.09); color: #d9b0a6; font-size: .66rem; line-height: 1.65; }
 .injury-summary .limb-mod-list { margin-top: 6px; }
+
+/* Read-only local trade-culture advisory (no transaction engine yet). */
+.trade-advisory { border-color: rgba(213,166,94,.25); }
+.trade-location-line { margin: 3px 0 6px; color: var(--text-dim); font-family: var(--mono); font-size: .68rem; }
+.trade-culture-line { color: var(--text-secondary); font-size: .76rem; line-height: 1.7; }
+.trade-culture-line b { color: #e7cc9e; font-weight: 500; }
+.trade-warning { margin: 6px 0; padding: 6px 8px; border-left: 2px solid var(--yellow); background: rgba(214,166,92,.08); color: #d9bd8f; font-size: .7rem; line-height: 1.7; }
+.trade-price-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0; }
+.trade-price-chip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 5px; padding: 3px 7px; border: 1px solid rgba(125,112,96,.42); border-radius: 2px; background: rgba(0,0,0,.16); font-size: .68rem; }
+.trade-price-chip b { color: var(--text-secondary); font-weight: 500; }
+.trade-price-chip i { color: #e7cc9e; font-family: var(--mono); font-style: normal; }
+.trade-price-chip small { color: var(--text-dim); font-family: var(--mono); font-size: .61rem; }
+.trade-contraband { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.trade-line-label { color: var(--text-dim); font-family: var(--mono); font-size: .66rem; margin-right: 3px; }
+.trade-contra-chip { display: inline-flex; padding: 1px 6px; border: 1px solid rgba(180,94,80,.55); border-radius: 2px; background: rgba(180,94,80,.09); color: #d5a39b; font-size: .68rem; }
+.trade-contraband .form-hint { flex-basis: 100%; margin-top: 2px; }

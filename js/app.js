@@ -702,6 +702,19 @@
       try {
         if (window.KenshiWorldContext) worldContext = window.KenshiWorldContext.buildScenePacket(stat, userInput, { maxChars: settings.worldContextMaxChars || 1200 });
       } catch (e) { worldContext = null; }
+      try {
+        if (window.KenshiTradeCultures) {
+          var tradeContextText = window.KenshiTradeCultures.buildPromptContext(stat);
+          if (tradeContextText) {
+            if (worldContext && worldContext.text) {
+              worldContext.text += '\n\n' + tradeContextText;
+              if (worldContext.meta) { worldContext.meta.chars = worldContext.text.length; worldContext.meta.tokensEstimate = Math.ceil(worldContext.text.length / 1.5); worldContext.meta.tradeCulture = true; }
+            } else {
+              worldContext = { text: tradeContextText, meta: { matched: true, chars: tradeContextText.length, tokensEstimate: Math.ceil(tradeContextText.length / 1.5), tradeOnly: true, tradeCulture: true } };
+            }
+          }
+        }
+      } catch (e) { /* advisory context is optional; never block prompt building */ }
 
       var self = this;
       function renderLore(entries) {
@@ -2316,6 +2329,50 @@
       '<div class="npc-profile-gear-title">护甲</div>' + armorDetails + '</div></details></div>';
   }
 
+  function renderTradeAdvisory(s) {
+    var T = window.KenshiTradeCultures; if (!T) return '';
+    var ctx = T.resolveContext(s);
+    var head = '<div class="panel-title"><span>当地行情 · 贸易文化</span><span class="mvu-badge ok">只读提示 · 不结算</span></div>';
+    if (!ctx.matchedPlace && !ctx.townName) {
+      return '<div class="panel-card trade-advisory">' + head + '<div class="form-hint">当前位置文本无法识别为具体城镇，未自动猜测贸易文化；不套用价格倍率或违禁判断。</div><div class="form-hint">规则依据：' + esc(T.SOURCE.file.path) + '；缺失项不推断。</div></div>';
+    }
+    var townLine = '城镇：' + esc(ctx.townName || '未识别') + ' · 控制派系（世界快照）：' + esc(ctx.ownerFaction || '无记录');
+    var blockers = ctx.warnings.length ? '<div class="trade-warning">' + ctx.warnings.map(esc).join('<br>') + '</div>' : '';
+    var priceHead = ctx.townCulture
+      ? '城镇价格文化：<b>' + esc(ctx.townCulture.label) + '</b>（城镇文化仅价格有效） · 派系规则文化：<b>' + esc(ctx.factionCulture ? ctx.factionCulture.label : '未列入已知文化') + '</b>'
+      : (ctx.townCandidates.length > 1 ? '城镇价格文化：<b>归属不明</b> · 派系规则文化：<b>' + esc(ctx.factionCulture ? ctx.factionCulture.label : '未列入已知文化') + '</b>'
+        : '城镇未单独指定文化 → 价格与规则文化：<b>' + esc(ctx.factionCulture ? ctx.factionCulture.label : '未列入已知文化') + '</b>');
+    if (ctx.townCulture && ctx.townCulture === ctx.factionCulture) priceHead = '城镇与所属派系同为 <b>' + esc(ctx.townCulture.label) + '</b>：城镇只作用价格，违禁等按派系文化。';
+    var priceEntries = T.effectivePrices(ctx), names = Object.keys(priceEntries);
+    var priceHtml = '';
+    if (names.length) {
+      priceHtml = '<div class="trade-price-list">' + names.map(function(name) {
+        var p = priceEntries[name], q = T.quote(ctx, name, s);
+        return '<span class="trade-price-chip" title="' + esc(p.layer === 'town' ? '来自城镇价格文化：' + p.cultureLabel : '来自控制派系价格文化：' + p.cultureLabel) + '"><b>' + esc(name) + '</b><i>' + esc(p.multiplier) + '</i><small>' + esc(p.percent) + '%' + (q.adjustedValue !== null ? ' · 参考 ' + esc(q.baseValue) + '→' + esc(q.adjustedValue) + ' 开币' : '') + '</small></span>';
+      }).join('') + '</div>';
+      priceHtml += '<div class="form-hint">倍率只作用于上面列出的货品；参考算式＝基础价×百分比，示例基准来自价目资料，不是本城/本存档的成交价，不含城镇浮动、买卖折价、商人现金或折扣。</div>';
+    } else if (ctx.townCandidates.length > 1) {
+      priceHtml = '<div class="form-hint">价格倍率：<b>城镇归属不明，未套用候选城镇文化</b>；也没有可用的派系价格表。</div>';
+    } else if (ctx.priceStatus === 'unknown' || (ctx.townCulture && ctx.townCulture.priceStatus === 'unknown') || (ctx.factionCulture && ctx.factionCulture.priceStatus === 'unknown')) {
+      priceHtml = '<div class="form-hint">价格倍率：<b>资料未知</b>（未补全的条目不会自动当成原价或无特殊价格）。</div>';
+    } else if (ctx.priceStatus === 'no-culture') {
+      priceHtml = '<div class="form-hint">这个地点/派系未列入已知贸易文化表：无已知的贸易文化价格倍率。</div>';
+    } else {
+      priceHtml = '<div class="form-hint">价格倍率：<b>无已知条目</b>（' + esc(T.priceStatusText(ctx.priceStatus)) + '）。</div>';
+    }
+    var ch = T.contrabandHint(ctx), contraHtml = '';
+    if (ch.status === 'unresolved') contraHtml = '<div class="form-hint">违禁品：无法确定控制派系。</div>';
+    else if (ch.status === 'no-culture') contraHtml = '<div class="form-hint">违禁品：控制派系未列入已知贸易文化，无特殊违禁文化规则。</div>';
+    else if (ch.status === 'unknown') contraHtml = '<div class="form-hint">违禁品：<b>资料未知</b>，不能据此断定合法或非法。</div>';
+    else if (ch.items.length) contraHtml = '<div class="trade-contraband"><span class="trade-line-label">违禁品（仅派系文化）</span>' + ch.items.map(function(x) { return '<span class="trade-contra-chip">' + esc(x) + '</span>'; }).join('') + '<div class="form-hint">' + esc(T.contrabandStatusText(ch.status)) + '。普通城镇商人拒收这些货；资料注明小偷塔里的忍者商人例外，不要据此自动认定玩家被捕。</div></div>';
+    else contraHtml = '<div class="form-hint">违禁品：' + esc(T.contrabandStatusText(ch.status)) + '。</div>';
+    var knownBuildings = ctx.factionCulture && ctx.factionCulture.knownIllegalBuildings && ctx.factionCulture.knownIllegalBuildings.length
+      ? '<div class="form-hint">已收录的非法建筑：' + esc(ctx.factionCulture.knownIllegalBuildings.join('、')) + '（仅资料，建筑系统未接入、不触发惩罚）。</div>' : '';
+    return '<div class="panel-card trade-advisory">' + head + '<div class="trade-location-line">' + townLine + '</div>' + blockers +
+      '<div class="trade-culture-line">' + priceHead + '</div>' + priceHtml + contraHtml + knownBuildings +
+      '<div class="form-hint">不可生成物品、非法建筑执行和实际买卖尚未接入；这里不会扣开币、改物品栏或改存档。价格/违禁候选补充自 ' + esc(T.SOURCE.supplement.label) + '（' + esc(T.SOURCE.supplement.gameVersion) + ' 概览，可能不完整）；未知项不推断。</div></div>';
+  }
+
   function renderLocation() {
     var el = document.getElementById('locationContent');
     if (!el) return;
@@ -2480,6 +2537,7 @@
       '</div>';
     var environmentModeHtml = localInfo + environmentPanel;
 
+    var tradeAdvisoryHtml = renderTradeAdvisory(s);
     el.innerHTML =
       '<div class="map-hero">' +
         '<div class="map-radar"><div class="map-radar-ring"></div><div class="map-pin">◈</div></div>' +
@@ -2489,7 +2547,7 @@
           '<div class="map-weather-line">' + esc(settingLine) + '</div>' +
           '<div class="map-metrics"><span><b>' + here.length + '</b> 当前位置NPC</span><span><b>' + located.length + '</b> 已记录位置</span><span><b>' + unknown + '</b> 位置未明</span></div>' +
         '</div>' +
-      '</div>' +
+      '</div>' + tradeAdvisoryHtml +
       (showingEnvironment ? environmentModeHtml : peopleModeHtml);
   }
 
