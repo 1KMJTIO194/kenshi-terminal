@@ -22,15 +22,17 @@ const main = defaultPreset.prompts.find(p => p.identifier === 'main');
 assert.ok(main && main.content.includes('严禁用“讲的人”') && main.content.includes('角色信息.姓名'), 'fresh built-in standard preset uses updated main prompt');
 // Existing custom presets can carry old wording; the per-turn guard is independent of them.
 // v0.26: prompt-only was still defeated by dozens of old “讲的人” in chat history once.
-// Now: (a) history sent to the model is normalized, (b) a last-message system guard sits after
-// history and immediately before current user input, (c) streaming/final/sum output is normalized.
+// v0.27 per user's correction: the proposed history rewriting was universal, not old-save-only,
+// so it was REMOVED. Only a last-message system guard after history and deterministic
+// streaming/final/sum output normalization remain.
 assert.ok(app.includes('function getNarrationPlayerName(state)'), 'live stored-name helper exists');
 assert.ok(app.includes("if (!name || name === '未知' || name === '{{user}}' || name === '玩家') return '';"), 'invalid/fallback names do not produce a misleading exact-name instruction');
 assert.ok(app.includes("replace(/[\\r\\n\\t]+/g, ' ').trim().slice(0, 80)"), 'injected/corrected name is single-line and bounded');
 assert.ok(app.includes('function normalizeNarrationAliases(text, playerName)') && app.includes('讲的人|说话的人|提问的人|发问的人'), 'deterministic alias normalizer covers observed speaker stand-ins without corrupting phrases like 正讲话的人');
 assert.ok(app.includes('function buildPlayerNamingGuard(playerName)') && app.includes('# 玩家称谓（本轮硬性校对）') && app.includes('此前历史中若有这些旧代称，指的都是当前玩家，必须一律改称「'), 'strong recency guard exists');
 assert.ok(app.includes('var playerNameForPrompt = getNarrationPlayerName(stat);'), 'buildMessages reads the live stored name');
-assert.ok(app.includes("if (hm.role === 'assistant') hc = normalizeNarrationAliases(hc, playerNameForPrompt);"), 'old assistant history is normalized before sending to model');
+assert.ok(!app.includes("if (hm.role === 'assistant') hc = normalizeNarrationAliases(hc, playerNameForPrompt);"), 'history sent to model is no longer rewritten (v0.27)');
+assert.ok(!app.includes('normalizeNarrationAliases(hc, playerNameForPrompt)'), 'no hidden assistant-history alias replacement remains');
 const guardAt = app.indexOf('var playerNamingGuard = buildPlayerNamingGuard(playerNameForPrompt);');
 assert.ok(guardAt > 0, 'per-turn naming guard constructed');
 const guardTail = app.slice(guardAt, guardAt + 420);
@@ -44,4 +46,4 @@ const sampleName = '我去';
 assert.ok(sampleName.length > 0 && !['未知', '{{user}}', '玩家'].includes(sampleName));
 console.log('PLAYER NAME PROMPT TESTS PASSED!');
 console.log(' - diagnosis: stored 角色信息.姓名 was colloquial "我去"; old prompt only preferred names without banning descriptive stand-ins');
-console.log(' - v0.26: history alias cleanup + recency guard immediately before user input + deterministic output/sum normalization; main prompt also forbids aliases');
+console.log(' - v0.27: removed universal history rewriting; recency guard immediately before user input + deterministic new-output/sum normalization remain');

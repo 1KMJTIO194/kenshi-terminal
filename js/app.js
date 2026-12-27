@@ -712,7 +712,6 @@
         var hm = recent[hi];
         if (!hm || (hm.role !== 'user' && hm.role !== 'assistant')) continue;
         var hc = hm.role === 'assistant' ? cleanHistoryContent(hm.content || '') : String(hm.content || '').trim();
-        if (hm.role === 'assistant') hc = normalizeNarrationAliases(hc, playerNameForPrompt);
         if (!hc || hc === '……' || hc.indexOf('[请求失败]') === 0) continue;
         historyMsgs.push({ role: hm.role, content: hc });
       }
