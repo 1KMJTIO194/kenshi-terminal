@@ -4,9 +4,9 @@
    伤害公式是本项目的简化原型规则，不是原版 Kenshi 的精确公式。
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'), require('./kenshi-nutrition.js'), require('./kenshi-item-meta.js'));
-  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale, root.KenshiNutrition, root.KenshiItemMeta);
-})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks, Locale, Nutrition, ItemMeta) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'), require('./kenshi-nutrition.js'), require('./kenshi-item-meta.js'), require('./kenshi-injury.js'));
+  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale, root.KenshiNutrition, root.KenshiItemMeta, root.KenshiInjury);
+})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks, Locale, Nutrition, ItemMeta, Injury) {
   'use strict';
   if (!Data) throw new Error('KenshiCombat requires KenshiCombatData');
 
@@ -144,12 +144,14 @@
       var n = armorObj[slot];
       if (n && !/^无/.test(n) && Data.hasArmor(n)) armors.push(n);
     });
-    return {
+    var playerUnit = {
       id: 'player', team: 'player', name: String(info['姓名'] || '流浪者'), race: race,
       weaponName: String(weaponName), weaponRecord: playerWeapon, weaponSkillName: playerWeaponSkill || '武术', armorNames: armors,
       attributes: attrs, skills: skills, limbs: limbs, defeated: false,
       combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null
     };
+    prepareInjuryStats(playerUnit, Nutrition ? Nutrition.hungerOf(state) : 250);
+    return playerUnit;
   }
 
   function unitFromEnemy(def) {
@@ -165,8 +167,9 @@
     var enemyWeaponRecord = Data.getWeapon(def.weapon);
     var enemyWeaponSkill = enemyWeaponRecord && enemyWeaponRecord.slug && Skills ? Skills.weaponSkillForSlug(enemyWeaponRecord.slug) : '';
     skills['武器技能'] = num(def.skills && enemyWeaponSkill && def.skills[enemyWeaponSkill], num(def.skills && def.skills['武器技能'], skills['近战攻击']));
+    var enemyHunger = def.hunger !== undefined ? def.hunger : 250;
     if (Nutrition) {
-      var enemyHungerFactors = Nutrition.factorMap(def.hunger !== undefined ? def.hunger : 250);
+      var enemyHungerFactors = Nutrition.factorMap(enemyHunger);
       Object.keys(enemyHungerFactors).forEach(function(n) {
         if (attrs[n] !== undefined) attrs[n] = Math.round(attrs[n] * enemyHungerFactors[n] * 10000) / 10000;
         if (skills[n] !== undefined) skills[n] = Math.round(skills[n] * enemyHungerFactors[n] * 10000) / 10000;
@@ -180,12 +183,14 @@
         limbs[part].status = getLimbStatus(limbs[part].value, limbs[part].max, part, attrs['韧性']);
       });
     }
-    return {
+    var enemyUnit = {
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
       description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), weaponSkillName: enemyWeaponSkill || '武术', armorNames: (def.armors || []).slice(),
       attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {}), weaponRecord: enemyWeaponRecord
     };
+    prepareInjuryStats(enemyUnit, enemyHunger);
+    return enemyUnit;
   }
 
   function unitFromAllyDef(def) {
@@ -244,6 +249,25 @@
   function weaponRecordOf(unit) {
     if (unit && unit.weaponRecord) return unit.weaponRecord;
     return Data.getWeapon(unit && unit.weaponName);
+  }
+  function syncInjuryStats(unit) {
+    if (!Injury || !unit || !unit.preInjuryAttributes || !unit.preInjurySkills) return;
+    var hunger = unit.hunger !== undefined ? unit.hunger : 250;
+    Object.keys(unit.preInjuryAttributes).forEach(function(n) {
+      var adj = Injury.adjustmentFactor(n, unit, hunger);
+      unit.attributes[n] = Math.round(num(unit.preInjuryAttributes[n], 0) * adj * 10000) / 10000;
+    });
+    Object.keys(unit.preInjurySkills).forEach(function(n) {
+      var adj = Injury.adjustmentFactor(n, unit, hunger);
+      unit.skills[n] = Math.round(num(unit.preInjurySkills[n], 0) * adj * 10000) / 10000;
+    });
+  }
+  function prepareInjuryStats(unit, hunger) {
+    if (!Injury) return;
+    unit.preInjuryAttributes = clone(unit.attributes);
+    unit.preInjurySkills = clone(unit.skills);
+    unit.hunger = num(hunger, 250);
+    syncInjuryStats(unit);
   }
 
   // Kenshi skill notes (user file + kenshi.zone/zh-CN/combat):
@@ -426,6 +450,7 @@
     var result = damageFor(battle, attacker, defender, part, !!power);
     limb.value = before - result.damage;
     limb.status = getLimbStatus(limb.value, limb.max, part, defender.attributes && defender.attributes['韧性']);
+    syncInjuryStats(defender);
     result.before = before; result.after = limb.value; result.afterStatus = limb.status;
     logAttack(battle, attackerId, defender, part, true, chance, result, !!power);
     var reachedNegativeMax = before >= -Math.max(1, num(limb.max, 100)) && limb.value < -Math.max(1, num(limb.max, 100));

@@ -23,9 +23,9 @@
      assassination 1.5/4.5).
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-skills.js'), require('./kenshi-combat-data.js'), require('./kenshi-backpacks.js'), require('./kenshi-limbs.js'), require('./kenshi-progression.js'), require('./kenshi-nutrition.js'));
-  else root.KenshiThievery = factory(root.KenshiSkills, root.KenshiCombatData, root.KenshiBackpacks, root.KenshiLimbs, root.KenshiProgression, root.KenshiNutrition);
-})(typeof self !== 'undefined' ? self : this, function(Skills, Data, Backpacks, Limbs, Progression, Nutrition) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-skills.js'), require('./kenshi-combat-data.js'), require('./kenshi-backpacks.js'), require('./kenshi-limbs.js'), require('./kenshi-progression.js'), require('./kenshi-nutrition.js'), require('./kenshi-injury.js'));
+  else root.KenshiThievery = factory(root.KenshiSkills, root.KenshiCombatData, root.KenshiBackpacks, root.KenshiLimbs, root.KenshiProgression, root.KenshiNutrition, root.KenshiInjury);
+})(typeof self !== 'undefined' ? self : this, function(Skills, Data, Backpacks, Limbs, Progression, Nutrition, Injury) {
   'use strict';
   if (!Skills || !Data || !Progression) throw new Error('KenshiThievery requires Skills, CombatData and Progression');
   var VERSION = 'thievery-prototype-0.1';
@@ -58,6 +58,7 @@
     var base = baseSkill(state, name), mod = Limbs ? (Limbs.modifierTotals(state)[name] || 0) : 0;
     var value = base * (1 + mod / 100);
     if (Nutrition) value *= Nutrition.penaltyFactor(name, Nutrition.hungerOf(state));
+    if (Injury) value *= Injury.adjustmentFactor(name, state, Nutrition ? Nutrition.hungerOf(state) : 250);
     return clamp(round4(value), 0, 100);
   }
   function armorStealthBonus(a) { return a && ARMOR_STEALTH_BONUS[a.slug] ? ARMOR_STEALTH_BONUS[a.slug] : 0; }
@@ -76,7 +77,8 @@
     var packMult = pack ? num(pack.stealthMultiplier, 1) : 1;
     var hunger = Nutrition ? Nutrition.hungerOf(state) : 250;
     var hungerFactor = Nutrition ? Nutrition.penaltyFactor('潜行', hunger) : 1;
-    return clamp(round4(base * (1 + limbMod / 100 + armorBonus) * packMult * hungerFactor), 0, 100);
+    var injuryFactor = Injury ? Injury.adjustmentFactor('潜行', state, hunger) : 1;
+    return clamp(round4(base * (1 + limbMod / 100 + armorBonus) * packMult * hungerFactor * injuryFactor), 0, 100);
   }
   function stealthProfile(state) {
     var armor = state && state['装备状态'] && state['装备状态']['护甲'] || {};
@@ -90,7 +92,7 @@
     return { base: baseSkill(state, '潜行'), effective: effectiveStealth(state), armorBonuses: bonuses,
       backpack: pack ? pack.name : null, backpackMultiplier: pack ? num(pack.stealthMultiplier, 1) : 1,
       limbModifier: Limbs ? (Limbs.modifierTotals(state)['潜行'] || 0) : 0,
-      hunger: hunger, hungerFactor: Nutrition ? Nutrition.penaltyFactor('潜行', hunger) : 1 };
+      hunger: hunger, hungerFactor: Nutrition ? Nutrition.penaltyFactor('潜行', hunger) : 1, injuryFactor: Injury ? Injury.adjustmentFactor('潜行', state, hunger) : 1 };
   }
   function targetPerception(profile, hunger) {
     var raw = num(profile && profile.attributes && profile.attributes['感知'], 1);

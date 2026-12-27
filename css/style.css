@@ -1384,3 +1384,7 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .equip-mod-tag.nerf { color: #e2aaa3; border-color: #684b47; background: rgba(171,86,77,.09); }
 .equip-mod-tag.neutral { color: var(--text-dim); background: rgba(255,255,255,.02); }
 .equip-modifiers-note { margin-top: 6px; color: var(--text-dim); font-size: .63rem; line-height: 1.65; }
+
+/* Injury-derived effective stat penalties. */
+.battle-injury-line { margin-top: 5px; padding: 4px 7px; border-left: 2px solid #8f5148; background: rgba(143,76,69,.09); color: #d9b0a6; font-size: .66rem; line-height: 1.65; }
+.injury-summary .limb-mod-list { margin-top: 6px; }

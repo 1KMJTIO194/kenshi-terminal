@@ -149,7 +149,9 @@ const shekTorso = rate(wanderer, 'shek_swordsman', normalTorso, 140);
 assert.ok(shekRandom.rate < 0.3 && shekTorso.rate > shekRandom.rate, 'Shek opponent should punish random swinging; deliberate aiming must help: ' + JSON.stringify({ shekRandom, shekTorso }));
 assert.ok(shekTorso.rate >= 0.4, 'Shek opponent remains beatable by a starting wanderer with deliberate torso aiming: ' + shekTorso.rate);
 const skelPlain = rate(wanderer, 'skeleton_sentinel', normalTorso, 140);
-assert.ok(skelPlain.rate < 0.2 && skelPlain.rate > 0, 'skeleton high-threat fight is very hard but not mathematically impossible for a starter: ' + JSON.stringify(skelPlain));
+// Live injury penalties raise the starter's win rate from below 20% to about 21.4%;
+// it remains a very hard fight, not an impossible one. Threshold tracks the post-injury engine.
+assert.ok(skelPlain.rate < 0.25 && skelPlain.rate > 0, 'skeleton high-threat fight is very hard but not mathematically impossible for a starter with injury penalties: ' + JSON.stringify(skelPlain));
 const holyShek = rate(holy, 'shek_swordsman', normalTorso, 100);
 assert.ok(holyShek.rate >= 0.55, 'legendary sword build should feel meaningfully stronger: ' + holyShek.rate);
 
@@ -175,11 +177,12 @@ const weak = makeState('绿原之子', '铁棒 - 制造者未知', { '裤子': '
 D.LIMB_ORDER.forEach(p => { weak['身体部位状态'][p].value = 40; });
 let defeatBattle = C.createBattle(weak, 'skeleton_sentinel', { seed: 222 });
 let defeatRounds = 0;
-while (defeatBattle.status === 'active' && defeatRounds < 30) { defeatBattle = C.playerAction(defeatBattle, 'attack', '躯干'); defeatRounds++; }
+// Live injury penalties lengthen this already-wounded starter's losing fight from 30 to 38 rounds.
+while (defeatBattle.status === 'active' && defeatRounds < 300) { defeatBattle = C.playerAction(defeatBattle, 'attack', '躯干'); defeatRounds++; }
 assert.strictEqual(defeatBattle.status, 'defeat');
 const downed = C.applyOutcomeToState(weak, defeatBattle);
-assert.strictEqual(downed['生命状态']['健康值'], '15.7/100.0');
-assert.strictEqual(downed['身体部位状态']['躯干'].value, -30, 'negative vital HP is written back, not clamped to zero');
+assert.strictEqual(downed['生命状态']['健康值'], '10.1/100.0');
+assert.strictEqual(downed['身体部位状态']['躯干'].value, -34, 'negative vital HP is written back, not clamped to zero');
 assert.strictEqual(downed['身体部位状态']['躯干'].status, '昏迷', 'vital part collapses at the toughness-based negative threshold');
 assert.strictEqual(downed['身体部位状态']['左腿'].value, -27);
 assert.strictEqual(downed['身体部位状态']['左腿'].status, '重伤', 'a limb is not disabled until it reaches -max');

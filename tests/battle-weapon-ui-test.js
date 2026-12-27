@@ -96,6 +96,10 @@ assert.ok(css.includes('.battle-weapon-route'), 'weapon route explanation style 
 assert.ok(app.includes("var tone = C.isPartDisabled(unit, part) ? 'broken'"), 'battle limb card uses strict disabled rule');
 assert.ok(app.includes("disabled = k !== 'random' && (!b.enemy.limbs[k] || C.isPartDisabled(b.enemy, k))"), 'aim buttons no longer mark usable negative limbs as destroyed');
 assert.ok(!app.includes('limb.value <= 0 ? \'broken\''));
+// Regression: localized inventory names use " · " (not only the older " - "). Secondary-hand
+// classification must resolve the canonical base name, not treat "铁棒 · 生锈的兵刃" as one unknown base.
+assert.ok(app.includes('L && L.weaponBaseName ? L.weaponBaseName(rec)') && app.includes("raw.split(' - ')[0].split(' · ')[0].trim()"), 'weapon base names accept both localized dot and legacy dash separators');
+assert.ok(app.includes('function getWeaponCatalogMeta()') && app.includes("raw.indexOf('均为副手单手') !== -1"));
 console.log('BATTLE WEAPON-SKILL UI / ACTION-LABEL TESTS PASSED!');
 console.log(' - reported 九环刀·改装刀 case: weapon category=军刀, value=1 used in raw damage/log; accuracy uses 近战攻击5; other-weapon switch verified');
 console.log(' - 武器技能.txt move table transcribed: 武士刀3招, 军刀2招, 砍刀/重型/钝器2招, 长柄刀3招; buttons show official 左砍/重下劈 etc. with weapon skill in sublabel/tooltip');

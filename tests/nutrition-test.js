@@ -9,6 +9,7 @@ const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
 const Npc = require(path.join(root, 'js', 'kenshi-combat-npc.js'));
 const Skills = require(path.join(root, 'js', 'kenshi-skills.js'));
 const T = require(path.join(root, 'js', 'kenshi-thievery.js'));
+const Injury = require(path.join(root, 'js', 'kenshi-injury.js'));
 const YAML = require(path.join(root, 'js', 'kenshi-yaml.js'));
 const W = { window: {}, globalThis: {} };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'js', 'kenshi-data.js'), 'utf8'), W);
@@ -145,7 +146,10 @@ let weakNPC = clone(attached); weakNPC.hunger = undefined;
 let normalDef = Npc.generate({ seed: 42, tier: 1 });
 const hungryEnemyUnit = C.unitFromEnemy(attached), fullEnemyUnit = C.unitFromEnemy(normalDef);
 near(hungryEnemyUnit.attributes['力量'], fullEnemyUnit.attributes['力量'] * 0.1);
-near(hungryEnemyUnit.skills['近战攻击'], fullEnemyUnit.skills['近战攻击'] * 0.925);
+// The 55%-health NPC is also injured on every part, so its melee-attack multiplier is the
+// combined hunger×limb value (0.7681), not hunger alone (0.925). See issue #46 / v0.18.
+assert.ok(Math.abs(hungryEnemyUnit.skills['近战攻击'] - fullEnemyUnit.skills['近战攻击'] * Injury.factor('近战攻击', hungryEnemyUnit, 100)) < 0.0001, 'injured hungry enemy melee attack uses combined hunger×limb factor');
+assert.ok(hungryEnemyUnit.skills['近战攻击'] < fullEnemyUnit.skills['近战攻击'] * 0.925, 'injured enemy is weaker than a healthy hungry enemy');
 near(hungryEnemyUnit.limbs['头部'].value, fullEnemyUnit.limbs['头部'].max * 0.55, 'NPC health percent scales initial limb endurance');
 let starved = { '角色信息': { '种族': '绿原之子' }, '人际关系': [{ ...clone(rel), '饱食': 0 }] };
 starved = Npc.ensureRelationProfiles(starved);

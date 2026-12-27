@@ -1287,7 +1287,18 @@
   }
 
   function getWeaponBaseName(name) {
-    return String(name === undefined || name === null ? '' : name).split(' - ')[0].trim();
+    var raw = String(name === undefined || name === null ? '' : name).trim();
+    // Localized inventory names use " · " between base type and grade (older saves may use " - ").
+    // Ask the authoritative record first so every alias/grade spelling resolves to the codex base name.
+    var D = window.KenshiCombatData, L = window.KenshiLocale;
+    if (D && raw && raw !== '赤手空拳') {
+      var rec = D.getWeapon(raw);
+      if (rec && !rec.missing && rec.slug) {
+        var localized = L && L.weaponBaseName ? L.weaponBaseName(rec) : (rec.baseType || rec.name);
+        if (localized) return String(localized).split(' · ')[0].trim();
+      }
+    }
+    return raw.split(' - ')[0].split(' · ')[0].trim();
   }
 
   function getWeaponCatalogMeta() {
@@ -1956,6 +1967,23 @@
       '<div class="form-hint">惩罚系数来自 kenshi.zone 饥饿资料：先按饱食 100→200 线性从 a 到 1，再套官方 b 地板；已乘入本地战斗与潜行/开锁/偷窃有效值。饱食度何时下降由剧情时间/进食推进，本地不暗中扣饭。</div></div>';
   }
 
+  function renderInjurySummary(s) {
+    var I = window.KenshiInjury; if (!I) return '';
+    var frac = I.fractions(s), adjustments = I.adjustmentMap(s), names = Object.keys(adjustments);
+    var baseInfo = function(name) {
+      var entry = window.KenshiSkills && window.KenshiSkills.findSkill ? window.KenshiSkills.findSkill(s, name) : null;
+      return entry ? (Number(entry.value) || 0) + (Number(entry.xp) || 0) / 100 : null;
+    };
+    var chips = names.map(function(name) {
+      var base = baseInfo(name), effective = base === null ? null : Math.round(base * I.factor(name, s) * 100) / 100;
+      return '<span class="limb-mod-tag minus" title="因伤额外 ×' + adjustments[name].toFixed(3) + '">' + esc(name) + (effective === null ? '' : ' ' + esc(base.toFixed(1)) + ' → ' + esc(effective)) + ' · 因伤额外 -' + esc((Math.round((1 - adjustments[name]) * 1000) / 10)) + '%</span>';
+    }).join('');
+    var summary = '最佳手臂 ' + Math.round(frac.bestArm * 100) + '% · 头部 ' + Math.round(frac.head * 100) + '% · 最低躯干 ' + Math.round(frac.torso * 100) + '%';
+    return '<div class="panel-card injury-summary"><div class="panel-title"><span>伤势对属性的影响</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">' + esc(summary) + '</span></div>' +
+      (chips ? '<div class="limb-mod-list">' + chips + '</div>' : '<div class="form-hint">当前伤势未对已收录的属性/技能造成额外减益。</div>') +
+      '<div class="form-hint">按 MeitouClient 实测表：有效系数 = lerp(f0, 1, 饥饱项 H × 肢体项 L)。手臂取较好的那只，躯干取躯干/腹部中较低的生命比例；当前值已乘入本地战斗、潜行、开锁与偷窃有效值，昏迷记录不会自动改写你的基础属性。攻击/防御等另受假肢、背包、饥饿与武器修正影响。</div></div>';
+  }
+
   function renderAttributes() {
     var el = document.getElementById('attributesContent');
     if (!el) return;
@@ -1967,7 +1995,7 @@
     el.innerHTML = '<div class="grid-2">' +
       '<div>' + leftGroups + '</div>' +
       '<div>' + rightGroups + '</div>' +
-      '</div>' + renderLimbModifierSummary(s) + renderBackpackEffectSummary(s) + renderNutritionSummary(s);
+      '</div>' + renderLimbModifierSummary(s) + renderBackpackEffectSummary(s) + renderInjurySummary(s) + renderNutritionSummary(s);
   }
 
   function renderEquipmentSlotsInBackpack(s) {
@@ -2418,7 +2446,7 @@
       var stealthInfo = Thievery.stealthProfile(s), lockPreview = Thievery.lockpickInfo(s, 40);
       thieveryPanel = '<div class="panel-card"><div class="panel-title"><span>潜行与偷窃 · 本地检定</span><span class="mvu-badge ok">直接写回变量</span></div>' +
         '<div class="battle-stat-line">有效潜行（含装备） <b>' + esc(stealthInfo.effective) + '</b> · 有效开锁 <b>' + esc(Thievery.effectiveSkill(s, '开锁')) + '</b> · 有效偷窃 <b>' + esc(Thievery.effectiveSkill(s, '偷窃')) + '</b> · 有效暗杀 <b>' + esc(Thievery.effectiveSkill(s, '暗杀')) + '</b></div>' +
-        '<div class="form-hint">潜行基础 ' + esc(stealthInfo.base) + ' × 假肢修正 ' + (stealthInfo.limbModifier >= 0 ? '+' : '') + esc(stealthInfo.limbModifier) + '% × 背包装备 ' + (stealthInfo.backpack ? esc(stealthInfo.backpack) + '（' + stealthInfo.backpackMultiplier + 'x）' : '无（1x）') + (stealthInfo.armorBonuses.length ? ' × 护甲潜行加成 ' + stealthInfo.armorBonuses.map(function(x) { return x.name + ' +' + Math.round(x.bonus * 100) + '%'; }).join('、') : '') + '。</div>' +
+        '<div class="form-hint">潜行基础 ' + esc(stealthInfo.base) + ' × 假肢修正 ' + (stealthInfo.limbModifier >= 0 ? '+' : '') + esc(stealthInfo.limbModifier) + '% × 背包装备 ' + (stealthInfo.backpack ? esc(stealthInfo.backpack) + '（' + stealthInfo.backpackMultiplier + 'x）' : '无（1x）') + (stealthInfo.armorBonuses.length ? ' × 护甲潜行加成 ' + stealthInfo.armorBonuses.map(function(x) { return x.name + ' +' + Math.round(x.bonus * 100) + '%'; }).join('、') : '') + (stealthInfo.injuryFactor !== undefined && stealthInfo.injuryFactor < 0.9999 ? ' × 当前伤势修正 ' + Math.round(stealthInfo.injuryFactor * 1000) / 10 + '%' : '') + '。</div>' +
         '<div class="form-hint">点击 NPC 的「偷窃」/「暗杀」按钮立即掷骰：成功或失败都会改动对应关系、物品栏/状态、好感和技能 XP，不经过 AI。偷窃/暗杀的总成功率显示在按钮上。</div>' +
         '<div class="form-hint" style="margin-top:6px;">开锁公式：90 / 2^((锁等级 − 有效开锁)/10)，最高90%，低于5%不能尝试。锁40、当前有效开锁 ' + esc(lockPreview.skill) + ' → ' + esc(lockPreview.percent) + '%。<label>试撬锁等级 <input id="locationLockLevel" type="number" min="1" max="100" value="40" style="width:56px;"></label> <button type="button" class="btn btn-outline btn-sm" onclick="ST.ui.attemptLocationLockpick()">尝试开锁</button></div>' +
       '</div>';
@@ -2637,6 +2665,9 @@
     }).join('');
     var collapseLine = C.vitalCollapseThreshold(unit.attributes['韧性']);
     var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';
+    var injuryAdjust = window.KenshiInjury ? window.KenshiInjury.adjustmentMap(unit, unit.hunger) : {};
+    var injuryNames = Object.keys(injuryAdjust).filter(function(n) { return ['力量', '敏捷', '感知', '近战攻击', '近战防御', '武术', '游泳'].indexOf(n) !== -1; });
+    var injuryHtml = injuryNames.length ? '<div class="battle-injury-line">当前伤势减益（已计入上方有效属性/技能）：' + injuryNames.map(function(n) { return esc(n) + ' ×' + esc(Math.round(injuryAdjust[n] * 1000) / 1000); }).join(' · ') + '</div>' : '';
     var badges = '';
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
     return '<div class="battle-unit ' + side + (unit.defeated ? ' defeated' : '') + '">' +
@@ -2647,6 +2678,7 @@
       '<div class="battle-gear"><div><span>' + (generatedWeapon ? '武器 · 物品资料' : '武器 · 在线图鉴') + '</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div>' +
       '<div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + '</div>' +
       '<div class="battle-stat-line">力量 ' + esc(unit.attributes['力量']) + ' · 敏捷 ' + esc(unit.attributes['敏捷']) + ' · 韧性 ' + esc(unit.attributes['韧性']) + ' · 近战攻击 ' + esc(unit.skills['近战攻击']) + ' · 闪避 ' + esc(unit.skills['闪避']) + ' · 近战防御 ' + esc(unit.skills['近战防御']) + '</div>' +
+      injuryHtml +
       '<div class="battle-stat-line battle-weapon-skill">当前武器技能：<b>' + esc(weaponSkillName || '未知') + ' ' + esc(weaponSkillValue === null || weaponSkillValue === undefined ? '—' : weaponSkillValue) + '</b>（按武器种类生效，用于伤害与武器经验）</div>' +
     '</div>';
   }
