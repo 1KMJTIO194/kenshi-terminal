@@ -22,6 +22,11 @@ assert.ok(app.includes("var locationSubView = 'people'") && app.includes("switch
 assert.ok(app.includes('locationEnvironmentAction') && app.includes('环境互动 · 观察与探索') && app.includes('环境、追踪、搜索和休整'));
 assert.ok(css.includes('.location-mode-btn.active') && css.includes('.encounter-badge'));
 assert.ok(app.includes('locationModeMeta') && app.includes("locationTabPeople") && app.includes("locationTabEnvironment"));
+// NPC profile details start collapsed and their open/closed state is remembered per NPC across rerenders/page switches.
+assert.ok(app.includes("var NPC_DETAIL_OPEN_STORAGE_KEY = STORAGE_PREFIX + 'npc_detail_open_v1'") && app.includes('npcDetailOpenMemory') && app.includes('npcDetailsShouldOpen'));
+assert.ok(app.includes('data-npc-detail-key') && app.includes('ontoggle="ST.ui.rememberNpcDetailState(this)"') && app.includes('localStorage.setItem(NPC_DETAIL_OPEN_STORAGE_KEY'));
+assert.ok(app.includes('renderNpcBattleProfile(profile, false, r)') && !app.includes('renderNpcBattleProfile(profile, true, r)'), 'location NPC details no longer force-open on every rerender');
+assert.ok(app.includes('rememberNpcDetailState: function(detailsEl)') && app.includes("map-npc-detail\"><span>性别"));
 
 // Encounter channels: temporary located enemy/animal records in the same MVU relationships list.
 assert.ok(app.includes('isTempEncounter') && app.includes('临时遭遇') && app.includes("animalVitalsHtml"));
@@ -52,6 +57,15 @@ assert.strictEqual(robber['临时遭遇'], true); assert.strictEqual(beast['临�
 assert.ok(robber['战斗档案'] && N.validate(robber['战斗档案']).ok && robber['战斗档案'].hunger === 120 && robber['战斗档案'].health === 80, 'human enemy encounter gets a deterministic combat profile and carries health/hunger');
 assert.ok(!beast['战斗档案'], 'animal encounter stays a visible animal record rather than a humanoid profile');
 assert.ok(robber['临时遭遇'] === true && beast['临时遭遇'] === true && !friend['临时遭遇']);
+assert.ok(['男', '女'].includes(friend['性别']) && ['男', '女'].includes(robber['性别']), 'humanoid relations get a stable binary display gender');
+assert.ok(['雄性', '雌性'].includes(beast['性别']), 'animal encounters get 雄性/雌性');
+assert.strictEqual(robber['战斗档案'].gender, robber['性别']);
+assert.ok(rules.includes('另须维护字段 性别') && rules.includes('骨人等机械族写“机械族”') && rules.includes('"性别":"男"'), 'prompt tells the model to populate gender for new encounters');
+const machineState = N.ensureRelationProfiles({ '角色信息': { '种族': '绿原之子' }, '人际关系': [{ '姓名': '旧哨卫 MK-7', '关系类型': '陌生人', '好感度': -20, '描述': '一具锈蚀的骨人守卫', '性别': '女' }] });
+assert.strictEqual(machineState['人际关系'][0]['性别'], '机械族', 'machine race sex is always displayed 机械族 even if a stale human sex was supplied');
+assert.strictEqual(machineState['人际关系'][0]['战斗档案'].gender, '机械族');
+const womanState = N.ensureRelationProfiles({ '角色信息': { '种族': '绿原之子' }, '人际关系': [{ '姓名': '阿雅', '关系类型': '同伴', '好感度': 30, '描述': '她是一名拾荒者', '性别': '女' }] });
+assert.strictEqual(womanState['人际关系'][0]['性别'], '女');
 assert.strictEqual(robber['健康'], 80); assert.strictEqual(robber['饱食'], 120); assert.strictEqual(beast['健康'], 90); assert.strictEqual(beast['饱食'], 160);
 assert.strictEqual(friend['健康'], 100); assert.strictEqual(friend['饱食'], 250, 'existing normal relationships also get NPC vitals defaults');
 const removal = MVU.applyUpdate(full, "_.remove('人际关系', 2);", { mutate: false });

@@ -204,6 +204,36 @@
     return relation;
   }
 
+  function stableGenderHash(text) {
+    var h = 2166136261, s = String(text || '');
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
+    return h >>> 0;
+  }
+  /** Display sex for humanoids/animals; skeletons and other machine races always show 机械族. */
+  function inferRelationGender(relation, race) {
+    if (!relation || typeof relation !== 'object') return '未知';
+    var raw = String(relation['性别'] || '').trim();
+    var raceText = String(race || relation['种族'] || '') + ' ' + String(relation['关系类型'] || '');
+    if (/骨人|机械|机器人|骷髅/.test(raceText) || /^(机械族|机械|无性别)$/.test(raw)) return '机械族';
+    if (/^(男|男性|male|m)$/i.test(raw)) return '男';
+    if (/^(女|女性|female|f)$/i.test(raw)) return '女';
+    if (raw) return raw;
+    var text = String(relation['姓名'] || '') + ' ' + String(relation['描述'] || '').slice(0, 140);
+    if (isAnimalRelation(relation)) {
+      if (/雌|母|女/.test(text)) return '雌性';
+      if (/雄|公|男/.test(text)) return '雄性';
+      return stableGenderHash(text) % 2 ? '雄性' : '雌性';
+    }
+    if (/女|她|姐|妹|母|妻|姑娘|女士|女王|女皇/.test(text)) return '女';
+    if (/男|他|兄|弟|父|夫|国王|先生/.test(text)) return '男';
+    return stableGenderHash(text) % 2 ? '男' : '女';
+  }
+  function ensureRelationGender(relation, race) {
+    if (!relation || typeof relation !== 'object') return relation;
+    relation['性别'] = inferRelationGender(relation, race);
+    return relation;
+  }
+
   /** A stable, shared combat profile for a relationship entry. Same object -> same attrs everywhere. */
   function profileFromRelation(relation, options) {
     options = options || {};
@@ -246,6 +276,7 @@
     var hunger = Number(relation && relation['饱食']);
     def.health = Number.isFinite(health) ? Math.max(0, Math.min(100, health)) : 100;
     def.hunger = Number.isFinite(hunger) ? Math.max(0, Math.min(250, hunger)) : 250;
+    def.gender = relation && relation['性别'] ? String(relation['性别']) : '';
     return def;
   }
 
@@ -257,11 +288,13 @@
     rels.forEach(function(r, i) {
       if (!r || typeof r !== 'object' || !r['姓名']) return;
       ensureRelationVitals(r);
-      if (isAnimalRelation(r)) return;
+      if (isAnimalRelation(r)) { ensureRelationGender(r, ''); return; }
       var upgraded = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
       var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
       else { r['战斗档案'] = upgraded; r['战斗档案'].relationIndex = i; r['战斗档案'].generated = false; }
+      ensureRelationGender(r, r['战斗档案'] && r['战斗档案'].race);
+      if (r['战斗档案']) r['战斗档案'].gender = r['性别'];
     });
     return next;
   }
@@ -335,5 +368,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, ensureRelationGender: ensureRelationGender, inferRelationGender: inferRelationGender, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
 });

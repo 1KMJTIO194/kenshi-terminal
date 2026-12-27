@@ -1065,6 +1065,26 @@
   var currentCodexTab = 'races';
   var inventorySubView = 'backpack';
   var locationSubView = 'people';
+  var NPC_DETAIL_OPEN_STORAGE_KEY = STORAGE_PREFIX + 'npc_detail_open_v1';
+  var npcDetailOpenMemory = {};
+  try {
+    var savedNpcDetailOpen = JSON.parse(localStorage.getItem(NPC_DETAIL_OPEN_STORAGE_KEY) || '{}');
+    if (savedNpcDetailOpen && typeof savedNpcDetailOpen === 'object') npcDetailOpenMemory = savedNpcDetailOpen;
+  } catch (e) { npcDetailOpenMemory = {}; }
+  function npcDetailKey(relation, profile) {
+    if (relation && typeof relation === 'object') return ['npc', relation['姓名'] || '', relation['位置'] || '', relation['关系类型'] || ''].join('§');
+    return 'profile§' + String(profile && (profile.id || profile.name) || 'unknown');
+  }
+  function npcDetailsShouldOpen(relation, profile, fallback) {
+    var key = npcDetailKey(relation, profile);
+    return Object.prototype.hasOwnProperty.call(npcDetailOpenMemory, key) ? !!npcDetailOpenMemory[key] : !!fallback;
+  }
+  function rememberNpcDetailState(detailsEl) {
+    if (!detailsEl) return;
+    var key = detailsEl.getAttribute('data-npc-detail-key'); if (!key) return;
+    npcDetailOpenMemory[key] = !!detailsEl.open;
+    try { localStorage.setItem(NPC_DETAIL_OPEN_STORAGE_KEY, JSON.stringify(npcDetailOpenMemory)); } catch (e) { /* storage unavailable: runtime memory still works */ }
+  }
 
   // ==================== 预设运行时（SillyTavern 风格：提示词块 + 采样参数） ====================
   var presetCatalog = [];
@@ -2078,11 +2098,13 @@
         var col = val >= 50 ? 'var(--green)' : (val >= 0 ? 'var(--accent)' : 'var(--red)');
         var pct = Math.min(100, Math.max(0, (val + 100) / 2));
         var profile = r['战斗档案'];
+        var npcGender = window.KenshiCombatNpc ? window.KenshiCombatNpc.inferRelationGender(r, profile && profile.race) : (r['性别'] || '未知');
         var profileHtml = profile && window.KenshiCombatNpc && window.KenshiCombatNpc.validate(profile).ok ? renderNpcBattleProfile(profile, false, r) : '';
         return (
           '<div class="social-card">' +
             '<div class="social-head"><span class="social-name">' + esc(name) + '</span><span class="social-type" style="color:' + col + ';border-color:' + col + ';">' + esc(type) + '</span></div>' +
             '<div class="social-desc">' + esc(desc) + '</div>' +
+            '<div class="form-hint" style="margin-bottom:4px;">性别：' + esc(npcGender) + '</div>' +
             profileHtml +
             (r['位置'] ? '<div class="form-hint" style="margin-bottom:4px;">位置：' + esc(r['位置']) + '</div>' : '') +
             '<div class="social-bar-bg"><div class="social-bar-fill" style="width:' + pct + '%;background:' + col + ';"></div></div>' +
@@ -2198,8 +2220,9 @@
     var nutritionNow = window.KenshiNutrition ? window.KenshiNutrition.statusOf(hungerNow) : { label: hungerNow < 100 ? '严重营养不良' : (hungerNow < 200 ? '营养不良' : '正常'), malnourished: hungerNow < 200 };
     var vitalsSummary = relation ? '<span style="color:' + (healthNow <= 0 || nutritionNow.dead ? 'var(--red)' : (nutritionNow.malnourished ? 'var(--yellow)' : 'var(--green)')) + ';">健康 ' + esc(healthNow) + ' / 100 · 饱食 ' + esc(hungerNow) + ' / 250 · ' + esc(nutritionNow.label) + '</span> · ' : '';
     var summary = vitalsSummary + '力量 ' + esc(profile.attributes['力量']) + ' · 敏捷 ' + esc(profile.attributes['敏捷']) + ' · 韧性 ' + esc(profile.attributes['韧性']) + ' · ' + esc(zhWeapon(w));
-    var openAttr = openByDefault ? ' open' : '';
-    return '<div class="npc-profile-block"><div class="npc-profile-summary">' + summary + '</div><details class="npc-profile-details"' + openAttr + '><summary>详细属性与武器装备</summary>' +
+    var detailKey = npcDetailKey(relation, profile);
+    var openAttr = npcDetailsShouldOpen(relation, profile, openByDefault) ? ' open' : '';
+    return '<div class="npc-profile-block"><div class="npc-profile-summary">' + summary + '</div><details class="npc-profile-details" data-npc-detail-key="' + esc(detailKey) + '" ontoggle="ST.ui.rememberNpcDetailState(this)"' + openAttr + '><summary>详细属性与武器装备</summary>' +
       '<div class="npc-attr-grid">' + attrs + '</div>' +
       skills +
       '<div class="npc-profile-gear"><div class="npc-profile-gear-title">武器 <b>' + esc(zhWeapon(w)) + '</b> <small>' + esc(window.KenshiLocale ? window.KenshiLocale.manufacturerLabel(w.manufacturer) : w.manufacturer) + '</small></div>' +
@@ -2248,7 +2271,8 @@
       if ((!profile || (Npc && !Npc.validate(profile).ok)) && Npc && !isAnimal) {
         try { profile = Npc.profileFromRelation(r, { relationIndex: realIndex, playerRace: info['种族'] }); } catch (e) { profile = null; }
       }
-      var profileHtml = profile ? renderNpcBattleProfile(profile, true, r) : (isAnimal ? '<div class="form-hint npc-animal-note">野兽 / 动物遭遇：已列入当前位置 NPC；本地人形试炼与偷窃档案暂不适用。</div>' : '');
+      var npcGender = Npc ? Npc.inferRelationGender(r, profile && profile.race) : (r['性别'] || '未知');
+      var profileHtml = profile ? renderNpcBattleProfile(profile, false, r) : (isAnimal ? '<div class="form-hint npc-animal-note">野兽 / 动物遭遇：已列入当前位置 NPC；本地人形试炼与偷窃档案暂不适用。</div>' : '');
       var animalVitalsHtml = '';
       if (isAnimal) {
         var animalHealth = Number.isFinite(Number(r['健康'])) ? Number(r['健康']) : 100;
@@ -2294,6 +2318,7 @@
             (isTempEncounter ? '<span class="encounter-badge">临时遭遇</span>' : '') +
             '<span class="map-npc-affinity" style="color:' + color + ';">好感 ' + val + '</span></div>' +
           '<div class="map-npc-desc">' + esc(desc) + '</div>' +
+          '<div class="map-npc-detail"><span>性别</span>' + esc(npcGender) + '</div>' +
           (looks ? '<div class="map-npc-detail"><span>外貌</span>' + esc(looks) + '</div>' : '') +
           (thought ? '<div class="map-npc-detail"><span>此刻所想</span>' + esc(thought) + '</div>' : '') +
           animalVitalsHtml +
@@ -3065,6 +3090,9 @@
       if (['people', 'environment'].indexOf(tab) === -1) return;
       locationSubView = tab;
       renderLocation();
+    },
+    rememberNpcDetailState: function(detailsEl) {
+      rememberNpcDetailState(detailsEl);
     },
     locationEnvironmentAction: function(kind) {
       if (isGenerating) { showToast('AI 正在生成剧情，请稍后再尝试环境互动', 'err'); return; }
