@@ -286,6 +286,7 @@
         });
       }
       if (opening) applyOpeningArmorQualityRolls(base, opening.id);
+      if (opening) applyOpeningWeaponQualityRolls(base, opening.id);
       if (character && base['角色信息']) {
         if (character.name) base['角色信息']['姓名'] = String(character.name).trim();
         if (character.gender) base['角色信息']['性别'] = String(character.gender);
@@ -1292,7 +1293,7 @@
   // Source game starts explicitly say "[Shoddy] (5% chance [Standard])" for these pieces.
   // Roll once per eligible piece on new-game creation; the chosen shoddy display name is replaced in place.
   var OPENING_ARMOR_UPGRADE_SLOTS = {
-    trader: ['裤子'],
+    trader: ['裤子', '铠甲'],
     holy_sword: ['铠甲'],
     cannibal_hunter: ['头盔', '铠甲', '裤子', '衬衫', '鞋子'],
     son_of_captain: ['衬衫'],
@@ -1309,6 +1310,24 @@
       var standard = window.KenshiCombatData.getArmor(rec.id.replace(/--shoddy$/, '--standard'));
       if (standard) armor[slot] = window.KenshiLocale.armorName(standard);
     });
+    return state;
+  }
+  // Official game-starts: Holy Sword gets one of Edge Type 1/2/3 Nodachi at equal odds;
+  // Son of a Captain gets one of Catun No.1/2/3 Katana at equal odds.
+  var OPENING_WEAPON_ROLLS = {
+    holy_sword: { slot: '主武器', ids: ['nodachi--edge-type-1', 'nodachi--edge-type-2', 'nodachi--edge-type-3'] },
+    son_of_captain: { slot: '主武器', ids: ['katana--catun-no-1', 'katana--catun-no-2', 'katana--catun-no-3'] }
+  };
+  function applyOpeningWeaponQualityRolls(state, openingId) {
+    var rule = OPENING_WEAPON_ROLLS[openingId];
+    if (!rule || !window.KenshiCombatData || !window.KenshiLocale) return state;
+    var weapons = state && state['装备状态'] && state['装备状态']['武器'];
+    if (!weapons) return state;
+    var id = rule.ids[Math.floor(Math.random() * rule.ids.length) % rule.ids.length];
+    var rec = window.KenshiCombatData.getWeapon(id);
+    if (!rec || rec.missing) return state;
+    weapons[rule.slot] = window.KenshiLocale.weaponName(rec);
+    if (rule.slot === '主武器') weapons['当前使用'] = weapons[rule.slot];
     return state;
   }
 

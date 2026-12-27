@@ -30,13 +30,22 @@ for (const a of Object.values(D.ARMORS)) {
   assert.strictEqual(a.armorClass, a.kind);
   equipCounts[a.equipSlot] = (equipCounts[a.equipSlot] || 0) + 1;
 }
-assert.deepStrictEqual(equipCounts, { '头盔': 24, '铠甲': 96, '裤子': 53, '衬衫': 56, '鞋子': 7 });
+assert.deepStrictEqual(equipCounts, { '头盔': 24, '铠甲': 102, '裤子': 53, '衬衫': 56, '鞋子': 7 });
 assert.strictEqual(D.getArmor('皮革背心 · 赝品').equipSlot, '衬衫', 'Leather Vest is the Shirt slot even though its name says vest');
 assert.strictEqual(D.getArmor('皮革衬衫 · 赝品').equipSlot, '衬衫');
 assert.strictEqual(D.getArmor('破布衬衫 · 标准').equipSlot, '铠甲', 'Rag Shirt is Body Armour clothing');
 assert.strictEqual(D.getArmor('忍者破布 · 赝品').equipSlot, '铠甲');
 assert.strictEqual(D.getArmor('木质凉鞋').equipSlot, '鞋子');
 assert.strictEqual(D.getArmor('装甲兜帽 · 赝品').equipSlot, '头盔');
+const tradersLeathers = D.getArmor('商人的皮革 · 赝品');
+assert.strictEqual(tradersLeathers.equipSlot, '铠甲');
+assert.strictEqual(tradersLeathers.kind, 'light');
+assert.strictEqual(tradersLeathers.value, 834);
+assert.strictEqual(tradersLeathers.weight, 3.875);
+assert.strictEqual(tradersLeathers.revision, '95087');
+assert.strictEqual(tradersLeathers.coverage['右臂'], 0.5);
+assert.strictEqual(D.getArmor('商人的皮革 · 标准').resist.cut, 0.17);
+assert.strictEqual(D.getArmor('商人的皮革 · 杰作').value, 16256);
 assert.strictEqual(D.armorSlotOf('忍者裤'), '裤子');
 assert.strictEqual(D.armorSlotOf('木质背包'), '', 'backpacks are not armor');
 for (const kind of ['clothing', 'light', 'medium', 'heavy']) assert.ok(Object.values(D.ARMORS).some(a => a.kind === kind));
@@ -45,6 +54,7 @@ const initText = ctx.window.KENSHI_INITVAR_YAML;
 assert.ok(initText.includes('护甲:\n    头盔: "无"\n    铠甲: "无"\n    裤子: "无"\n    衬衫: "无"\n    鞋子: "无"'));
 const OPENING_SLOTS = ['头盔', '铠甲', '裤子', '衬衫', '鞋子'];
 const requiredOpeningSlots = {
+  trader: ['铠甲', '裤子', '鞋子'],
   cannibal_hunter: ['头盔', '铠甲', '裤子', '衬衫', '鞋子'],
   holy_sword: ['铠甲', '裤子', '衬衫'],
   son_of_captain: ['裤子', '衬衫', '鞋子'],

@@ -53,6 +53,7 @@
   "leather-shirt": "皮革衬衫",
   "dark-leather-shirt": "深色皮革衬衫",
   "leather-vest": "皮革背心",
+  "traders-leathers": "商人的皮革",
   "leather-turtleneck": "皮革圆翻领衬衫",
   "armoured-rags": "装甲布",
   "dyed-robes": "染色长袍",

@@ -36,6 +36,12 @@ assert.strictEqual(D.getArmor('轻皮甲 - 赝品').id, 'leather-vest--shoddy');
 assert.strictEqual(D.getArmor('武士盔甲—高').id, 'samurai-armour--high');
 assert.strictEqual(D.getArmor('武士盔甲').fuzzyBaseOnly, true);
 assert.strictEqual(D.getArmor('不存在的护甲'), null);
+for (const id of ['nodachi--edge-type-1', 'nodachi--edge-type-2', 'nodachi--edge-type-3', 'katana--catun-no-1', 'katana--catun-no-2', 'katana--catun-no-3']) {
+  const w = D.getWeapon(id);
+  assert.strictEqual(w.missing, false);
+  assert.strictEqual(w.id, id);
+}
+assert.ok(app.includes('OPENING_WEAPON_ROLLS') && app.includes("nodachi--edge-type-1") && app.includes("katana--catun-no-1"), 'official equal-odds weapon-quality rolls are wired into new-game construction');
 
 // Bundled full rolebook: complete narrative/setting corpus from the supplied rolecard, not the old 22-line summary.
 const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
@@ -58,6 +64,11 @@ assert.ok(app.includes('core.concat(rolebook)') && app.includes('oldConciseDefau
 assert.ok(app.includes('queryText') && app.includes('qHits * 10000'), 'keyword hits ranked by relevance to current player input');
 assert.ok(app.includes('loreBudget: 12000'));
 assert.ok(fs.readFileSync(path.join(root, 'js', 'kenshi-presets.js'), 'utf8').includes('loreBudget: 12000'));
+const rules = W.window.KENSHI_MVU_RULES;
+assert.ok(rules.includes('只以 −max 为下限') && rules.includes('到达 −max 才当场死亡') && rules.includes('到达 −max 才残废'), 'MVU prompt teaches the new negative-HP thresholds');
+assert.ok(rules.includes('≤ −(10 + 0.75×角色韧性)') && rules.includes('−10/−28.75/−47.5/−66.25/−85'), 'MVU prompt contains toughness-based collapse thresholds');
+assert.ok(rules.includes('只有四肢部位的 value ≤ −max') && rules.includes('普通0、负值但未到 −max 的天然肢体不能装'), 'MVU prompt uses new prosthetic eligibility');
+assert.ok(!rules.includes('≤0残废') && !rules.includes('归零进入濒死/昏迷') && !rules.includes('value=0（肢体缺失/残废）时'), 'old zero-HP/disabled instructions are gone from the prompt');
 console.log('WEAPON LOOKUP + FULL ROLEBOOK TESTS PASSED!');
 console.log(' - dash/whitespace/legacy quality aliases resolve to canonical weapon records; unknown names still fail honestly');
 console.log(' - 176-entry full rolebook bundled and wired as default (152 enabled + heavy/disabled reference), prompt budget raised after one-time migration');

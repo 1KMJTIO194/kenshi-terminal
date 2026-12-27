@@ -12,7 +12,7 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
 // Localization coverage: every online weapon/armor variant has a Chinese display name.
 assert.strictEqual(Object.keys(D.WEAPONS).length, 480);
-assert.strictEqual(Object.keys(D.ARMORS).length, 238);
+assert.strictEqual(Object.keys(D.ARMORS).length, 244);
 let leaked = [];
 for (const w of Object.values(D.WEAPONS)) {
   const zh = L.weaponName(w);
@@ -79,6 +79,6 @@ assert.strictEqual(P.TUNING.strengthMultiplier, 0.55);
 assert.ok(P.TUNING.xpScale === 100, 'xp is percentage points of one fixed 100-point level');
 
 console.log('COMBAT V2 / LOCALIZATION / XP RATIO TESTS PASSED!');
-console.log(' - 480 weapons + 238 armor names are Chinese and round-trip to records; generated NPC gear localized: OK');
+console.log(' - 480 weapons + 244 armor names are Chinese and round-trip to records; generated NPC gear localized: OK');
 console.log(' - 70% equal-skill block baseline, 1.2%/1.5% slopes, defense route and guard removal contract: OK');
 console.log(' - level10/level90 decay ratio 68.44×; lv10 beating lv90 vs reverse direction ~4106×: OK');

@@ -54,7 +54,7 @@ const powerTorso = () => ['power', '躯干'];
 
 // 1. Online-derived database: provenance, coverage, and complete resolution of every opening's equipment.
 assert.strictEqual(Object.keys(D.WEAPONS).length, 480);
-assert.strictEqual(Object.keys(D.ARMORS).length, 238);
+assert.strictEqual(Object.keys(D.ARMORS).length, 244);
 assert.strictEqual(D.ENEMIES.length, 3);
 assert.ok(html.includes('data-view="battle"') && html.includes('id="view-battle"') && html.includes('js/kenshi-combat-data.js') && html.includes('js/kenshi-combat.js'));
 assert.ok(html.indexOf('js/kenshi-combat-data.js') < html.indexOf('js/kenshi-combat.js') && html.indexOf('js/kenshi-combat.js') < html.indexOf('js/app.js'));
@@ -70,7 +70,7 @@ assert.ok(appSrc.includes('renderPostBattleInteraction') && appSrc.includes('rec
 assert.ok(require('fs').readFileSync(path.join(root, 'js', 'kenshi-combat-npc.js'), 'utf8').includes('recruitDefeatedEnemy'));
 assert.ok(W.KENSHI_MVU_RULES.includes('【战斗记录 · 试炼场】是本地规则引擎已经结算的既成事实'));
 assert.strictEqual(D.RACES['绿原之子'].limbHp.length, 7);
-assert.ok(D.SOURCE.license === 'MIT' && D.SOURCE.weaponPages === 32 && D.SOURCE.armorPages === 48 && D.SOURCE.commit);
+assert.ok(D.SOURCE.license === 'MIT' && D.SOURCE.weaponPages === 32 && D.SOURCE.armorPages === 49 && D.SOURCE.commit);
 assert.ok(D.SOURCE.mechanicsReferences.some(u => u.includes('/weapons/damage.md')) && D.SOURCE.mechanicsReferences.some(u => u.includes('/resistances.md')));
 assert.strictEqual(D.getWeapon('铁棒 - 制造者未知').name, 'Iron Club · Rusted Junk');
 assert.strictEqual(D.getWeapon('铁棒 - 制造者未知').aliasTarget, 'iron-club--rusted-junk');
@@ -191,7 +191,7 @@ assert.strictEqual(skeletonOut['角色信息']['种族'], '骨人');
 assert.ok(!skeletonOut['当前状态效果'].some(e => /饥饿|疲劳|力竭/.test(e)));
 
 console.log('COMBAT PROTOTYPE TESTS PASSED!');
-console.log(' - online-derived database: 480 weapons (32 types × 15 grades), 238 armor records (48 pages), 7 races, 3 preset enemies: OK');
+console.log(' - online-derived database: 480 weapons (32 types × 15 grades), 244 armor records (49 pages), 7 races, 3 preset enemies: OK');
 console.log(' - deterministic pure 1v1 turn engine: attacks, power, flee; retired guard is a no-op: OK');
 console.log(' - balance at official 70% equal-skill block: entry winnable, Shek punishes random swings, Skeleton very hard: OK');
 console.log(' - victory/defeat writeback, injuries, report and skeleton invariant: OK');
