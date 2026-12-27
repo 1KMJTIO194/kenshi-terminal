@@ -49,7 +49,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 165);
 assert.strictEqual(RB.filter(e => e.enabled).length, 144);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v4-165-race-summary');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v5-165-race-summary-bar-trade');
 assert.strictEqual(RB.filter(e => e.excludeRecursion).length, 147, 'user export exclude_recursion flags preserved');
 assert.strictEqual(RB.filter(e => e.preventRecursion).length, 147, 'user export prevent_recursion flags preserved');
 assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
@@ -58,6 +58,22 @@ assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
 assert.ok(RB.reduce((s, e) => s + e.content.length, 0) > 175000, 'user detailed rolebook text is bundled');
 const byName = c => RB.find(e => e.comment === c);
+// v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
+// unsupported tavern services as narrative-only instead of promising fake mechanics.
+const barEntry = byName('建筑-酒吧');
+assert.strictEqual(barEntry.id, 1007);
+assert.strictEqual(barEntry.keys.join('|'), '酒馆|酒肆|酒吧|酒保|吧台', 'bar aliases now actually trigger the entry');
+assert.strictEqual(barEntry.enabled, true); assert.strictEqual(barEntry.order, 100); assert.strictEqual(barEntry.probability, 100); assert.strictEqual(barEntry.position, 'after_char');
+assert.ok(barEntry.content.includes('已接入《废土终端》本地程序') && barEntry.content.includes('金色「交易」按钮') && barEntry.content.includes('全程不经过AI'));
+assert.ok(barEntry.content.includes('干肉、米饭、清酒、仙人掌朗姆酒、基础急救包、标准急救包'));
+assert.ok(barEntry.content.includes('普通城镇酒保拒收违禁品') && barEntry.content.includes('shinobi') && barEntry.content.includes('没有“赃物”标记'));
+assert.ok(barEntry.content.includes('仅背景/叙事，未接入本地结算'));
+assert.ok(!barEntry.content.includes('高偷窃技能可以显著提高销赃的成功率和收益'), 'old unsupported thievery fencing bonus removed');
+assert.ok(!barEntry.content.includes('花费50开币租用一张床，可以让受伤的角色安全地休息'), 'old bed auto-heal promise removed');
+assert.ok(!barEntry.content.includes('标准价格约为2000/天') || barEntry.content.includes('尚未接入') || barEntry.content.includes('当前没有本地雇佣'), 'mercenary prices only appear with narrative-only caveat');
+assert.ok(byName('势力格局-忍者').content.includes('与忍者交易') || byName('势力格局-忍者').enabled, 'other user entries remain intact');
+const fallbackBar = W.window.KENSHI_LOREBOOK_ENTRIES.find(e => e.comment === '建筑-酒吧与雇佣');
+assert.ok(fallbackBar && fallbackBar.content.includes('本地程序') && fallbackBar.content.includes('尚未接入本地结算'), 'legacy fallback summary also kept consistent');
 assert.ok(byName('势力格局-三大国家（圣国）').content.length > 3000, 'full faction detail, not a one-sentence summary');
 assert.ok(byName('城市-枢纽城').content.length > 2000);
 assert.ok(byName('角色 - 奴隶阿飞').content.length > 5000);

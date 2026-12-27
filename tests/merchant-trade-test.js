@@ -23,6 +23,8 @@ assert.strictEqual(M.identifyMerchant({ '姓名': '无名', '描述': '流浪者
 assert.strictEqual(M.identifyMerchant({ '姓名': '无名', '描述': '流浪者', '商人类型': '酒保' }).type, 'bar');
 assert.strictEqual(M.identifyMerchant({ '姓名': '无名', '描述': '流浪者', '战斗档案': { title: '店主' } }).type, 'general');
 assert.strictEqual(M.identifyMerchant({ '姓名': '无名', '描述': '流浪者', '职业': '商人' }).type, 'general');
+assert.strictEqual(M.identifyMerchant({ '姓名': '角落里的销赃贩子', '描述': '通常是为忍者做事的销赃贩子，收购来路不明的货物。' }).type, 'shinobi', 'v0.22 bar worldbook alias：销赃贩子 recognized as black-market merchant');
+assert.strictEqual(M.identifyMerchant({ '姓名': '戴护目镜的整容医生', '描述': '整容医生能提供重塑外貌的服务。' }), null, 'a cosmetic surgeon is a narrative-only service, not a medical-goods shop');
 assert.strictEqual(Object.keys(M.PROFILES).length, 10);
 
 // 2. Deterministic persistent merchant profile: initialized once, stock & cash come from program, not AI.
