@@ -1,5 +1,7 @@
 # v0.32：敌对野兽获得「攻击」入口
 
+> **v0.33 已取代本版叙事回退**：敌对野兽现在点击「攻击」直接进入本地动物遭遇战，不再向AI输入框填行动；见 [animal-direct-battle-v0.33.md](animal-direct-battle-v0.33.md)。本文保留为v0.32历史记录。
+
 ## 问题与原因
 
 `骨犬 · 敌对野兽 · 临时遭遇` 卡片只显示“观察”。原因是 `renderLocationNpcCard` 在 `isAnimal` 分支里只构造了观察按钮，`attackLocationNpc` 也有硬性守卫：

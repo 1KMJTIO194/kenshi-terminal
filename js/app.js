@@ -2571,7 +2571,7 @@
         try { profile = Npc.profileFromRelation(r, { relationIndex: realIndex, playerRace: info['种族'] }); } catch (e) { profile = null; }
       }
       var npcGender = Npc ? Npc.inferRelationGender(r, profile && profile.race) : (r['性别'] || '未知');
-      var profileHtml = profile ? renderNpcBattleProfile(profile, false, r) : (isAnimal ? '<div class="form-hint npc-animal-note">野兽 / 动物遭遇：本地人形试炼与偷窃档案不适用。' + (hostileAnimal ? '敌对野兽可点「攻击」，由主持人结合物种、健康与饱食按剧情结算。' : '非敌对动物仅可观察。') + '</div>' : '');
+      var profileHtml = profile ? renderNpcBattleProfile(profile, false, r) : (isAnimal ? '<div class="form-hint npc-animal-note">野兽 / 动物遭遇：不写入人形战斗档案，偷窃/暗杀不适用。' + (hostileAnimal ? '敌对野兽可点「攻击」直接进入本地动物遭遇战（世界书物种属性·本地简化徒手规则）。' : '非敌对动物仅可观察。') + '</div>' : '');
       var animalVitalsHtml = '';
       if (isAnimal) {
         var animalHealth = Number.isFinite(Number(r['健康'])) ? Number(r['健康']) : 100;
@@ -2608,7 +2608,7 @@
       '</div>';
       if (isAnimal) {
         interactButtons = '<div class="location-npc-actions">' +
-          (hostileAnimal ? '<button type="button" class="location-act-btn attack" title="填入攻击行动；发送后由主持人按动物遭遇结算，不进入人形本地试炼" onclick="ST.ui.attackLocationNpc(' + realIndex + ')">攻击</button>' : '') +
+          (hostileAnimal ? '<button type="button" class="location-act-btn attack" title="直接进入本地动物遭遇战：世界书物种属性/肢体生命 + 本地徒手公式；不写入人形战斗档案" onclick="ST.ui.attackLocationNpc(' + realIndex + ')">攻击</button>' : '') +
           '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'observe\')">观察</button>' +
         '</div>';
       }
@@ -2871,18 +2871,20 @@
   function renderBattleUnitCard(unit, side, battle) {
     var C = window.KenshiCombat, D = window.KenshiCombatData;
     var hp = unit.defeated ? 0 : C.healthPercent(unit);
+    var isAnimalUnit = unit.animal === true;
+    var unitPartLabel = function(p) { return unit.partLabels && unit.partLabels[p] ? unit.partLabels[p] : p; };
     var weapon = unit.weaponRecord || D.getWeapon(unit.weaponName);
     var generatedWeapon = !!(weapon && weapon.generated);
-    var weaponLabel = zhWeapon(weapon) || unit.weaponName;
+    var weaponLabel = isAnimalUnit ? (unit.animalWeapon || '爪牙/撞击') : (zhWeapon(weapon) || unit.weaponName);
     var weaponLegacy = !generatedWeapon && weapon.requestedName && weapon.requestedName !== weapon.name ? weapon.requestedName : '';
-    var armorLabel = unit.armorNames && unit.armorNames.length ? unit.armorNames.map(function(n) { var a = D.getArmor(n); return a ? zhArmor(a) : zhEquipment(n); }).join('、') : '无';
+    var armorLabel = isAnimalUnit ? '无外部护甲（天然躯体）' : (unit.armorNames && unit.armorNames.length ? unit.armorNames.map(function(n) { var a = D.getArmor(n); return a ? zhArmor(a) : zhEquipment(n); }).join('、') : '无');
     var weaponSkillName = unit.weaponSkillName || ((!weapon.slug || weapon.id === 'unarmed') ? '武术' : (window.KenshiSkills ? window.KenshiSkills.weaponSkillForSlug(weapon.slug) : ''));
     var weaponSkillValue = weaponSkillName ? (weaponSkillName === '武术' ? unit.skills['武术'] : unit.skills['武器技能']) : null;
     var limbs = C.PARTS.map(function(part) {
       var limb = unit.limbs[part];
       var pct = limb.max > 0 ? Math.max(0, Math.min(100, limb.value / limb.max * 100)) : 0;
       var tone = C.isPartDisabled(unit, part) ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
-      return '<div class="battle-limb ' + tone + '"><span class="bl-name">' + esc(part) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div><span class="bl-state">' + esc(limb.status) + '</span></div>';
+      return '<div class="battle-limb ' + tone + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div><span class="bl-state">' + esc(limb.status) + '</span></div>';
     }).join('');
     var collapseLine = C.vitalCollapseThreshold(unit.attributes['韧性']);
     var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';
@@ -2891,16 +2893,20 @@
     var injuryHtml = injuryNames.length ? '<div class="battle-injury-line">当前伤势减益（已计入上方有效属性/技能）：' + injuryNames.map(function(n) { return esc(n) + ' ×' + esc(Math.round(injuryAdjust[n] * 1000) / 1000); }).join(' · ') + '</div>' : '';
     var badges = '';
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
+    var gearHtml = isAnimalUnit
+      ? '<div class="battle-gear"><div><span>天生武器</span><b>' + esc(weaponLabel) + '（本地徒手公式）</b></div><div><span>武器制造者</span><b>' + esc(unit.animalWeaponMaker || '未知') + '</b></div></div><div class="battle-armor"><span>天然躯体</span>' + esc(armorLabel) + '</div>'
+      : '<div class="battle-gear"><div><span>' + (generatedWeapon ? '武器 · 物品资料' : '武器 · 在线图鉴') + '</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div><div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + '</div>';
+    var weaponSkillLine = isAnimalUnit ? '当前攻击技能' : '当前武器技能';
+    var weaponSkillNote = isAnimalUnit ? '本地以武术公式模拟动物爪牙攻击' : '按武器种类生效，用于伤害与武器经验';
     return '<div class="battle-unit ' + side + (unit.defeated ? ' defeated' : '') + '">' +
       '<div class="battle-unit-head"><div><div class="battle-unit-name">' + esc(unit.name) + '</div><div class="battle-unit-sub">' + esc(unit.race) + (unit.title ? ' · ' + esc(unit.title) : '') + '</div></div><div class="battle-unit-flags">' + badges + '</div></div>' +
       '<div class="battle-health"><span>综合生命状态</span><div class="battle-health-track"><div class="battle-health-fill" style="width:' + Math.max(0, Math.min(100, hp)).toFixed(1) + '%;"></div><b>' + hp.toFixed(0) + '%</b></div></div>' +
       '<div class="battle-limb-grid">' + limbs + '</div>' +
       collapseHtml +
-      '<div class="battle-gear"><div><span>' + (generatedWeapon ? '武器 · 物品资料' : '武器 · 在线图鉴') + '</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div>' +
-      '<div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + '</div>' +
+      gearHtml +
       '<div class="battle-stat-line">力量 ' + esc(unit.attributes['力量']) + ' · 敏捷 ' + esc(unit.attributes['敏捷']) + ' · 韧性 ' + esc(unit.attributes['韧性']) + ' · 近战攻击 ' + esc(unit.skills['近战攻击']) + ' · 闪避 ' + esc(unit.skills['闪避']) + ' · 近战防御 ' + esc(unit.skills['近战防御']) + '</div>' +
       injuryHtml +
-      '<div class="battle-stat-line battle-weapon-skill">当前武器技能：<b>' + esc(weaponSkillName || '未知') + ' ' + esc(weaponSkillValue === null || weaponSkillValue === undefined ? '—' : weaponSkillValue) + '</b>（按武器种类生效，用于伤害与武器经验）</div>' +
+      '<div class="battle-stat-line battle-weapon-skill">' + weaponSkillLine + '：<b>' + esc(weaponSkillName || '未知') + ' ' + esc(weaponSkillValue === null || weaponSkillValue === undefined ? '—' : weaponSkillValue) + '</b>（' + weaponSkillNote + '）</div>' +
     '</div>';
   }
 
@@ -2977,9 +2983,10 @@
     if (b.status !== 'active') { el.innerHTML = renderBattleResult(b); return; }
     var C = window.KenshiCombat, D = window.KenshiCombatData;
     var aims = [['random', '随机部位'], ['躯干', '躯干'], ['腹部', '腹部'], ['头部', '头部'], ['左臂', '左臂'], ['右臂', '右臂'], ['左腿', '左腿'], ['右腿', '右腿']];
+    var displayAim = function(k) { return k === 'random' ? '随机部位' : ((b.enemy.partLabels && b.enemy.partLabels[k]) || k); };
     var aimBtns = aims.map(function(a) {
       var k = a[0], disabled = k !== 'random' && (!b.enemy.limbs[k] || C.isPartDisabled(b.enemy, k));
-      return '<button type="button" class="battle-aim-btn' + (combatRuntime.aim === k ? ' active' : '') + '" ' + (disabled ? 'disabled' : 'onclick="ST.ui.setCombatAim(\'' + escJsStr(k) + '\')"') + '>' + esc(a[1]) + (disabled ? '（已毁）' : '') + '</button>';
+      return '<button type="button" class="battle-aim-btn' + (combatRuntime.aim === k ? ' active' : '') + '" ' + (disabled ? 'disabled' : 'onclick="ST.ui.setCombatAim(\'' + escJsStr(k) + '\')"') + '>' + esc(displayAim(k)) + (disabled ? '（已毁）' : '') + '</button>';
     }).join('');
     var hitNormal = C.previewHitChance(b, combatRuntime.aim, false), hitPower = C.previewHitChance(b, combatRuntime.aim, true);
     var hitDetail = C.hitChanceDetails(b, 'player', 'enemy', { aim: combatRuntime.aim, power: false });
@@ -2993,7 +3000,7 @@
     var weaponMoveRef = window.KenshiWeaponMoves ? window.KenshiWeaponMoves.forSkill(actionSkillName) : null;
     var moveLabels = window.KenshiWeaponMoves ? window.KenshiWeaponMoves.labels(actionSkillName) : { basic: actionSkillName + '攻击', heavy: actionSkillName + '重击' };
     var actionTip = '当前武器技能：' + actionSkillText + '。普通攻击显示招式「' + moveLabels.basic + '」，重击显示招式「' + moveLabels.heavy + '」；伤害与武器经验使用该武器技能，命中率使用近战攻击。';
-    var actionBtns = '<button type="button" class="battle-action-btn primary" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>' + esc(moveLabels.basic) + '</span><small>' + esc(actionSkillName) + ' · 普通攻击 · 命中 ' + hitNormal + '% · 当前瞄准：' + esc(combatRuntime.aim === 'random' ? '随机部位' : combatRuntime.aim) + ' · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
+    var actionBtns = '<button type="button" class="battle-action-btn primary" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>' + esc(moveLabels.basic) + '</span><small>' + esc(actionSkillName) + ' · 普通攻击 · 命中 ' + hitNormal + '% · 当前瞄准：' + esc(displayAim(combatRuntime.aim)) + ' · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
       '<button type="button" class="battle-action-btn power" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>' + esc(moveLabels.heavy) + '</span><small>' + esc(actionSkillName) + ' · 重击 · 命中 ' + hitPower + '% · 伤害 ×1.5 · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
       '<button type="button" class="battle-action-btn flee" onclick="ST.ui.combatAction(\'flee\')"' + disabled + '><span>撤离</span><small>成功率 ' + flee + '% · 失败会让对手白打一轮</small></button>';
     var moveListHtml = '';
@@ -3024,7 +3031,9 @@
 
   async function launchBattleFromDef(enemyDef, seed, allyDef) {
     try {
-      var check = window.KenshiCombatNpc.validate(enemyDef);
+      var check = enemyDef && enemyDef.animal === true
+        ? (window.KenshiAnimalCombat ? window.KenshiAnimalCombat.validateEnemyDef(enemyDef) : { ok:false, errors:['动物战斗模块尚未加载'] })
+        : window.KenshiCombatNpc.validate(enemyDef);
       if (!check.ok) throw new Error(check.errors.join('；'));
       var session = chatMgr.getActive();
       if (!session) throw new Error('当前没有存档角色');
@@ -3798,11 +3807,11 @@
       if (Npc.isAnimalRelation(rel)) {
         if (!Npc.isHostileAnimalRelation(rel)) { showToast('这不是敌对动物，不提供攻击行动', 'err'); return; }
         if (Number(rel['健康']) <= 0 || Number(rel['饱食']) <= 0) { showToast(String(rel['姓名']) + '已经死亡，无法再发起攻击', 'err'); return; }
-        var beastName = String(rel['姓名']);
-        var beastHealth = Number.isFinite(Number(rel['健康'])) ? Number(rel['健康']) : 100;
-        var beastHunger = Number.isFinite(Number(rel['饱食'])) ? Number(rel['饱食']) : 250;
-        this.fillAction('攻击' + beastName + '（' + String(rel['关系类型'] || '敌对野兽') + '，健康 ' + beastHealth + '/100，饱食 ' + beastHunger + '/250）');
-        showToast('已填入对' + beastName + '的攻击行动，发送后由主持人按物种、当前健康与饱食以剧情结算。', 'ok');
+        if (!window.KenshiAnimalCombat) { showToast('动物战斗模块尚未加载，请刷新页面', 'err'); return; }
+        try {
+          var animalDef = window.KenshiAnimalCombat.buildEnemyDef(rel, { relationIndex: index });
+          await launchBattleFromDef(animalDef, undefined, buildSelectedAllyDef());
+        } catch (e) { showToast('无法与这只野兽开战：' + e.message, 'err'); }
         return;
       }
       if (Number(rel['健康']) <= 0 || Number(rel['饱食']) <= 0) { showToast(String(rel['姓名']) + '已经死亡，无法再发起战斗', 'err'); return; }

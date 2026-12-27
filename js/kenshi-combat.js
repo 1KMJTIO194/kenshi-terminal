@@ -156,8 +156,10 @@
 
   function unitFromEnemy(def) {
     if (!def) throw new Error('找不到对手预设');
+    var customLimbHp = def.animal === true && Array.isArray(def.limbHp) && def.limbHp.length === PART_ORDER.length && def.limbHp.every(function(x) { return Number.isFinite(Number(x)) && Number(x) > 0; });
     var raceDef = Data.getRace(def.race);
-    if (!raceDef) throw new Error('对手种族没有战斗数据：' + def.race);
+    if (!raceDef && !customLimbHp) throw new Error('对手种族没有战斗数据：' + def.race);
+    var limbHp = customLimbHp ? def.limbHp.map(Number) : raceDef.limbHp;
     var attrs = {}, skills = {}, limbs = {};
     ATTRIBUTE_NAMES.forEach(function(n) { attrs[n] = num(def.attributes && def.attributes[n], 1); });
     SKILL_NAMES.forEach(function(n) {
@@ -175,7 +177,7 @@
         if (skills[n] !== undefined) skills[n] = Math.round(skills[n] * enemyHungerFactors[n] * 10000) / 10000;
       });
     }
-    PART_ORDER.forEach(function(part, i) { limbs[part] = freshLimb(raceDef.limbHp[i], raceDef.limbHp[i], part, attrs['韧性']); });
+    PART_ORDER.forEach(function(part, i) { limbs[part] = freshLimb(limbHp[i], limbHp[i], part, attrs['韧性']); });
     if (def.health !== undefined && def.health !== null && def.health !== '') {
       var healthRatio = clamp(num(def.health, 100) / 100, 0, 1);
       if (healthRatio < 1) PART_ORDER.forEach(function(part) {
@@ -187,7 +189,8 @@
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
       description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), weaponSkillName: enemyWeaponSkill || '武术', armorNames: (def.armors || []).slice(),
-      attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {}), weaponRecord: enemyWeaponRecord
+      attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {}), weaponRecord: enemyWeaponRecord,
+      animal: def.animal === true, animalWeapon: def.animalWeapon || '', animalWeaponMaker: def.animalWeaponMaker || '', partLabels: def.partLabels && typeof def.partLabels === 'object' ? clone(def.partLabels) : null
     };
     prepareInjuryStats(enemyUnit, enemyHunger);
     return enemyUnit;
@@ -407,18 +410,22 @@
     };
   }
 
+  function displayPart(unit, part) { return (unit && unit.partLabels && unit.partLabels[part]) || part; }
+
   function logAttack(battle, actorId, defender, part, hit, chance, result, power) {
     var attacker = battle[actorId];
     var actorLabel = actorId === 'player' ? '你' : attacker.name;
-    var targetLabel = defender.id === 'player' ? '你的' + part : defender.name + '的' + part;
+    var animalAttacker = attacker.animal === true;
+    var targetLabel = defender.id === 'player' ? '你的' + part : defender.name + '的' + displayPart(defender, part);
     var weapon = weaponRecordOf(attacker);
-    var weaponLabel = (Locale && Locale.weaponName ? Locale.weaponName(weapon) : weapon.name) || attacker.weaponName;
+    var weaponLabel = animalAttacker ? (attacker.animalWeapon || '爪牙') : ((Locale && Locale.weaponName ? Locale.weaponName(weapon) : weapon.name) || attacker.weaponName);
     var attackSkillName = isUnarmedUnit(attacker) ? '武术' : '近战攻击';
     var defenseSkillName = isUnarmedUnit(defender) ? '躲闪' : '近战防御';
+    var defenseSkillKey = isUnarmedUnit(defender) ? '闪避' : '近战防御';
     var attackSkillValue = num(attacker.skills[attackSkillName], 1);
-    var defenseSkillValue = num(defender.skills[defenseSkillName], 1);
+    var defenseSkillValue = num(defender.skills[defenseSkillKey], 1);
     var skillRoute = attackSkillName + ' ' + (Math.round(attackSkillValue * 100) / 100) + ' 对 ' + defenseSkillName + ' ' + (Math.round(defenseSkillValue * 100) / 100);
-    var verb = power ? '蓄力重击' : '挥动';
+    var verb = animalAttacker ? (power ? '猛扑重击' : '扑咬') : (power ? '蓄力重击' : '挥动');
     if (!hit) {
       var defenseWord = defenseSkillName === '躲闪' ? '被躲闪' : '被近战防御格挡';
       addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：' + defenseWord + '（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '）。', { part: part, hit: false, blocked: true, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, attacker: actorId, defender: defender.id });
@@ -428,7 +435,7 @@
     var damageSkillName = attacker.weaponSkillName || (isUnarmedUnit(attacker) ? '武术' : '武器技能');
     var damageSkillValue = isUnarmedUnit(attacker) ? num(attacker.skills['武术'], 1) : num(attacker.skills['武器技能'], num(attacker.skills['近战攻击'], 1));
     var breakdown = '〔伤害拆分：初始 ' + round1(result.raw) + '（切割 ' + round1(result.rawCut) + ' + 钝击 ' + round1(result.rawBlunt) + '，主伤害 ' + result.main + '）→ 护甲后 切割 ' + round1(result.armorCut) + ' + 钝击 ' + round1(result.armorBlunt) + '（其中护甲转化钝击 ' + round1(result.extraStun) + '）→ 韧性 ×' + round1(result.toughnessFactor) + ' · 全局 ×' + result.globalMultiplier + ' → ' + result.damage + '〕 · 本次伤害使用武器技能：' + damageSkillName + ' ' + (Math.round(damageSkillValue * 100) / 100) + '（伤害计算读取该技能）';
-    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, { part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id });
+    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '），造成 ' + result.damage + ' 点伤害。' + displayPart(defender, part) + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, { part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id });
   }
 
   function resolveAttack(battle, attackerId, aim, power, targetId) {
@@ -456,8 +463,8 @@
     var reachedNegativeMax = before >= -Math.max(1, num(limb.max, 100)) && limb.value < -Math.max(1, num(limb.max, 100));
     if (reachedNegativeMax) {
       var who = defenderId === 'player' ? '你的' : defender.name + '的';
-      if (VITAL_PARTS.indexOf(part) !== -1) addLog(battle, attackerId, 'death', who + part + '跌至 ' + limb.value + '（跌破 −' + limb.max + '），当场死亡。', { part: part });
-      else addLog(battle, attackerId, 'down', who + part + '跌至 ' + limb.value + '（跌破 −' + limb.max + '），成为断肢并失去机能。', { part: part });
+      if (VITAL_PARTS.indexOf(part) !== -1) addLog(battle, attackerId, 'death', who + displayPart(defender, part) + '跌至 ' + limb.value + '（跌破 −' + limb.max + '），当场死亡。', { part: part });
+      else addLog(battle, attackerId, 'down', who + displayPart(defender, part) + '跌至 ' + limb.value + '（跌破 −' + limb.max + '），成为断肢并失去机能。', { part: part });
     }
     if (isDefeated(defender)) {
       defender.defeated = true;
@@ -594,6 +601,21 @@
         };
       }
     }
+    // v0.33: hostile-animal local encounters write the species/limbs result back to the
+    // temporary relation (still no humanoid战斗档案). Non-animal generated trials are untouched.
+    if (battle.enemyDef && battle.enemyDef.animal === true && Number.isInteger(battle.enemyDef.relationIndex) && Array.isArray(state['人际关系'])) {
+      var victim = state['人际关系'][battle.enemyDef.relationIndex];
+      if (victim && typeof victim === 'object' && victim['姓名'] === battle.enemy.name) {
+        var enemyPercent = Math.max(0, Math.round(healthPercent(battle.enemy) * 10) / 10);
+        victim['健康'] = battle.status === 'victory' && battle.lethal ? 0 : enemyPercent;
+        victim['战斗状态'] = {
+          '健康值': enemyPercent.toFixed(1) + '%',
+          '状态': battle.enemy.defeated ? (battle.lethal ? '死亡' : '昏迷') : '作战中',
+          '最近试炼': resultLabel(battle.status),
+          '部位': PART_ORDER.map(function(p) { var l = battle.enemy.limbs[p]; return displayPart(battle.enemy, p) + ' ' + Math.round(l.value) + '/' + l.max; }).join('；')
+        };
+      }
+    }
     return state;
   }
 
@@ -604,7 +626,7 @@
     var lines = ['【战斗记录 · 试炼场】', '对手：' + battle.enemy.name + '（' + battle.enemy.race + '）', '结果：' + resultLabel(battle.status) + (battle.lethal ? ' · 当场死亡' : '') + ' · 共 ' + battle.roundsPlayed + ' 回合', '', '战斗经过：（经历了一场战斗）'];
     if (battle.ally) lines.splice(2, 0, '助战同伴：' + battle.ally.name + '（' + battle.ally.title + '）');
     function afterline(unit) {
-      return PART_ORDER.map(function(p) { var l = unit.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
+      return PART_ORDER.map(function(p) { var l = unit.limbs[p]; return displayPart(unit, p) + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
     }
     function thresholdOf(unit) { return Math.round(vitalCollapseThreshold(unit.attributes && unit.attributes['韧性']) * 100) / 100; }
     lines.push('', '战后状态：');
