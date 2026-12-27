@@ -191,6 +191,19 @@
     return next;
   }
 
+  /** Current-location NPC vitals. Missing fields default to healthy/full; explicit values are clamped to schema ranges. */
+  function ensureRelationVitals(relation) {
+    if (!relation || typeof relation !== 'object' || isAnimalRelation(relation)) return relation;
+    var health = Number(relation['健康']);
+    if (!Number.isFinite(health)) health = 100;
+    relation['健康'] = Math.max(0, Math.min(100, Math.round(health * 10) / 10));
+    var hunger = Number(relation['饱食']);
+    if (!Number.isFinite(hunger)) hunger = 250;
+    relation['饱食'] = Math.max(0, Math.min(250, Math.round(hunger * 10) / 10));
+    if (relation['饱食'] <= 0) relation['健康'] = 0;
+    return relation;
+  }
+
   /** A stable, shared combat profile for a relationship entry. Same object -> same attrs everywhere. */
   function profileFromRelation(relation, options) {
     options = options || {};
@@ -201,6 +214,7 @@
       if (!validate(stored).ok) stored = null;
       if (stored) {
       stored.relationIndex = index; stored.name = clip(relation['姓名'], 30) || stored.name; stored.generated = false;
+      applyRelationVitals(stored, relation);
       return stored;
       }
     }
@@ -223,6 +237,15 @@
     def.generatedBy = 'relation-profile';
     def.relationIndex = index;
     def.archetypeTitle = chosen.title;
+    applyRelationVitals(def, relation);
+    return def;
+  }
+
+  function applyRelationVitals(def, relation) {
+    var health = Number(relation && relation['健康']);
+    var hunger = Number(relation && relation['饱食']);
+    def.health = Number.isFinite(health) ? Math.max(0, Math.min(100, health)) : 100;
+    def.hunger = Number.isFinite(hunger) ? Math.max(0, Math.min(250, hunger)) : 250;
     return def;
   }
 
@@ -233,6 +256,7 @@
     var playerRace = next['角色信息'] && next['角色信息']['种族'];
     rels.forEach(function(r, i) {
       if (!r || typeof r !== 'object' || !r['姓名'] || isAnimalRelation(r)) return;
+      ensureRelationVitals(r);
       var upgraded = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
       var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
@@ -310,5 +334,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
 });

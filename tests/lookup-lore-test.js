@@ -65,9 +65,9 @@ assert.ok(app.includes('queryText') && app.includes('qHits * 10000'), 'keyword h
 assert.ok(app.includes('loreBudget: 12000'));
 assert.ok(fs.readFileSync(path.join(root, 'js', 'kenshi-presets.js'), 'utf8').includes('loreBudget: 12000'));
 const rules = W.window.KENSHI_MVU_RULES;
-assert.ok(rules.includes('只以 −max 为下限') && rules.includes('到达 −max 才当场死亡') && rules.includes('到达 −max 才残废'), 'MVU prompt teaches the new negative-HP thresholds');
+assert.ok(rules.includes('允许溢出（例如 −103）') && rules.includes('严格低于 −max') && rules.includes('恰好 −max 尚未死'), 'MVU prompt teaches strict below -max overflow thresholds');
 assert.ok(rules.includes('≤ −(10 + 0.75×角色韧性)') && rules.includes('−10/−28.75/−47.5/−66.25/−85'), 'MVU prompt contains toughness-based collapse thresholds');
-assert.ok(rules.includes('只有四肢部位的 value ≤ −max') && rules.includes('普通0、负值但未到 −max 的天然肢体不能装'), 'MVU prompt uses new prosthetic eligibility');
+assert.ok(rules.includes('只有四肢部位的 value 严格低于 −max') && rules.includes('普通0、恰好−max、负值但未低于−max的天然肢体不能装'), 'MVU prompt uses strict prosthetic eligibility');
 assert.ok(!rules.includes('≤0残废') && !rules.includes('归零进入濒死/昏迷') && !rules.includes('value=0（肢体缺失/残废）时'), 'old zero-HP/disabled instructions are gone from the prompt');
 console.log('WEAPON LOOKUP + FULL ROLEBOOK TESTS PASSED!');
 console.log(' - dash/whitespace/legacy quality aliases resolve to canonical weapon records; unknown names still fail honestly');

@@ -81,7 +81,7 @@ assert.strictEqual(I.getValue('钢锯'), 120);
 assert.ok(I.SOURCE.repo.includes('mattresspad/kenshi-wiki') && I.SOURCE.commit === '83abc179fafa63b826d7f2662c4a18a134a9e6c1');
 
 // 3. UI wiring / map click regression guards.
-assert.ok(app.includes('renderNpcBattleProfile(profile, true)') && app.includes('renderNpcBattleProfile(profile, false)'), 'location & social share same profile renderer');
+assert.ok(app.includes('renderNpcBattleProfile(profile, true, r)') && app.includes('renderNpcBattleProfile(profile, false, r)'), 'location & social share same profile renderer and pass NPC vitals');
 assert.ok(app.includes("onclick=\"ST.ui.locationNpcAction(' + realIndex + ', \\'steal\\')\"") || app.includes("'steal'"));
 assert.ok(app.includes("attackLocationNpc(") && app.includes("attackLocationNpc: async function") && app.includes("def.generated = false") && app.includes("def.generatedBy = 'relation-profile'"));
 assert.ok(app.includes('KenshiCombatNpc.ensureRelationProfiles') && app.includes('armorDetails') && app.includes('npc-profile-details'));

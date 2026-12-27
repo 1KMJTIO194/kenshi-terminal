@@ -321,16 +321,26 @@
       }
       if (window.KenshiLimbs) base = window.KenshiLimbs.ensure(base);
       ensureEquipmentContainers(base);
-      return normalizeSkeletonMetabolism(base);
+      base = normalizeSkeletonMetabolism(base);
+      if (window.KenshiNutrition) base = window.KenshiNutrition.ensureState(base);
+      return base;
     };
 
     this.setState = function(nextData, silent) {
+      var previous = this.stat_data;
       var next = window.Kenshi_MVUEngine.deepClone(nextData || {});
       if (window.KenshiSkills) next = window.KenshiSkills.migrateState(next);
       if (window.KenshiCombatNpc && window.KenshiCombatNpc.ensureRelationProfiles) next = window.KenshiCombatNpc.ensureRelationProfiles(next);
       if (window.KenshiLimbs) next = window.KenshiLimbs.ensure(next);
       ensureEquipmentContainers(next);
       this.stat_data = normalizeSkeletonMetabolism(next);
+      if (window.KenshiNutrition) {
+        this.stat_data = window.KenshiNutrition.ensureState(this.stat_data);
+        if (!silent) {
+          window.KenshiNutrition.clearBlackoutOnRecovery(this.stat_data);
+          this.lastNutritionEvent = window.KenshiNutrition.applyTimePassage(previous, this.stat_data);
+        }
+      }
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
     };
@@ -692,7 +702,7 @@
         if (Array.isArray(promptStat['人际关系'])) promptStat['人际关系'].forEach(function(r) {
           var p = r && r['战斗档案'];
           if (!p || !p.attributes || !p.attributes['力量']) return;
-          r['战斗档案摘要'] = '本地档案：力量' + p.attributes['力量'] + ' 敏捷' + p.attributes['敏捷'] + ' 韧性' + p.attributes['韧性'] + ' 感知' + p.attributes['感知'] + ' 智力' + p.attributes['智力'] + ' 魅力' + p.attributes['魅力'] + '；近战攻击' + p.skills['近战攻击'] + ' 近战防御' + p.skills['近战防御'] + ' 躲闪' + (p.skills['躲闪'] !== undefined ? p.skills['躲闪'] : p.skills['闪避']) + ' 武术' + p.skills['武术'] + ' 潜行' + p.skills['潜行'] + ' 开锁' + p.skills['开锁'] + ' 偷窃' + p.skills['偷窃'] + ' 暗杀' + p.skills['暗杀'] + '；武器' + p.weapon + '；护甲' + ((p.armors || []).join('、') || '无') + '。';
+          r['战斗档案摘要'] = '本地档案：健康' + (r['健康'] !== undefined ? r['健康'] : 100) + ' / 100 · 饱食' + (r['饱食'] !== undefined ? r['饱食'] : 250) + ' / 250（' + (window.KenshiNutrition ? window.KenshiNutrition.statusOf(Number(r['饱食'] !== undefined ? r['饱食'] : 250)).label : '') + '）；力量' + p.attributes['力量'] + ' 敏捷' + p.attributes['敏捷'] + ' 韧性' + p.attributes['韧性'] + ' 感知' + p.attributes['感知'] + ' 智力' + p.attributes['智力'] + ' 魅力' + p.attributes['魅力'] + '；近战攻击' + p.skills['近战攻击'] + ' 近战防御' + p.skills['近战防御'] + ' 躲闪' + (p.skills['躲闪'] !== undefined ? p.skills['躲闪'] : p.skills['闪避']) + ' 武术' + p.skills['武术'] + ' 潜行' + p.skills['潜行'] + ' 开锁' + p.skills['开锁'] + ' 偷窃' + p.skills['偷窃'] + ' 暗杀' + p.skills['暗杀'] + '；武器' + p.weapon + '；护甲' + ((p.armors || []).join('、') || '无') + '。';
           delete r['战斗档案'];
         });
       } catch (e) { promptStat = stat; }
@@ -1194,7 +1204,7 @@
     var raw = state && state['身体部位状态'] && state['身体部位状态'][slot];
     if (!raw) return true;
     var v = Number(raw.value) || 0, m = Math.max(1, Number(raw.max) || 100);
-    return v <= -m || (v <= 0 && (raw.status === '残废' || raw.status === '残疾'));
+    return v < -m || (v <= 0 && (raw.status === '残废' || raw.status === '残疾'));
   }
 
   function parseInventoryItem(item) {
@@ -1507,8 +1517,8 @@
     var part = state['身体部位状态'] && state['身体部位状态'][slot];
     if (!part) return { ok: false, message: '缺少' + slot + '身体部位数据' };
     var partVal = Number(part.value) || 0, partMax = Math.max(1, Number(part.max) || 100);
-    var limbLost = partVal <= -partMax || (partVal <= 0 && (part.status === '残废' || part.status === '残疾'));
-    if (!limbLost) return { ok: false, message: slot + '仍是可用天然肢体；只有肢体跌至负生命上限（-max）或因先天/角色卡缺失时才能安装机械假肢' };
+    var limbLost = partVal < -partMax || (partVal <= 0 && (part.status === '残废' || part.status === '残疾'));
+    if (!limbLost) return { ok: false, message: slot + '仍是可用天然肢体；只有肢体跌破负生命上限（<-max）或因先天/角色卡缺失时才能安装机械假肢' };
     var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
     if (!removeInventoryItemFromList(inv, name)) return { ok: false, message: '行囊中没有这件机械假肢' };
     state['物品栏'] = inv;
@@ -1711,6 +1721,7 @@
     var hp = parseFraction(vitals['健康值']);
     var hunger = parseFraction(vitals['饱食度']);
     var fatigue = parseFraction(vitals['疲劳度']);
+    var nutritionState = isSkeleton ? '无需进食' : (vitals['营养状态'] || (window.KenshiNutrition ? window.KenshiNutrition.statusOf(hunger.cur).label : ''));
 
     var limbOrder = [
       { k: '头部', cls: 'head' },
@@ -1771,6 +1782,7 @@
             '<div class="panel-title"><span>生命体征</span><span class="mono" style="font-size:0.78rem;color:var(--green);">' + esc(vitals['身体状态'] || '正常') + '</span></div>' +
             '<div class="bar-row"><span class="bar-label">健康</span><div class="bar-track"><div class="bar-fill hp" style="width:' + hp.pct + '%"></div><div class="bar-text">' + esc(hp.txt) + '</div></div></div>' +
             '<div class="bar-row"><span class="bar-label">饱食</span><div class="bar-track"><div class="bar-fill hunger" style="width:' + hunger.pct + '%"></div><div class="bar-text">' + esc(isSkeleton ? '无需进食（骨人不会饥饿）' : hunger.txt) + '</div></div></div>' +
+            (isSkeleton ? '' : '<div class="info-row"><span class="k">营养状态</span><span class="v" style="color:' + (nutritionState === '正常' ? 'var(--green)' : (nutritionState === '营养不良' || nutritionState === '严重营养不良' ? 'var(--yellow)' : 'var(--red)')) + ';">' + esc(nutritionState) + '</span></div>') +
             '<div class="bar-row"><span class="bar-label">疲劳</span><div class="bar-track"><div class="bar-fill fatigue" style="width:' + fatigue.pct + '%"></div><div class="bar-text">' + esc(isSkeleton ? '不会疲劳（骨人）' : fatigue.txt) + '</div></div></div>' +
             (isSkeleton ? '<div class="form-hint" style="margin-top:5px;">骨人是机械生命：无需进食与睡眠，饱食度永不下降，疲劳度始终为 0。</div>' : '') +
             '<div class="info-row" style="margin-top:8px;"><span class="k">开币（Cats）</span><span class="v amber mono">' + esc(vitals['开币'] !== undefined ? vitals['开币'] : 0) + ' c.</span></div>' +
@@ -1862,6 +1874,21 @@
       '<div class="form-hint">近战攻击/防御的平减值与躲闪乘区已作用于战斗有效技能；战斗速度、潜行乘区、负重清除、空间与堆叠为角色卡/属性表数据，尚未在战斗或负重引擎中结算。</div></div>';
   }
 
+  function renderNutritionSummary(s) {
+    var N = window.KenshiNutrition; if (!N) return '';
+    var info = s['角色信息'] || {}, vitals = s['生命状态'] || {};
+    if (info['种族'] === '骨人') return '<div class="panel-card"><div class="panel-title"><span>营养状态 · 无需进食</span></div><div class="form-hint">骨人不会饥饿，营养不产生属性惩罚。</div></div>';
+    var hunger = N.hungerOf(s), stage = N.statusOf(hunger), factors = N.factorMap(hunger);
+    var threshold = N.blackoutThreshold(N.toughnessOf(s));
+    var color = stage.dead ? 'var(--red)' : (stage.malnourished ? 'var(--yellow)' : 'var(--green)');
+    var chips = Object.keys(factors).map(function(k) { return '<span class="limb-mod-tag minus">' + esc(k) + ' ' + Math.round(factors[k] * 1000) / 10 + '%</span>'; }).join('');
+    var warning = stage.dead ? '饱食为 0：已饿死。' : (stage.starving ? '饱食低于 100：严重营养不良；低于你的晕倒阈值时会周期性饿晕，饱食归零会饿死。' : (stage.malnourished ? '饱食低于 200：营养不良，下列属性/技能受官方公式折扣。' : '饱食 ≥ 200：正常，无饥饿属性惩罚。'));
+    return '<div class="panel-card"><div class="panel-title"><span>营养状态 · <span style="color:' + color + ';">' + esc(stage.label) + '</span></span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">饱食 ' + esc(hunger) + ' / 250 · 饿晕阈值 ' + Math.round(threshold * 100) / 100 + '</span></div>' +
+      '<div class="form-hint">' + esc(warning) + '</div>' +
+      (chips ? '<div class="limb-mod-list">' + chips + '</div>' : '') +
+      '<div class="form-hint">惩罚系数来自 kenshi.zone 饥饿资料：先按饱食 100→200 线性从 a 到 1，再套官方 b 地板；已乘入本地战斗与潜行/开锁/偷窃有效值。饱食度何时下降由剧情时间/进食推进，本地不暗中扣饭。</div></div>';
+  }
+
   function renderAttributes() {
     var el = document.getElementById('attributesContent');
     if (!el) return;
@@ -1873,7 +1900,7 @@
     el.innerHTML = '<div class="grid-2">' +
       '<div>' + leftGroups + '</div>' +
       '<div>' + rightGroups + '</div>' +
-      '</div>' + renderLimbModifierSummary(s) + renderBackpackEffectSummary(s);
+      '</div>' + renderLimbModifierSummary(s) + renderBackpackEffectSummary(s) + renderNutritionSummary(s);
   }
 
   function renderEquipmentSlotsInBackpack(s) {
@@ -1940,11 +1967,11 @@
             '<button type="button" class="inventory-tab install-btn" onclick="ST.ui.installLimb(\'' + escJsStr(slot) + '\', \'' + escJsStr(p.name) + '\')">安装</button></div>';
         }).join('') + '</div>' : '<div class="form-hint">行囊中没有适配' + esc(slot) + '的机械假肢。可以在蜂巢族/机器人技术车间/旅行与修理店/遗迹找到，或在背包中放入对应假肢物品。</div>';
         return '<div class="limb-card missing"><div class="limb-card-head"><span>' + esc(slot) + ' · 肢体缺失</span><span class="limb-status-bad">需要假肢</span></div>' +
-          '<div class="limb-card-name">0 / ' + Math.round(part.max) + ' · 残废</div>' + rows + '</div>';
+          '<div class="limb-card-name">' + Math.round(part.cur) + ' / ' + Math.round(part.max) + ' · ' + esc(part.status) + '</div>' + rows + '</div>';
       }
       return '<div class="limb-card natural"><div class="limb-card-head"><span>' + esc(slot) + ' · 天然肢体</span><span class="atlas-tag">' + (part.cur < 0 ? '仍可使用' : '完好') + '</span></div>' +
         '<div class="limb-card-name">无需假肢</div><div class="limb-hp">当前耐久 ' + Math.round(part.cur) + ' / ' + Math.round(part.max) + ' · ' + esc(part.status) + '</div>' +
-        '<div class="form-hint">四肢可以降为负数，但只有跌至负生命上限（-max）成为残废后才能安装机械假肢。</div></div>';
+        '<div class="form-hint">四肢可以降为负数并溢出，只有跌破负生命上限（<-max）成为断肢/残废后才能安装机械假肢。</div></div>';
     }).join('');
     return '<div class="panel-card"><div class="panel-title"><span>四肢 · 机械假肢</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">仅缺失肢体可安装</span></div>' +
       '<div class="limb-rules">机械假肢可替代断掉的四肢，不同型号、品质提供不同的技能/属性加成与减益。这里按角色卡收录 20 种左右型号 × 6 品质（模本/赝品/标准/高/专家/杰作）＝120 条数据。安装会在背包中消耗对应假肢，并把该肢体最大耐久替换为假肢 HP；卸下会把假肢放回背包并将肢体恢复为断肢。原型尚未模拟磨损/骨人修理床/修理包/圣国敌意。</div>' +
@@ -2050,7 +2077,7 @@
         var col = val >= 50 ? 'var(--green)' : (val >= 0 ? 'var(--accent)' : 'var(--red)');
         var pct = Math.min(100, Math.max(0, (val + 100) / 2));
         var profile = r['战斗档案'];
-        var profileHtml = profile && window.KenshiCombatNpc && window.KenshiCombatNpc.validate(profile).ok ? renderNpcBattleProfile(profile, false) : '';
+        var profileHtml = profile && window.KenshiCombatNpc && window.KenshiCombatNpc.validate(profile).ok ? renderNpcBattleProfile(profile, false, r) : '';
         return (
           '<div class="social-card">' +
             '<div class="social-head"><span class="social-name">' + esc(name) + '</span><span class="social-type" style="color:' + col + ';border-color:' + col + ';">' + esc(type) + '</span></div>' +
@@ -2149,7 +2176,7 @@
     return parts.some(function(p) { return a.indexOf(p) !== -1 || p.indexOf(a) !== -1; });
   }
 
-  function renderNpcBattleProfile(profile, openByDefault) {
+  function renderNpcBattleProfile(profile, openByDefault, relation) {
     if (!profile) return '';
     var Npc = window.KenshiCombatNpc, D = window.KenshiCombatData;
     if (!Npc || !D || !Npc.validate(profile).ok) return '<div class="form-hint">该人物暂无可用的人形战斗档案。</div>';
@@ -2165,7 +2192,11 @@
       return '<div class="npc-gear-row"><b>' + esc(zhArmor(a)) + '</b><span>' + esc(a.equipSlot || '装备槽未知') + ' · ' + esc(window.KenshiLocale ? window.KenshiLocale.armorKindLabel(a.kind) : a.kind) + ' · 割抗 ' + Math.round((a.resist.cut || 0) * 1000) / 10 + '% · 钝抗 ' + Math.round((a.resist.blunt || 0) * 1000) / 10 + '% · 覆盖 ' + esc(cov) + ' · ' + esc(a.weight) + 'kg</span></div>';
     }).join('') || '<div class="npc-gear-row">无</div>';
     var signing = function(v) { var n = Number(v) || 0; return (n >= 0 ? '+' : '') + n; };
-    var summary = '力量 ' + esc(profile.attributes['力量']) + ' · 敏捷 ' + esc(profile.attributes['敏捷']) + ' · 韧性 ' + esc(profile.attributes['韧性']) + ' · ' + esc(zhWeapon(w));
+    var healthNow = relation && Number.isFinite(Number(relation['健康'])) ? Number(relation['健康']) : 100;
+    var hungerNow = relation && Number.isFinite(Number(relation['饱食'])) ? Number(relation['饱食']) : 250;
+    var nutritionNow = window.KenshiNutrition ? window.KenshiNutrition.statusOf(hungerNow) : { label: hungerNow < 100 ? '严重营养不良' : (hungerNow < 200 ? '营养不良' : '正常'), malnourished: hungerNow < 200 };
+    var vitalsSummary = relation ? '<span style="color:' + (healthNow <= 0 || nutritionNow.dead ? 'var(--red)' : (nutritionNow.malnourished ? 'var(--yellow)' : 'var(--green)')) + ';">健康 ' + esc(healthNow) + ' / 100 · 饱食 ' + esc(hungerNow) + ' / 250 · ' + esc(nutritionNow.label) + '</span> · ' : '';
+    var summary = vitalsSummary + '力量 ' + esc(profile.attributes['力量']) + ' · 敏捷 ' + esc(profile.attributes['敏捷']) + ' · 韧性 ' + esc(profile.attributes['韧性']) + ' · ' + esc(zhWeapon(w));
     var openAttr = openByDefault ? ' open' : '';
     return '<div class="npc-profile-block"><div class="npc-profile-summary">' + summary + '</div><details class="npc-profile-details"' + openAttr + '><summary>详细属性与武器装备</summary>' +
       '<div class="npc-attr-grid">' + attrs + '</div>' +
@@ -2206,7 +2237,7 @@
       if ((!profile || (Npc && !Npc.validate(profile).ok)) && Npc && !Npc.isAnimalRelation(r)) {
         try { profile = Npc.profileFromRelation(r, { relationIndex: realIndex, playerRace: info['种族'] }); } catch (e) { profile = null; }
       }
-      var profileHtml = profile ? renderNpcBattleProfile(profile, true) : (Npc && Npc.isAnimalRelation(r) ? '<div class="form-hint npc-animal-note">动物 / 驮兽类 NPC：暂不提供人形战斗档案。</div>' : '');
+      var profileHtml = profile ? renderNpcBattleProfile(profile, true, r) : (Npc && Npc.isAnimalRelation(r) ? '<div class="form-hint npc-animal-note">动物 / 驮兽类 NPC：暂不提供人形战斗档案。</div>' : '');
       var Thief = window.KenshiThievery;
       var interaction = r['潜行交互'] && typeof r['潜行交互'] === 'object' ? r['潜行交互'] : {};
       var stealthStatus = interaction['状态'] || '正常';
@@ -3319,6 +3350,7 @@
       var Npc = window.KenshiCombatNpc;
       if (!rel || !rel['姓名'] || !Npc) { showToast('当前地点找不到这名人物', 'err'); return; }
       if (Npc.isAnimalRelation(rel)) { showToast('动物 / 驮兽类 NPC 暂不支持人形战斗档案', 'err'); return; }
+      if (Number(rel['健康']) <= 0 || Number(rel['饱食']) <= 0) { showToast(String(rel['姓名']) + '已经死亡，无法再发起战斗', 'err'); return; }
       if (combatRuntime.allyRelationIndex === index) { showToast('此人正被选为助战同伴，请先在大厅取消其助战选择再攻击', 'err'); return; }
       try {
         var def = Npc.profileFromRelation(rel, { relationIndex: index, playerRace: s['角色信息'] && s['角色信息']['种族'] });

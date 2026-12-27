@@ -23,9 +23,9 @@
      assassination 1.5/4.5).
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-skills.js'), require('./kenshi-combat-data.js'), require('./kenshi-backpacks.js'), require('./kenshi-limbs.js'), require('./kenshi-progression.js'));
-  else root.KenshiThievery = factory(root.KenshiSkills, root.KenshiCombatData, root.KenshiBackpacks, root.KenshiLimbs, root.KenshiProgression);
-})(typeof self !== 'undefined' ? self : this, function(Skills, Data, Backpacks, Limbs, Progression) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-skills.js'), require('./kenshi-combat-data.js'), require('./kenshi-backpacks.js'), require('./kenshi-limbs.js'), require('./kenshi-progression.js'), require('./kenshi-nutrition.js'));
+  else root.KenshiThievery = factory(root.KenshiSkills, root.KenshiCombatData, root.KenshiBackpacks, root.KenshiLimbs, root.KenshiProgression, root.KenshiNutrition);
+})(typeof self !== 'undefined' ? self : this, function(Skills, Data, Backpacks, Limbs, Progression, Nutrition) {
   'use strict';
   if (!Skills || !Data || !Progression) throw new Error('KenshiThievery requires Skills, CombatData and Progression');
   var VERSION = 'thievery-prototype-0.1';
@@ -56,7 +56,9 @@
   /** Effective skill after fitted-limb percentage modifiers (same rule as combat). */
   function effectiveSkill(state, name) {
     var base = baseSkill(state, name), mod = Limbs ? (Limbs.modifierTotals(state)[name] || 0) : 0;
-    return clamp(round4(base * (1 + mod / 100)), 0, 100);
+    var value = base * (1 + mod / 100);
+    if (Nutrition) value *= Nutrition.penaltyFactor(name, Nutrition.hungerOf(state));
+    return clamp(round4(value), 0, 100);
   }
   function armorStealthBonus(a) { return a && ARMOR_STEALTH_BONUS[a.slug] ? ARMOR_STEALTH_BONUS[a.slug] : 0; }
   /** Effective 潜行 = continuous skill × (1 + limb% + positive armor bonuses) × backpack stealth mult. */
@@ -72,7 +74,9 @@
     });
     var pack = Backpacks ? Backpacks.equipped(state) : null;
     var packMult = pack ? num(pack.stealthMultiplier, 1) : 1;
-    return clamp(round4(base * (1 + limbMod / 100 + armorBonus) * packMult), 0, 100);
+    var hunger = Nutrition ? Nutrition.hungerOf(state) : 250;
+    var hungerFactor = Nutrition ? Nutrition.penaltyFactor('潜行', hunger) : 1;
+    return clamp(round4(base * (1 + limbMod / 100 + armorBonus) * packMult * hungerFactor), 0, 100);
   }
   function stealthProfile(state) {
     var armor = state && state['装备状态'] && state['装备状态']['护甲'] || {};
@@ -82,25 +86,31 @@
       if (b) bonuses.push({ slot: slot, name: rec.slug, bonus: b });
     });
     var pack = Backpacks ? Backpacks.equipped(state) : null;
+    var hunger = Nutrition ? Nutrition.hungerOf(state) : 250;
     return { base: baseSkill(state, '潜行'), effective: effectiveStealth(state), armorBonuses: bonuses,
       backpack: pack ? pack.name : null, backpackMultiplier: pack ? num(pack.stealthMultiplier, 1) : 1,
-      limbModifier: Limbs ? (Limbs.modifierTotals(state)['潜行'] || 0) : 0 };
+      limbModifier: Limbs ? (Limbs.modifierTotals(state)['潜行'] || 0) : 0,
+      hunger: hunger, hungerFactor: Nutrition ? Nutrition.penaltyFactor('潜行', hunger) : 1 };
   }
-  function targetPerception(profile) { return num(profile && profile.attributes && profile.attributes['感知'], 1); }
+  function targetPerception(profile, hunger) {
+    var raw = num(profile && profile.attributes && profile.attributes['感知'], 1);
+    if (Nutrition && hunger !== undefined && hunger !== null && hunger !== '') raw *= Nutrition.penaltyFactor('感知', Number(hunger));
+    return round4(raw);
+  }
   function targetStatus(relation) { return relation && relation['潜行交互'] ? String(relation['潜行交互']['状态'] || '正常') : '正常'; }
 
   /** Local prototype: stealth check used as the approach half of pickpocketing. */
   function stealthChance(state, profile, relation) {
     var status = targetStatus(relation);
     if (status === '昏迷') return { chance: 1, effectiveStealth: effectiveStealth(state), targetPerception: targetPerception(profile), status: status };
-    var eff = effectiveStealth(state), perception = targetPerception(profile);
+    var eff = effectiveStealth(state), perception = targetPerception(profile, relation && relation['饱食']);
     var chance = TUNING.stealthBase + (eff - perception) * TUNING.stealthPerPoint;
     if (status === '警觉') chance -= TUNING.alertedStealthPenalty;
     return { chance: round4(clamp(chance, TUNING.minChance, TUNING.maxChance)), effectiveStealth: eff, targetPerception: perception, status: status };
   }
   /** Local prototype: primary thievery success before the stealth approach multiplier. */
   function theftChance(state, profile, relation) {
-    var status = targetStatus(relation), eff = effectiveSkill(state, '偷窃'), perception = targetPerception(profile);
+    var status = targetStatus(relation), eff = effectiveSkill(state, '偷窃'), perception = targetPerception(profile, relation && relation['饱食']);
     var chance = TUNING.theftBase + (eff - perception) * TUNING.theftPerPoint;
     if (status === '警觉') chance -= TUNING.alertedTheftPenalty;
     if (status === '昏迷') chance += TUNING.unconsciousTheftBonus;
@@ -139,13 +149,14 @@
       message: success ? '开锁成功（成功率 ' + Math.round(info.chance * 10000) / 100 + '%）。' : '开锁失败（成功率 ' + Math.round(info.chance * 10000) / 100 + '%），开锁技能仍获得失败经验。' };
   }
 
-  function targetDefense(profile) {
+  function targetDefense(profile, hunger) {
     var a = profile && profile.attributes || {}, s = profile && profile.skills || {};
-    return Math.max(num(a['韧性'], 1), num(s['暗杀'], 1), num(s['偷窃'], 1) * 0.5, num(s['潜行'], 1) * 0.5, num(s['近战防御'], 1) * 0.5);
+    function adjusted(name, raw) { return (Nutrition && hunger !== undefined && hunger !== null && hunger !== '') ? raw * Nutrition.penaltyFactor(name, Number(hunger)) : raw; }
+    return Math.max(adjusted('韧性', num(a['韧性'], 1)), adjusted('暗杀', num(s['暗杀'], 1)), adjusted('偷窃', num(s['偷窃'], 1)) * 0.5, adjusted('潜行', num(s['潜行'], 1)) * 0.5, adjusted('近战防御', num(s['近战防御'], 1)) * 0.5);
   }
   /** Documented assassination formula, including the 2x tough/assassination defensive weighting. */
   function assassinationChance(state, profile, relation) {
-    var skill = effectiveSkill(state, '暗杀'), defense = targetDefense(profile), delta = skill - defense;
+    var skill = effectiveSkill(state, '暗杀'), defense = targetDefense(profile, relation && relation['饱食']), delta = skill - defense;
     var B = delta >= 0 ? 30 : 15;
     var chance = clamp((delta + B) / (2 * B), 0, 1);
     if (targetStatus(relation) === '警觉') chance *= 0.5;

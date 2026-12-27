@@ -4,9 +4,9 @@
    伤害公式是本项目的简化原型规则，不是原版 Kenshi 的精确公式。
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'));
-  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale);
-})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks, Locale) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'), require('./kenshi-nutrition.js'));
+  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale, root.KenshiNutrition);
+})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks, Locale, Nutrition) {
   'use strict';
   if (!Data) throw new Error('KenshiCombat requires KenshiCombatData');
 
@@ -33,7 +33,8 @@
   function partPct(limb) { var m = num(limb.max, 100); return m > 0 ? clamp(num(limb.value, 0) / m, 0, 1) : 0; }
   function vitalCollapseThreshold(toughness) { return -(10 + 0.75 * clamp(num(toughness, 50), 0, 100)); }
   /**
-   * HP may go negative. Vital parts die only at -max; limbs are disabled only at -max.
+   * HP may overflow below -max. Crossing strictly below -max kills a vital part or disables a limb;
+   * the negative value is retained (e.g. -103 stays -103, never clamped back to -max).
    * Vital parts drop unconscious at the toughness-based collapse threshold from the
    * supplied guide: toughness 0 => -10, 50 => -47.5, 100 => -85.
    * Natural missing limbs from character creation keep their explicit 残废 status at value 0.
@@ -41,14 +42,14 @@
   function getLimbStatus(value, max, part, toughness) {
     var m = Math.max(1, num(max, 100));
     if (VITAL_PARTS.indexOf(part) !== -1) {
-      if (value <= -m) return '死亡';
+      if (value < -m) return '死亡';
       if (value <= vitalCollapseThreshold(toughness)) return '昏迷';
       if (value < 0) return '重伤';
     } else if (part) {
-      if (value <= -m) return '残废';
+      if (value < -m) return '残废';
       if (value <= 0) return '重伤';
     } else {
-      if (value <= -m) return '残废';
+      if (value < -m) return '残废';
       if (value <= 0) return '重伤';
     }
     var ratio = max > 0 ? value / max : 0;
@@ -60,11 +61,11 @@
   function isPartDisabled(unit, part) {
     var l = unit && unit.limbs && unit.limbs[part]; if (!l) return true;
     var m = Math.max(1, num(l.max, 100));
-    if (num(l.value, 0) <= -m) return true;
+    if (num(l.value, 0) < -m) return true;
     return num(l.value, 0) <= 0 && (l.status === '残废' || l.status === '残疾');
   }
   function isDead(unit) {
-    return !!(unit && unit.limbs && VITAL_PARTS.some(function(p) { var l = unit.limbs[p]; return !l || num(l.value, 0) <= -Math.max(1, num(l.max, 100)); }));
+    return !!(unit && unit.limbs && VITAL_PARTS.some(function(p) { var l = unit.limbs[p]; return !l || num(l.value, 0) < -Math.max(1, num(l.max, 100)); }));
   }
   function isDefeated(unit) {
     if (!unit || !unit.limbs) return true;
@@ -98,7 +99,7 @@
       var src = state['身体部位状态'][part];
       var fallback = raceDef.limbHp[i];
       var max = Math.max(1, num(src && src.max, fallback));
-      var value = clamp(num(src && src.value, max), -max, max);
+      var value = Math.min(num(src && src.value, max), max);
       limbs[part] = freshLimb(value, max, part, attrs['韧性']);
       // Character-creation missing limbs are stored as value 0 + status 残废; preserve that marker.
       if (value <= 0 && src && (src.status === '残废' || src.status === '残疾')) limbs[part].status = src.status;
@@ -123,6 +124,14 @@
       skills['近战攻击'] = clamp(skills['近战攻击'] + num(pack.meleePenalty, 0), 0, 100);
       skills['近战防御'] = clamp(skills['近战防御'] + num(pack.meleePenalty, 0), 0, 100);
       skills['闪避'] = clamp(Math.round(skills['闪避'] * num(pack.dodgeMultiplier, 1) * 100) / 100, 0, 100);
+    }
+    if (Nutrition) {
+      // Published hunger multipliers apply on top of fitted-limb and backpack effects.
+      var hungerFactors = Nutrition.factorMap(Nutrition.hungerOf(state));
+      Object.keys(hungerFactors).forEach(function(n) {
+        if (attrs[n] !== undefined) attrs[n] = Math.round(attrs[n] * hungerFactors[n] * 10000) / 10000;
+        if (skills[n] !== undefined) skills[n] = Math.round(skills[n] * hungerFactors[n] * 10000) / 10000;
+      });
     }
     var armors = [];
     var armorObj = eq['护甲'] || {};
@@ -151,7 +160,21 @@
     var enemyWeaponRecord = Data.getWeapon(def.weapon);
     var enemyWeaponSkill = enemyWeaponRecord && enemyWeaponRecord.slug && Skills ? Skills.weaponSkillForSlug(enemyWeaponRecord.slug) : '';
     skills['武器技能'] = num(def.skills && enemyWeaponSkill && def.skills[enemyWeaponSkill], num(def.skills && def.skills['武器技能'], skills['近战攻击']));
+    if (Nutrition) {
+      var enemyHungerFactors = Nutrition.factorMap(def.hunger !== undefined ? def.hunger : 250);
+      Object.keys(enemyHungerFactors).forEach(function(n) {
+        if (attrs[n] !== undefined) attrs[n] = Math.round(attrs[n] * enemyHungerFactors[n] * 10000) / 10000;
+        if (skills[n] !== undefined) skills[n] = Math.round(skills[n] * enemyHungerFactors[n] * 10000) / 10000;
+      });
+    }
     PART_ORDER.forEach(function(part, i) { limbs[part] = freshLimb(raceDef.limbHp[i], raceDef.limbHp[i], part, attrs['韧性']); });
+    if (def.health !== undefined && def.health !== null && def.health !== '') {
+      var healthRatio = clamp(num(def.health, 100) / 100, 0, 1);
+      if (healthRatio < 1) PART_ORDER.forEach(function(part) {
+        limbs[part].value = Math.round(limbs[part].max * healthRatio * 10) / 10;
+        limbs[part].status = getLimbStatus(limbs[part].value, limbs[part].max, part, attrs['韧性']);
+      });
+    }
     return {
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
@@ -188,6 +211,7 @@
     if (!enemyDef) throw new Error('缺少对手数据');
     var player = unitFromState(playerState);
     if (isDefeated(player)) throw new Error('你当前已经倒下了，无法进入试炼场');
+    if (playerState['生命状态'] && (playerState['生命状态']['营养状态'] === '饿死' || playerState['生命状态']['饿死'] === true)) throw new Error('你已因饥饿死亡，无法进入试炼场');
     var enemy = unitFromEnemy(enemyDef);
     var ally = opts.allyDef ? unitFromAllyDef(opts.allyDef) : null;
     var seed = num(opts.seed, (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) >>> 0;
@@ -389,15 +413,15 @@
     var limb = defender.limbs[part];
     var before = limb.value;
     var result = damageFor(battle, attacker, defender, part, !!power);
-    limb.value = Math.max(-Math.max(1, num(limb.max, 100)), before - result.damage);
+    limb.value = before - result.damage;
     limb.status = getLimbStatus(limb.value, limb.max, part, defender.attributes && defender.attributes['韧性']);
     result.before = before; result.after = limb.value; result.afterStatus = limb.status;
     logAttack(battle, attackerId, defender, part, true, chance, result, !!power);
-    var reachedNegativeMax = before > -Math.max(1, num(limb.max, 100)) && limb.value <= -Math.max(1, num(limb.max, 100));
+    var reachedNegativeMax = before >= -Math.max(1, num(limb.max, 100)) && limb.value < -Math.max(1, num(limb.max, 100));
     if (reachedNegativeMax) {
       var who = defenderId === 'player' ? '你的' : defender.name + '的';
-      if (VITAL_PARTS.indexOf(part) !== -1) addLog(battle, attackerId, 'death', who + part + '跌至 -' + limb.max + '，达到负部位生命上限，当场死亡。', { part: part });
-      else addLog(battle, attackerId, 'down', who + part + '跌至 -' + limb.max + '，达到负部位生命上限，成为残疾并失去机能。', { part: part });
+      if (VITAL_PARTS.indexOf(part) !== -1) addLog(battle, attackerId, 'death', who + part + '跌至 ' + limb.value + '（跌破 −' + limb.max + '），当场死亡。', { part: part });
+      else addLog(battle, attackerId, 'down', who + part + '跌至 ' + limb.value + '（跌破 −' + limb.max + '），成为断肢并失去机能。', { part: part });
     }
     if (isDefeated(defender)) {
       defender.defeated = true;
@@ -413,7 +437,7 @@
         battle.turn = 'ended';
         battle.lethal = isDead(defender);
         battle.lethalTarget = isDead(defender) ? 'player' : '';
-        addLog(battle, 'enemy', 'defeat', isDead(defender) ? '你跌至负部位生命上限，当场死亡。' : '你眼前一黑，倒在了地上。');
+        addLog(battle, 'enemy', 'defeat', isDead(defender) ? '你的重要部位跌破负生命上限，当场死亡。' : '你眼前一黑，倒在了地上。');
       } else if (defenderId === 'ally') {
         addLog(battle, 'system', 'ally-down', defender.name + '倒下了，无法继续助战。');
       }
@@ -484,7 +508,7 @@
 
   function healthPercent(unit) {
     var sum = 0, total = 0;
-    PART_ORDER.forEach(function(p) { var l = unit.limbs[p], m = Math.max(1, num(l.max, 100)); sum += Math.max(-m, Math.min(num(l.value, 0), m)); total += m; });
+    PART_ORDER.forEach(function(p) { var l = unit.limbs[p], m = Math.max(1, num(l.max, 100)); sum += Math.min(num(l.value, 0), m); total += m; });
     return total ? (sum / total) * 100 : 0;
   }
 
@@ -500,7 +524,7 @@
       var src = battle.player.limbs[part];
       if (!src) return;
       var max = Math.max(1, num(src.max, 100));
-      var value = clamp(Math.round(num(src.value, max)), -max, max);
+      var value = Math.min(Math.round(num(src.value, max)), max);
       state['身体部位状态'][part] = { value: value, max: max, status: getLimbStatus(value, max, part, battle.player.attributes && battle.player.attributes['韧性']) };
     });
     var health = healthPercent(battle.player);
@@ -525,6 +549,7 @@
     if (battle.ally && battle.allyDef && Number.isInteger(battle.allyDef.relationIndex) && Array.isArray(state['人际关系'])) {
       var rel = state['人际关系'][battle.allyDef.relationIndex];
       if (rel && typeof rel === 'object') {
+        rel['健康'] = Math.max(0, Math.round(healthPercent(battle.ally) * 10) / 10);
         rel['战斗状态'] = {
           '健康值': healthPercent(battle.ally).toFixed(1) + '%',
           '状态': battle.ally.defeated ? '倒下' : '可行动',
