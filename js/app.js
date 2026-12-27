@@ -369,11 +369,13 @@
       var rolebook = window.Kenshi_MVUEngine.deepClone(window.KENSHI_LOREBOOK_ROLEBOOK || []);
       this.entries = core.concat(rolebook);
       this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（角色卡原典＋核心速查）' : 'kenshi大陆 · 精炼世界书';
+      this.contentVersion = window.KENSHI_LOREBOOK_ROLEBOOK_VERSION || '';
     };
 
-    this.setEntries = function(list, name) {
+    this.setEntries = function(list, name, contentVersion) {
       this.entries = Array.isArray(list) ? list : [];
       if (name) this.name = name;
+      this.contentVersion = contentVersion || '';
     };
 
     this.estimateTokens = function(text) {
@@ -399,6 +401,13 @@
     }
     function normalizeWorldEntry(e, i) {
       var ext = e.extensions && typeof e.extensions === 'object' ? e.extensions : {};
+      function boolFlag(camel, snake) {
+        var v = e[camel];
+        if (v === undefined) v = e[snake];
+        if (v === undefined) v = ext[camel];
+        if (v === undefined) v = ext[snake];
+        return v === true || v === 1 || v === 'true' || v === '1';
+      }
       var comment = String(e.comment || e.name || e.memo || ('条目 ' + i));
       var content = String(e.content || '');
       var enabled = e.enabled !== undefined ? e.enabled !== false : (e.disable !== undefined ? !e.disable : (e.disabled !== undefined ? !e.disabled : true));
@@ -428,6 +437,9 @@
         depth: depth,
         order: order,
         probability: probability,
+        excludeRecursion: boolFlag('excludeRecursion', 'exclude_recursion'),
+        preventRecursion: boolFlag('preventRecursion', 'prevent_recursion'),
+        delayUntilRecursion: boolFlag('delayUntilRecursion', 'delay_until_recursion'),
         content: content,
         isHeavyRef: false
       };
@@ -471,6 +483,7 @@
       }
       this.entries = imported;
       this.name = name || '导入的世界书';
+      this.contentVersion = '';
       return {
         importedCount: imported.length,
         skippedDisabled: skippedDisabled,
@@ -504,6 +517,14 @@
           position: e.position === 'before_char' ? 0 : 1,
           depth: Number(e.depth) || 4,
           probability: e.probability === undefined ? 100 : Number(e.probability),
+          excludeRecursion: !!e.excludeRecursion,
+          preventRecursion: !!e.preventRecursion,
+          delayUntilRecursion: !!e.delayUntilRecursion,
+          extensions: {
+            exclude_recursion: !!e.excludeRecursion,
+            prevent_recursion: !!e.preventRecursion,
+            delay_until_recursion: !!e.delayUntilRecursion
+          },
           isHeavyRef: !!e.isHeavyRef
         };
       }
@@ -580,8 +601,8 @@
         var e = sorted[i];
         if (!e.enabled || e.isHeavyRef) continue;
         if (e.constant) {
-          if (tryAdd(e)) extraText += '\n' + e.content;
-        } else if (activatedByKeywords(e, haystack)) keywordHits.push(e);
+          if (tryAdd(e) && !e.preventRecursion) extraText += '\n' + e.content;
+        } else if (!e.delayUntilRecursion && activatedByKeywords(e, haystack)) keywordHits.push(e);
       }
       function relevance(entry) {
         var ks = arr(entry.keys), qHits = 0, hHits = 0, longest = 0;
@@ -596,7 +617,7 @@
       keywordHits = keywordHits.map(function(entry, idx) { return { entry: entry, idx: idx, score: relevance(entry) }; });
       keywordHits.sort(function(a, b) { return (b.score - a.score) || (a.idx - b.idx); });
       for (var ki = 0; ki < keywordHits.length; ki++) {
-        if (tryAdd(keywordHits[ki].entry, true)) extraText += '\n' + keywordHits[ki].entry.content;
+        if (tryAdd(keywordHits[ki].entry, true) && !keywordHits[ki].entry.preventRecursion) extraText += '\n' + keywordHits[ki].entry.content;
       }
 
       // Pass 2: one-level recursive keyword trigger from newly included content.
@@ -605,6 +626,7 @@
         for (var j = 0; j < sorted.length; j++) {
           var re = sorted[j];
           if (!re.enabled || re.isHeavyRef || selectedIds[re.id] || re.constant) continue;
+          if (re.excludeRecursion) continue;
           if (activatedByKeywords(re, recHay) && tryAdd(re, true)) { /* selected */ }
         }
       }
@@ -1067,6 +1089,7 @@
   var locationSubView = 'people';
   var NPC_DETAIL_OPEN_STORAGE_KEY = STORAGE_PREFIX + 'npc_detail_open_v1';
   var npcDetailOpenMemory = {};
+  var loreDetailOpenState = {};
   try {
     var savedNpcDetailOpen = JSON.parse(localStorage.getItem(NPC_DETAIL_OPEN_STORAGE_KEY) || '{}');
     if (savedNpcDetailOpen && typeof savedNpcDetailOpen === 'object') npcDetailOpenMemory = savedNpcDetailOpen;
@@ -3772,25 +3795,69 @@
         if (preview.length > 200) preview = preview.slice(0, 200) + '…';
         var posLabel = e.position === 'before_char' ? '角色定义前' : '角色定义后';
         var prob = e.probability === undefined ? 100 : e.probability;
+        var excludeRec = !!e.excludeRecursion, preventRec = !!e.preventRecursion, delayRec = !!e.delayUntilRecursion;
+        var flagHtml = '<span class="lore-flag-chip ' + (excludeRec ? 'on' : 'off') + '">' + (excludeRec ? '✓' : '✕') + ' 不可递归（不会被其他条目激活）</span>' +
+          '<span class="lore-flag-chip ' + (preventRec ? 'on' : 'off') + '">' + (preventRec ? '✓' : '✕') + ' 阻止进一步递归</span>' +
+          '<span class="lore-flag-chip ' + (delayRec ? 'on' : 'off') + '">' + (delayRec ? '✓' : '✕') + ' 延迟至递归</span>';
+        var entryIdJs = escJsStr(String(e.id));
+        var detailOpenAttr = loreDetailOpenState[String(e.id)] ? ' open' : '';
+        var keywordsInSettings = keys.length ? keys.map(function(k) { return '<span class="lore-key">' + esc(k) + '</span>'; }).join('') : '<span class="lore-key empty">无关键词</span>';
+        var secondaryInSettings = sec.length ? sec.map(function(k) { return '<span class="lore-key secondary">' + esc(k) + '</span>'; }).join('') : '<span class="lore-key empty">无辅助词</span>';
         return '<div class="lore-row detailed' + (e.enabled ? '' : ' off') + '">' +
           '<input type="checkbox" title="启用/停用" ' + (e.enabled ? 'checked' : '') + (e.isHeavyRef ? ' disabled title="超大参考表不参与自动注入，仅用于离线查阅"' : (' onchange="ST.ui.toggleLoreEntry(\'' + escJsStr(e.id) + '\', this.checked)"')) + '>' +
           '<div class="lore-row-main">' +
-            '<div class="lore-row-title"><span>' + esc(e.comment) + '</span> <span class="mvu-badge ' + badgeCls + '">' + tag + '</span><span class="mvu-badge">' + tok + ' tok</span><span class="lore-order-chip">order ' + esc(e.order === undefined ? 100 : e.order) + '</span></div>' +
+            '<div class="lore-row-title"><span class="lore-entry-name">' + esc(e.comment) + '</span><span class="lore-chip ' + badgeCls + '">' + tag + '</span><span class="lore-chip">' + tok + ' tok</span><span class="lore-chip order">order ' + esc(e.order === undefined ? 100 : e.order) + '</span></div>' +
             '<div class="lore-row-meta">插入位置：' + esc(posLabel) + ' · 关键词 ' + keys.length + ' 个' + (sec.length ? ' · 辅助词 ' + sec.length + ' 个' : '') + ' · 触发概率 ' + esc(prob) + '%</div>' +
             '<div class="lore-keys-line"><span class="lore-keys-label">关键词</span>' + keyHtml + '</div>' + secHtml +
+            '<div class="lore-recursion-line"><span class="lore-keys-label">递归</span>' + flagHtml + '</div>' +
             '<div class="lore-content-preview">' + esc(preview) + '</div>' +
-            '<details class="lore-content-details"><summary>查看完整内容与触发设置（' + String(e.content || '').length + ' 字符）</summary>' +
+            '<details class="lore-content-details" data-lore-detail-id="' + esc(String(e.id)) + '" ontoggle="ST.ui.rememberLoreDetailState(this)"' + detailOpenAttr + '><summary>查看完整内容与触发设置（' + String(e.content || '').length + ' 字符）</summary>' +
               '<div class="lore-content">' + esc(String(e.content || '')) + '</div>' +
-              '<div class="form-hint">SillyTavern 字段映射：key=' + esc(JSON.stringify(keys)) + ' · constant=' + (e.constant ? 'true' : 'false') + ' · selective=' + (e.selective ? 'true' : 'false') + ' · selectiveLogic=' + esc(e.selectiveLogic || 'and_any') + ' · position=' + esc(e.position || 'after_char') + ' · order=' + esc(e.order === undefined ? 100 : e.order) + '</div>' +
+              '<div class="lore-settings-panel">' +
+                '<div class="lore-settings-head"><b>触发设置</b><span>SillyTavern World Info 字段</span></div>' +
+                '<div class="lore-settings-grid">' +
+                  '<div class="lore-setting"><span>触发方式</span><b>' + esc(tag) + '</b></div>' +
+                  '<div class="lore-setting"><span>触发概率</span><b>' + esc(prob) + '%</b></div>' +
+                  '<div class="lore-setting"><span>插入位置</span><b>' + esc(posLabel) + '</b></div>' +
+                  '<div class="lore-setting"><span>顺序 order</span><b>' + esc(e.order === undefined ? 100 : e.order) + '</b></div>' +
+                  '<div class="lore-setting"><span>常驻 constant</span><b>' + (e.constant ? '是' : '否') + '</b></div>' +
+                  '<div class="lore-setting"><span>选择逻辑 selectiveLogic</span><b>' + esc(e.selective ? (logicLabel[e.selectiveLogic] || e.selectiveLogic || 'and_any') : '不启用辅助词') + '</b></div>' +
+                '</div>' +
+                '<div class="lore-settings-keywords"><span class="lore-keys-label">关键词 / key</span>' + keywordsInSettings + '</div>' +
+                '<div class="lore-settings-keywords"><span class="lore-keys-label">辅助词 / keysecondary</span>' + secondaryInSettings + '</div>' +
+                '<div class="lore-settings-title">递归设置</div>' +
+                '<div class="lore-settings-toggles">' +
+                  '<label class="lore-flag"><input type="checkbox" ' + (excludeRec ? 'checked' : '') + ' onchange="ST.ui.updateLoreEntrySetting(\'' + entryIdJs + '\',\'excludeRecursion\',this.checked)"><span><b>不可递归 <small>excludeRecursion</small></b><em>不会被其他条目激活</em></span></label>' +
+                  '<label class="lore-flag"><input type="checkbox" ' + (preventRec ? 'checked' : '') + ' onchange="ST.ui.updateLoreEntrySetting(\'' + entryIdJs + '\',\'preventRecursion\',this.checked)"><span><b>阻止进一步递归 <small>preventRecursion</small></b><em>该条目激活后不触发其他条目</em></span></label>' +
+                  '<label class="lore-flag"><input type="checkbox" ' + (delayRec ? 'checked' : '') + ' onchange="ST.ui.updateLoreEntrySetting(\'' + entryIdJs + '\',\'delayUntilRecursion\',this.checked)"><span><b>延迟至递归 <small>delayUntilRecursion</small></b><em>只在递归阶段尝试激活，不参与第一轮关键词扫描</em></span></label>' +
+                '</div>' +
+                '<div class="form-hint">SillyTavern 字段：key=' + esc(JSON.stringify(keys)) + ' · constant=' + (e.constant ? 'true' : 'false') + ' · selective=' + (e.selective ? 'true' : 'false') + ' · selectiveLogic=' + esc(e.selectiveLogic || 'and_any') + ' · position=' + esc(e.position || 'after_char') + ' · order=' + esc(e.order === undefined ? 100 : e.order) + ' · excludeRecursion=' + (excludeRec ? 'true' : 'false') + ' · preventRecursion=' + (preventRec ? 'true' : 'false') + ' · delayUntilRecursion=' + (delayRec ? 'true' : 'false') + '</div>' +
+              '</div>' +
             '</details>' +
           '</div></div>';
       }).join('');
+    },
+    rememberLoreDetailState: function(detailsEl) {
+      if (!detailsEl) return;
+      var id = detailsEl.getAttribute('data-lore-detail-id');
+      if (id === null || id === undefined) return;
+      loreDetailOpenState[String(id)] = !!detailsEl.open;
+    },
+    updateLoreEntrySetting: async function(id, field, checked) {
+      if (['excludeRecursion', 'preventRecursion', 'delayUntilRecursion'].indexOf(field) === -1) return;
+      var e = loreEngine.entries.find(function(x) { return String(x.id) === String(id); });
+      if (!e) return;
+      e[field] = !!checked;
+      await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries, contentVersion: loreEngine.contentVersion || '' });
+      this.renderLorebookList();
+      var fieldName = field === 'excludeRecursion' ? '不可递归（不会被其他条目激活）' : (field === 'preventRecursion' ? '阻止进一步递归' : '延迟至递归');
+      showToast('已保存「' + (e.comment || e.id) + '」：' + fieldName + ' = ' + (checked ? '开' : '关'), 'ok');
     },
     toggleLoreEntry: async function(id, checked) {
       var e = loreEngine.entries.find(function(x) { return String(x.id) === String(id); });
       if (!e || e.isHeavyRef) return;
       e.enabled = !!checked;
-      await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries });
+      await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries, contentVersion: loreEngine.contentVersion || '' });
       this.renderLorebookList();
     },
     resetDefaultLorebook: async function() {
@@ -4339,8 +4406,10 @@ window.switchView = function(viewName) {
       var savedLore = await idb.get('lorebooks', 'active_lorebook');
       var rolebookVersion = window.KENSHI_LOREBOOK_ROLEBOOK_VERSION || '';
       var oldConciseDefault = savedLore && savedLore.name === 'kenshi大陆 · 精炼世界书';
-      if (savedLore && Array.isArray(savedLore.entries) && savedLore.entries.length && !(rolebookVersion && oldConciseDefault)) {
-        loreEngine.setEntries(savedLore.entries, savedLore.name || '');
+      var bundledFullName = 'kenshi大陆 · 完整世界书（角色卡原典＋核心速查）';
+      var needsBundledRefresh = !!(rolebookVersion && savedLore && (oldConciseDefault || savedLore.name === bundledFullName) && savedLore.contentVersion !== rolebookVersion);
+      if (savedLore && Array.isArray(savedLore.entries) && savedLore.entries.length && !needsBundledRefresh) {
+        loreEngine.setEntries(savedLore.entries, savedLore.name || '', savedLore.contentVersion || '');
       } else {
         loreEngine.loadDefault();
         await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries, contentVersion: rolebookVersion });

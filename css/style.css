@@ -1348,3 +1348,33 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-move-list small { color: var(--text-dim); margin: 0 3px 0 2px; font-family: var(--mono); }
 .battle-collapse-line { margin: 5px 0 4px; color: var(--text-dim); font-family: var(--mono); font-size: .65rem; line-height: 1.55; }
 .battle-collapse-line b { color: #e7cc9e; font-weight: 500; }
+
+/* Structured worldbook row header + recursion settings. */
+.lore-row-title { align-items: center; gap: 6px 7px; }
+.lore-entry-name { color: var(--text); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.lore-chip { display: inline-flex; align-items: center; max-width: 100%; padding: 1px 7px; border: 1px solid var(--border-dim); border-radius: 2px; background: rgba(255,255,255,.025); color: var(--text-secondary); font-family: var(--mono); font-size: .65rem; font-weight: 500; line-height: 1.55; white-space: nowrap; }
+.lore-chip.ok { border-color: var(--green); background: rgba(92,168,94,.14); color: var(--green); }
+.lore-chip.warn { border-color: var(--yellow); background: rgba(214,166,92,.10); color: var(--yellow); }
+.lore-chip.err { border-color: var(--red); background: rgba(201,70,56,.12); color: var(--red); }
+.lore-chip.order { color: var(--text-dim); }
+.lore-recursion-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.lore-flag-chip { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--border-dim); border-radius: 2px; font-size: .66rem; line-height: 1.6; }
+.lore-flag-chip.on { border-color: rgba(126,186,150,.5); background: rgba(92,168,94,.09); color: #bad8c5; }
+.lore-flag-chip.off { color: var(--text-dim); border-color: rgba(125,112,96,.32); background: rgba(0,0,0,.12); }
+.lore-settings-panel { margin: 8px 0 2px; padding: 10px; border: 1px solid var(--border-dim); border-radius: 3px; background: rgba(13,11,10,.58); }
+.lore-settings-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 7px; }
+.lore-settings-head b { color: #e7cc9e; font-size: .78rem; font-weight: 500; }
+.lore-settings-head span { color: var(--text-dim); font-family: var(--mono); font-size: .61rem; }
+.lore-settings-title { margin-top: 9px; color: var(--text-secondary); font-size: .7rem; }
+.lore-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 5px 8px; }
+.lore-setting { display: flex; flex-direction: column; gap: 1px; padding: 5px 7px; border: 1px solid var(--border-dim); border-radius: 2px; background: rgba(0,0,0,.13); min-width: 0; }
+.lore-setting span { color: var(--text-dim); font-family: var(--mono); font-size: .6rem; }
+.lore-setting b { color: var(--text); font-size: .71rem; font-weight: 500; overflow-wrap: anywhere; }
+.lore-settings-keywords { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 7px; }
+.lore-settings-toggles { display: grid; grid-template-columns: 1fr; gap: 5px; margin-top: 5px; }
+.lore-flag { display: flex; align-items: flex-start; gap: 7px; padding: 6px 7px; border: 1px solid rgba(125,112,96,.3); border-radius: 2px; background: rgba(0,0,0,.12); cursor: pointer; }
+.lore-flag input { margin: 2px 0 0; flex: 0 0 auto; }
+.lore-flag b { display: block; color: var(--text-secondary); font-size: .71rem; font-weight: 500; }
+.lore-flag small { color: var(--text-dim); font-family: var(--mono); font-size: .6rem; font-weight: 400; }
+.lore-flag em { display: block; color: var(--text-dim); font-style: normal; font-size: .66rem; line-height: 1.55; margin-top: 1px; }
+@media (max-width: 720px) { .lore-settings-grid { grid-template-columns: 1fr 1fr; } .lore-chip { font-size: .61rem; } }
