@@ -227,6 +227,14 @@
     return /宠物|动物|野兽|野生|兽群|兽类/.test(type) || /骨犬|驮牛|驮兽|公牛|战犬|猎犬|动物|野兽|喙嘴兽|蜘蛛|螃蟹|迅猛龙|速龙|加鲁兽|利维坦|猩猩|山羊|野牛|野猪|荒原狼|狼群|巨兽|爬行兽|鱼人|飞掠虫|沼泽龟|陆地蝙蝠|蝙蝠|清洁组件/.test(text);
   }
 
+  /** Hostile wild beasts may be attacked narratively; pets/friendly companions must never get an attack action. */
+  function isHostileAnimalRelation(relation) {
+    if (!isAnimalRelation(relation)) return false;
+    var type = String(relation && relation['关系类型'] || '');
+    if (/宠物|同伴|伙伴|坐骑|友好|友方|盟友|友善|温顺|非敌对/.test(type)) return false;
+    return /敌对|野生|敌人|掠食|危险/.test(type) || Number(relation && relation['好感度']) < 0;
+  }
+
   function inferRelationRace(relation, fallback) {
     var text = String(relation && relation['姓名'] || '') + ' ' + String(relation && relation['描述'] || '');
     if (/骨人|骷髅|skeleton|MK[-\s]?\d/i.test(text)) return '骨人';
@@ -435,5 +443,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), NPC_TEMPLATES: Templates.TEMPLATES, TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, ensureRelationGender: ensureRelationGender, inferRelationGender: inferRelationGender, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), NPC_TEMPLATES: Templates.TEMPLATES, TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, ensureRelationGender: ensureRelationGender, inferRelationGender: inferRelationGender, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, isHostileAnimalRelation: isHostileAnimalRelation, inferRelationRace: inferRelationRace };
 });

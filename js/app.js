@@ -2558,6 +2558,7 @@
       var realIndex = allRelations.indexOf(r);
       var Npc = window.KenshiCombatNpc;
       var isAnimal = !!(Npc && Npc.isAnimalRelation(r));
+      var hostileAnimal = !!(isAnimal && Npc && Npc.isHostileAnimalRelation && Npc.isHostileAnimalRelation(r));
       var RoleApi = window.KenshiNpcRoles;
       var npcRole = !isAnimal && RoleApi ? RoleApi.getRole(r) : null;
       var npcFaction = r['派系'] || '未知';
@@ -2570,7 +2571,7 @@
         try { profile = Npc.profileFromRelation(r, { relationIndex: realIndex, playerRace: info['种族'] }); } catch (e) { profile = null; }
       }
       var npcGender = Npc ? Npc.inferRelationGender(r, profile && profile.race) : (r['性别'] || '未知');
-      var profileHtml = profile ? renderNpcBattleProfile(profile, false, r) : (isAnimal ? '<div class="form-hint npc-animal-note">野兽 / 动物遭遇：已列入当前位置 NPC；本地人形试炼与偷窃档案暂不适用。</div>' : '');
+      var profileHtml = profile ? renderNpcBattleProfile(profile, false, r) : (isAnimal ? '<div class="form-hint npc-animal-note">野兽 / 动物遭遇：本地人形试炼与偷窃档案不适用。' + (hostileAnimal ? '敌对野兽可点「攻击」，由主持人结合物种、健康与饱食按剧情结算。' : '非敌对动物仅可观察。') + '</div>' : '');
       var animalVitalsHtml = '';
       if (isAnimal) {
         var animalHealth = Number.isFinite(Number(r['健康'])) ? Number(r['健康']) : 100;
@@ -2607,6 +2608,7 @@
       '</div>';
       if (isAnimal) {
         interactButtons = '<div class="location-npc-actions">' +
+          (hostileAnimal ? '<button type="button" class="location-act-btn attack" title="填入攻击行动；发送后由主持人按动物遭遇结算，不进入人形本地试炼" onclick="ST.ui.attackLocationNpc(' + realIndex + ')">攻击</button>' : '') +
           '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'observe\')">观察</button>' +
         '</div>';
       }
@@ -3793,7 +3795,16 @@
       var rel = s && Array.isArray(s['人际关系']) ? s['人际关系'][index] : null;
       var Npc = window.KenshiCombatNpc;
       if (!rel || !rel['姓名'] || !Npc) { showToast('当前地点找不到这名人物', 'err'); return; }
-      if (Npc.isAnimalRelation(rel)) { showToast('动物 / 驮兽类 NPC 暂不支持人形战斗档案', 'err'); return; }
+      if (Npc.isAnimalRelation(rel)) {
+        if (!Npc.isHostileAnimalRelation(rel)) { showToast('这不是敌对动物，不提供攻击行动', 'err'); return; }
+        if (Number(rel['健康']) <= 0 || Number(rel['饱食']) <= 0) { showToast(String(rel['姓名']) + '已经死亡，无法再发起攻击', 'err'); return; }
+        var beastName = String(rel['姓名']);
+        var beastHealth = Number.isFinite(Number(rel['健康'])) ? Number(rel['健康']) : 100;
+        var beastHunger = Number.isFinite(Number(rel['饱食'])) ? Number(rel['饱食']) : 250;
+        this.fillAction('攻击' + beastName + '（' + String(rel['关系类型'] || '敌对野兽') + '，健康 ' + beastHealth + '/100，饱食 ' + beastHunger + '/250）');
+        showToast('已填入对' + beastName + '的攻击行动，发送后由主持人按物种、当前健康与饱食以剧情结算。', 'ok');
+        return;
+      }
       if (Number(rel['健康']) <= 0 || Number(rel['饱食']) <= 0) { showToast(String(rel['姓名']) + '已经死亡，无法再发起战斗', 'err'); return; }
       if (combatRuntime.allyRelationIndex === index) { showToast('此人正被选为助战同伴，请先在大厅取消其助战选择再攻击', 'err'); return; }
       try {
