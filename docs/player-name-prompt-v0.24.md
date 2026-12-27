@@ -1,5 +1,7 @@
 # v0.24：玩家称谓修复（为何 AI 用“讲的人”而不是姓名）
 
+> **后续 v0.26：** 仅靠提示后来仍复现了一次“讲的人”，已在 [player-name-normalization-v0.26.md](player-name-normalization-v0.26.md) 加入旧历史别名清洗、末尾 recency guard 与输出/summary 确定性归一化。本文保留为第一次诊断与提示修复的记录。
+
 ## 诊断
 
 检查当前游戏窗口的「MVU 变量」`stat_data.角色信息`，实际内容是：

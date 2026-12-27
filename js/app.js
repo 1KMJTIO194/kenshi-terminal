@@ -23,6 +23,25 @@
     return String(Math.round(n * 1000) / 1000);
   }
 
+  // Naming guard: models sometimes dodge an unusual stored name ("我去") with descriptive
+  // stand-ins learned from earlier replies. Normalize those narration aliases deterministically.
+  function getNarrationPlayerName(state) {
+    var raw = state && state['角色信息'] ? state['角色信息']['姓名'] : '';
+    var name = String(raw === undefined || raw === null ? '' : raw).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
+    if (!name || name === '未知' || name === '{{user}}' || name === '玩家') return '';
+    return name;
+  }
+  function normalizeNarrationAliases(text, playerName) {
+    if (!playerName) return text;
+    // Only explicit speaker-stand-ins invalidated by the host rules; don't touch generic
+    // pronouns like “那个人/此人” that may legitimately refer to an NPC.
+    return String(text === undefined || text === null ? '' : text).replace(/(?:(?:那个|这个|那位|这位)?(?:讲的人|说话的人|提问的人|发问的人))/g, playerName);
+  }
+  function buildPlayerNamingGuard(playerName) {
+    if (!playerName) return '';
+    return '# 玩家称谓（本轮硬性校对）\n当前玩家角色的姓名是「' + playerName + '」。在正文和摘要里指代玩家时，必须完整使用这个姓名，或在与角色性别相符时使用“他/她”；禁止出现“讲的人”“讲话的人”“说话的人”“提问的人”“发问的人”“开口的人”“玩家”等代称。此前历史中若有这些旧代称，指的都是当前玩家，必须一律改称「' + playerName + '」。即使姓名像口语、误填或不合常理，也把它当作专名原样使用，不得自行改名。';
+  }
+
   function escJsStr(str) {
     return esc(String(str === undefined || str === null ? '' : str)
       .replace(/\\/g, '\\\\')
@@ -680,6 +699,7 @@
       var preset = presetOverride || (typeof getActivePromptPreset === 'function' ? getActivePromptPreset() : null) ||
         (K ? K.createDefaultPreset(window.KENSHI_CARD_META, window.KENSHI_MVU_RULES) : null);
       var stat = varMgr.getState();
+      var playerNameForPrompt = getNarrationPlayerName(stat);
       var storySummaryEntries = window.KenshiStorySummary ? window.KenshiStorySummary.entries(stat) : [];
       var sourceMessages = session && Array.isArray(session.messages) ? session.messages : [];
       var limitRaw = settings.historyTurns !== undefined ? settings.historyTurns : (preset && preset.parameters ? preset.parameters.historyTurns : 12);
@@ -692,6 +712,7 @@
         var hm = recent[hi];
         if (!hm || (hm.role !== 'user' && hm.role !== 'assistant')) continue;
         var hc = hm.role === 'assistant' ? cleanHistoryContent(hm.content || '') : String(hm.content || '').trim();
+        if (hm.role === 'assistant') hc = normalizeNarrationAliases(hc, playerNameForPrompt);
         if (!hc || hc === '……' || hc.indexOf('[请求失败]') === 0) continue;
         historyMsgs.push({ role: hm.role, content: hc });
       }
@@ -757,13 +778,6 @@
       if (window.KenshiStorySummary && promptStat && promptStat !== stat && typeof promptStat === 'object') delete promptStat[window.KenshiStorySummary.FIELD];
       // Defensive fallback if a malformed external preset is supplied without our helper.
       if (!ordered.length) ordered = [{ role: 'system', content: window.KENSHI_CARD_META.description }, { role: 'system', content: window.KENSHI_MVU_RULES }];
-      // Keep the player's actual stored name salient even when an older/custom preset has the
-      // old generic "他/她或角色姓名" wording. Unusual names are still proper nouns.
-      var playerNameForPrompt = stat && stat['角色信息'] ? String(stat['角色信息']['姓名'] == null ? '' : stat['角色信息']['姓名']).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80) : '';
-      if (playerNameForPrompt && playerNameForPrompt !== '未知' && playerNameForPrompt !== '{{user}}' && playerNameForPrompt !== '玩家') {
-        sysParts.push('# 玩家称谓（本地固定提示）\n当前玩家角色的姓名是「' + playerNameForPrompt + '」。在正文和摘要里指代玩家时，必须优先完整使用这个姓名；不要用“讲的人”“说话的人”“提问的人”“玩家”“那个人”等描述性代称。即使姓名像口语、误填或不合常理，也把它当作专名原样使用，不要自行改名；若需改名，应先由玩家明确要求并更新 stat_data。');
-      }
-
       for (var i = 0; i < ordered.length; i++) {
         var block = ordered[i];
         if (!block || block.enabled === false) continue;
@@ -791,6 +805,10 @@
       }
       if (worldContext && worldContext.text && !worldContextInserted) { sysParts.push(worldContext.text); worldContextInserted = true; }
       flushSystem();
+      // Put the naming correction after the whole history, immediately before the new action:
+      // recency beats dozens of old “讲的人” occurrences in the history.
+      var playerNamingGuard = buildPlayerNamingGuard(playerNameForPrompt);
+      if (playerNamingGuard) messages.push({ role: 'system', content: playerNamingGuard });
       if (userInput) messages.push({ role: 'user', content: String(userInput) });
       return { messages: messages, matchedLore: matched, worldContext: worldContext ? worldContext.meta : null, promptBlocks: ordered.filter(function(b) { return b.enabled !== false; }).map(function(b) { return b.name; }) };
     };
@@ -3096,17 +3114,18 @@
     renderStory('bottom');
 
     try {
+      var narrationPlayerName = getNarrationPlayerName(varMgr.getState());
       var res = await router.generate(assembled.messages, function(full) {
         var partial = parser.parse(full);
         aiMsg.raw = full;
-        aiMsg.content = partial.story || '……';
+        aiMsg.content = normalizeNarrationAliases(partial.story || '……', narrationPlayerName);
         renderStory();
       }, activeAbort ? activeAbort.signal : undefined);
 
       var finalParsed = parser.parse(res.text);
-      aiMsg.raw = res.text;
-      aiMsg.content = finalParsed.story || res.text;
-      aiMsg.sum = finalParsed.sum;
+      aiMsg.raw = normalizeNarrationAliases(res.text, narrationPlayerName);
+      aiMsg.content = normalizeNarrationAliases(finalParsed.story || res.text, narrationPlayerName);
+      aiMsg.sum = normalizeNarrationAliases(finalParsed.sum, narrationPlayerName);
       aiMsg.thinking = finalParsed.thinking;
       aiMsg.apiUsed = res.apiUsed;
 
@@ -3117,7 +3136,7 @@
       if (!updateCommandCount) {
         try {
           var repairMessages = assembled.messages.concat([
-            { role: 'assistant', content: res.text },
+            { role: 'assistant', content: normalizeNarrationAliases(res.text, narrationPlayerName) },
             { role: 'user', content: '系统校验（不是玩家剧情输入）：上一条回复没有给出可执行的 <update> 变量命令。请只根据上一条回复正文和当前 stat_data，补发一个单独的 <update>...</update> 块。只写确实发生的状态变化，沿用原有命令语法；不要重写故事，不要输出 <zhengwen>、<sum> 或其他文字；如果确实没有状态变化，只输出 <update></update>。' }
           ]);
           var repairRes = await router.generate(repairMessages, function(full) { aiMsg.mvuRepairRaw = full; }, activeAbort ? activeAbort.signal : undefined);

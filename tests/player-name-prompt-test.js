@@ -21,16 +21,27 @@ const defaultPreset = P.createDefaultPreset(meta, rules);
 const main = defaultPreset.prompts.find(p => p.identifier === 'main');
 assert.ok(main && main.content.includes('严禁用“讲的人”') && main.content.includes('角色信息.姓名'), 'fresh built-in standard preset uses updated main prompt');
 // Existing custom presets can carry old wording; the per-turn guard is independent of them.
-assert.ok(app.includes('var playerNameForPrompt = stat && stat[\'角色信息\'] ? String(stat[\'角色信息\'][\'姓名\'] == null ? \'\' : stat[\'角色信息\'][\'姓名\'])'), 'dynamic guard reads the live stored name');
-assert.ok(app.includes('# 玩家称谓（本地固定提示）\\n当前玩家角色的姓名是「\' + playerNameForPrompt + \'」。在正文和摘要里指代玩家时，必须优先完整使用这个姓名；不要用“讲的人”“说话的人”“提问的人”“玩家”“那个人”等描述性代称。即使姓名像口语、误填或不合常理，也把它当作专名原样使用，不要自行改名；若需改名，应先由玩家明确要求并更新 stat_data。'));
-assert.ok(app.includes("playerNameForPrompt !== '未知' && playerNameForPrompt !== '{{user}}' && playerNameForPrompt !== '玩家'"), 'invalid/fallback names do not produce a misleading exact-name instruction');
-assert.ok(app.includes("replace(/[\\r\\n\\t]+/g, ' ').trim().slice(0, 80)"), 'injected name is single-line and bounded');
-const guardAt = app.indexOf('var playerNameForPrompt =');
-const loopAt = app.indexOf('for (var i = 0; i < ordered.length; i++) {', guardAt);
-assert.ok(guardAt > 0 && loopAt > guardAt && app.slice(guardAt, loopAt).includes('sysParts.push('), 'per-turn guard is added before prompt blocks even if a custom preset omits the rule');
+// v0.26: prompt-only was still defeated by dozens of old “讲的人” in chat history once.
+// Now: (a) history sent to the model is normalized, (b) a last-message system guard sits after
+// history and immediately before current user input, (c) streaming/final/sum output is normalized.
+assert.ok(app.includes('function getNarrationPlayerName(state)'), 'live stored-name helper exists');
+assert.ok(app.includes("if (!name || name === '未知' || name === '{{user}}' || name === '玩家') return '';"), 'invalid/fallback names do not produce a misleading exact-name instruction');
+assert.ok(app.includes("replace(/[\\r\\n\\t]+/g, ' ').trim().slice(0, 80)"), 'injected/corrected name is single-line and bounded');
+assert.ok(app.includes('function normalizeNarrationAliases(text, playerName)') && app.includes('讲的人|说话的人|提问的人|发问的人'), 'deterministic alias normalizer covers observed speaker stand-ins without corrupting phrases like 正讲话的人');
+assert.ok(app.includes('function buildPlayerNamingGuard(playerName)') && app.includes('# 玩家称谓（本轮硬性校对）') && app.includes('此前历史中若有这些旧代称，指的都是当前玩家，必须一律改称「'), 'strong recency guard exists');
+assert.ok(app.includes('var playerNameForPrompt = getNarrationPlayerName(stat);'), 'buildMessages reads the live stored name');
+assert.ok(app.includes("if (hm.role === 'assistant') hc = normalizeNarrationAliases(hc, playerNameForPrompt);"), 'old assistant history is normalized before sending to model');
+const guardAt = app.indexOf('var playerNamingGuard = buildPlayerNamingGuard(playerNameForPrompt);');
+assert.ok(guardAt > 0, 'per-turn naming guard constructed');
+const guardTail = app.slice(guardAt, guardAt + 420);
+assert.ok(guardTail.includes("messages.push({ role: 'system', content: playerNamingGuard });") && guardTail.indexOf("messages.push({ role: 'system', content: playerNamingGuard });") < guardTail.indexOf("if (userInput) messages.push({ role: 'user'"), 'guard is appended after history immediately before current user input (recency)');
+assert.ok(!app.includes('var playerNamingGuard = buildPlayerNamingGuard(playerNameForPrompt);\n      if (playerNamingGuard) sysParts.push('), 'guard no longer buried only at start of the prompt');
+assert.ok(app.includes('aiMsg.content = normalizeNarrationAliases(partial.story || \'……\', narrationPlayerName);'), 'streaming story is normalized');
+assert.ok(app.includes('aiMsg.raw = normalizeNarrationAliases(res.text, narrationPlayerName);') && app.includes('aiMsg.content = normalizeNarrationAliases(finalParsed.story || res.text, narrationPlayerName);') && app.includes('aiMsg.sum = normalizeNarrationAliases(finalParsed.sum, narrationPlayerName);'), 'final story/raw/summary are normalized');
+assert.ok(app.includes("content: normalizeNarrationAliases(res.text, narrationPlayerName)"), 'MVU repair follow-up also sees corrected assistant text');
 // Regression example: "我去" must be passed through verbatim as the proper name, not replaced or skipped.
 const sampleName = '我去';
 assert.ok(sampleName.length > 0 && !['未知', '{{user}}', '玩家'].includes(sampleName));
 console.log('PLAYER NAME PROMPT TESTS PASSED!');
 console.log(' - diagnosis: stored 角色信息.姓名 was colloquial "我去"; old prompt only preferred names without banning descriptive stand-ins');
-console.log(' - default main prompt now forbids 讲的人/说话的人/玩家 etc and treats odd names as proper nouns; per-turn dynamic guard repeats the live stored name even for old custom presets');
+console.log(' - v0.26: history alias cleanup + recency guard immediately before user input + deterministic output/sum normalization; main prompt also forbids aliases');
