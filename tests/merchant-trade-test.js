@@ -94,6 +94,7 @@ assert.strictEqual(econ('轻皮甲 · 赝品').saleClass, 'gear'); assert.strict
 assert.strictEqual(econ('木制普通盾').sellPrice > 0, true, 'unknown non-equipment falls back to item metadata and ordinary half rate');
 assert.ok(st['生命状态']['开币'] === 2000 && st['物品栏'].join('|') === '干肉:2|大麻制剂:2', 'economic calculations are read-only');
 assert.strictEqual(I.resolve({}, '干肉').value, 78); assert.strictEqual(I.resolve({}, '清酒').value, 428); assert.strictEqual(I.resolve({}, '大麻制剂').value, 144); assert.strictEqual(I.resolve({}, '大麻').value, 19);
+assert.strictEqual(I.resolve({}, '大麻制剂').weight, 1, 'hashish weight matches worldbook 物品-大麻制剂: 1 kg'); assert.strictEqual(I.resolve({}, '大麻').weight, 2, 'hemp weight matches worldbook 物品-大麻: 2 kg');
 assert.strictEqual(M.buy(st, 0, '清酒', 1).unitPrice, 642); assert.strictEqual(M.sell(st, 0, '清酒', 1).code, 'inventory');
 // Stock addition for item sold by player that was not originally on the bar shelves.
 let grain = stateAt('恒城', clone(barRel)); grain['物品栏'] = ['钢锯:1']; grain = M.ensureMerchantProfile(grain, 0).state;

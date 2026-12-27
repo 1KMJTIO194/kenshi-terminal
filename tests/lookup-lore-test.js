@@ -4,6 +4,7 @@ const vm = require('vm');
 const path = require('path');
 const root = path.join(__dirname, '..');
 const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
+const Trade = require(path.join(root, 'js', 'kenshi-trade-cultures.js'));
 const W = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'js', 'kenshi-data.js'), 'utf8'), W);
 vm.runInNewContext(fs.readFileSync(path.join(root, 'js', 'kenshi-lorebook-rolebook.js'), 'utf8'), W);
@@ -49,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 165);
 assert.strictEqual(RB.filter(e => e.enabled).length, 144);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v5-165-race-summary-bar-trade');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v6-165-race-summary-trade-audit');
 assert.strictEqual(RB.filter(e => e.excludeRecursion).length, 147, 'user export exclude_recursion flags preserved');
 assert.strictEqual(RB.filter(e => e.preventRecursion).length, 147, 'user export prevent_recursion flags preserved');
 assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
@@ -74,6 +75,30 @@ assert.ok(!barEntry.content.includes('标准价格约为2000/天') || barEntry.c
 assert.ok(byName('势力格局-忍者').content.includes('与忍者交易') || byName('势力格局-忍者').enabled, 'other user entries remain intact');
 const fallbackBar = W.window.KENSHI_LOREBOOK_ENTRIES.find(e => e.comment === '建筑-酒吧与雇佣');
 assert.ok(fallbackBar && fallbackBar.content.includes('本地程序') && fallbackBar.content.includes('尚未接入本地结算'), 'legacy fallback summary also kept consistent');
+// v0.22 follow-up audit: other enabled lore entries that promised original-game trade
+// discounts / provenance immunity / training must yield to the actual local program.
+const factionRules = byName('世界规则（派系）');
+assert.ok(factionRules.constant && factionRules.content.startsWith('【本地程序与旧世界书冲突时】'), 'constant faction rules state local program precedence');
+assert.ok(factionRules.content.includes('不按阵营声望、魅力或交易技能给予折扣或抬价') && !factionRules.content.includes('声望值越高，你在该阵营的商店中购买商品的价格就越低'));
+const ninjaTower = byName('建筑-忍者塔');
+assert.ok(ninjaTower.content.includes('黑市/忍者商店') && ninjaTower.content.includes('大麻制剂、大麻、血色朗姆酒、清酒') && ninjaTower.content.includes('没有赃物标记'));
+assert.ok(!ninjaTower.content.includes('均享受50%的惊人折扣') && !ninjaTower.content.includes('高效、最安全的销赃渠道') && !ninjaTower.content.includes('绝对的中立和安全区域'));
+assert.ok(ninjaTower.content.includes('尚未接入本地结算') && ninjaTower.content.includes('训练箱、暗杀训练假人、免费床位'));
+const botShop = byName('建筑-机器人技术车间');
+assert.ok(botShop.content.includes('骨人修理包、高级急救包、钢锯、铁板、高级夹板包') && botShop.content.includes('没有赃物标记或来源检查'));
+assert.ok(!botShop.content.includes('通常为 25,000左右') && !botShop.content.includes('他会收购任何来源的赃物'));
+const ninjaFaction = byName('势力格局-忍者');
+assert.ok(ninjaFaction.content.includes('当前本地原型把身份明确为忍者商人、黑市商人或销赃贩子') && ninjaFaction.content.includes('没有“略高于官方市场”或关系亲密度优惠规则'));
+assert.ok(!ninjaFaction.content.includes('价格可能会 略高于官方市场'));
+assert.ok(!ninjaFaction.content.includes('支付10000开币会员费或者完成任务的方式加入'));
+assert.ok(ninjaFaction.content.includes('尚无入会按钮'));
+assert.ok(byName('城市-蒙格勒').content.includes('本地原型尚未接入训练箱或半价折扣'));
+// The hashish and hemp lore tables agree with the trade-culture resolver for all towns they name.
+const hashbook = byName('物品 - 大麻制剂').content, hempbook = byName('物品 - 大麻').content;
+const named = { '阿德马克':[350,true,'大麻制剂'], '斯昆镇':[350,true,'大麻制剂'], '终极要塞':[350,true,'大麻制剂'], '眼窝镇':[500,true,'大麻制剂'], '奴隶市场':[500,true,'大麻制剂'], '科隆斯城':[500,true,'大麻制剂'], '漂泊终地':[500,true,'大麻制剂'], '开顿城':[500,true,'大麻制剂'], '哀矿镇':[500,false,'大麻制剂'], '洼地泻湖镇':[500,false,'大麻制剂'], '坏牙镇':[400,true,'大麻制剂'], '水泡山丘':[400,true,'大麻制剂'], '斯塔克镇':[400,true,'大麻制剂'], '巴克镇':[1200,true,'大麻制剂'], '赫夫特城':[1200,true,'大麻制剂'], '恒城':[1200,true,'大麻制剂'], '小巴泰镇':[1200,true,'大麻制剂'], '白鼬镇':[1200,true,'大麻制剂'], '边缘镇':[1200,true,'大麻制剂'] };
+for (const [town, exp] of Object.entries(named)) { const ctx=Trade.resolveContext(town); assert.strictEqual(Trade.priceFor(ctx,exp[2]).percent, exp[0], 'hashish lore price '+town); assert.strictEqual(Trade.contrabandFor(ctx,exp[2]).listed, exp[1], 'hashish lore ban '+town); assert.ok(hashbook.includes(town)); }
+for (const [town, exp] of Object.entries({ '泥镇':[75,false], '鲨鱼村':[75,false], '巴克镇':[400,true], '赫夫特城':[400,true], '恒城':[400,true], '科隆斯城':[300,true], '漂泊终地':[300,true], '眼窝镇':[300,true], '奴隶市场':[300,true], '北部港口':[400,true], '南部港口':[400,true] })) { const ctx=Trade.resolveContext(town); assert.strictEqual(Trade.priceFor(ctx,'大麻').percent, exp[0], 'hemp lore price '+town); assert.strictEqual(Trade.contrabandFor(ctx,'大麻').listed, exp[1], 'hemp lore ban '+town); assert.ok(hempbook.includes(town)); }
+assert.ok(hempbook.includes('西南覆盖的帝国（城镇价，控制派系仍为奴隶商人）') && hempbook.includes('城镇自己的价格文化优先'), 'hemp lore now explains town-price override for Eye/Slave Market');
 assert.ok(byName('势力格局-三大国家（圣国）').content.length > 3000, 'full faction detail, not a one-sentence summary');
 assert.ok(byName('城市-枢纽城').content.length > 2000);
 assert.ok(byName('角色 - 奴隶阿飞').content.length > 5000);
@@ -100,7 +125,7 @@ assert.ok(!byName('假肢-经济型假肢') && !byName('审美叙事'), 'user re
 assert.ok(byName('物品-假肢') && byName('物品-假肢').enabled, 'remaining prosthetic item entry still present');
 assert.ok(!RB.some(e => /^MVU变量/.test(e.comment)), 'outdated rolecard technical MVU docs are excluded in favour of current schema rules');
 assert.ok(!JSON.stringify(RB).includes('信用点'), 'all credit strings replaced in bundled content and keys');
-assert.ok(RB.filter(e => JSON.stringify(e).includes('开币')).length === 26);
+assert.ok(RB.filter(e => JSON.stringify(e).includes('开币')).length === 27, 'local-program precedence note added to constant faction rules; 27 entries mention 开币');
 assert.ok(RB.some(e => e.position === 'before_char') && RB.some(e => e.position === 'after_char'));
 assert.ok(index.indexOf('js/kenshi-lorebook-rolebook.js') > index.indexOf('js/kenshi-data.js') && index.indexOf('js/kenshi-lorebook-rolebook.js') < index.indexOf('js/app.js'));
 assert.ok(app.includes('this.entries = rolebook.length ? rolebook : core;') && app.includes("this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（手改详细版）'") && !app.includes('core.concat(rolebook)'), 'default loads only the hand-edited detailed worldbook, with core only as fallback');
