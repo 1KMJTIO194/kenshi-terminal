@@ -138,6 +138,9 @@
         if (skills[n] !== undefined) skills[n] = Math.round(skills[n] * hungerFactors[n] * 10000) / 10000;
       });
     }
+    var loadText = String(state['生命状态'] && state['生命状态']['负重状态'] || '');
+    var loadMatch = loadText.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+    var loadPercent = loadMatch && Number(loadMatch[2]) > 0 ? Math.max(0, Number(loadMatch[1]) / Number(loadMatch[2]) * 100) : 0;
     var armors = [];
     var armorObj = eq['护甲'] || {};
     (Data.ARMOR_SLOTS || ['头盔', '铠甲', '裤子', '衬衫', '鞋子']).forEach(function(slot) {
@@ -148,7 +151,7 @@
       id: 'player', team: 'player', name: String(info['姓名'] || '流浪者'), race: race,
       weaponName: String(weaponName), weaponRecord: playerWeapon, weaponSkillName: playerWeaponSkill || '武术', armorNames: armors,
       attributes: attrs, skills: skills, limbs: limbs, defeated: false,
-      combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null
+      combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null, loadPercent: loadPercent
     };
     prepareInjuryStats(playerUnit, Nutrition ? Nutrition.hungerOf(state) : 250);
     return playerUnit;
@@ -190,7 +193,7 @@
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
       description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), weaponSkillName: enemyWeaponSkill || '武术', armorNames: (def.armors || []).slice(),
       attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {}), weaponRecord: enemyWeaponRecord,
-      animal: def.animal === true, animalWeapon: def.animalWeapon || '', animalWeaponMaker: def.animalWeaponMaker || '', partLabels: def.partLabels && typeof def.partLabels === 'object' ? clone(def.partLabels) : null
+      animal: def.animal === true, animalWeapon: def.animalWeapon || '', animalWeaponMaker: def.animalWeaponMaker || '', partLabels: def.partLabels && typeof def.partLabels === 'object' ? clone(def.partLabels) : null, loadPercent: num(def.loadPercent, 0)
     };
     prepareInjuryStats(enemyUnit, enemyHunger);
     return enemyUnit;
@@ -314,17 +317,18 @@
 
   function previewHitChance(battle, aim, power) { return Math.round(hitChanceFor(battle, 'player', 'enemy', { aim: aim, power: power }) * 100); }
 
-  function choosePart(battle, defender, aim) {
-    if (aim && aim !== 'random' && defender.limbs[aim] && !isPartDisabled(defender, aim)) return aim;
+  function choosePart(battle, defender, aim, excludeParts) {
+    var excluded = Array.isArray(excludeParts) ? excludeParts : [];
+    if (aim && aim !== 'random' && defender.limbs[aim] && !isPartDisabled(defender, aim) && excluded.indexOf(aim) === -1) return aim;
     var race = Data.getRace(defender.race) || Data.RACES['绿原之子'];
     var weights = race.hitWeights;
     var total = 0;
-    PART_ORDER.forEach(function(part) { if (!isPartDisabled(defender, part)) total += Math.max(0, num(weights[part], 1)); });
+    PART_ORDER.forEach(function(part) { if (!isPartDisabled(defender, part) && excluded.indexOf(part) === -1) total += Math.max(0, num(weights[part], 1)); });
     if (total <= 0) return PART_ORDER[0];
     var r = nextRandom(battle) * total;
     for (var i = 0; i < PART_ORDER.length; i++) {
       var part = PART_ORDER[i];
-      if (isPartDisabled(defender, part)) continue;
+      if (isPartDisabled(defender, part) || excluded.indexOf(part) !== -1) continue;
       r -= Math.max(0, num(weights[part], 1));
       if (r <= 0) return part;
     }
@@ -507,9 +511,10 @@
       if (attacker.defeated || defender.defeated || battle.status !== 'active') break;
       var aimPart = (aim && aim !== 'random') ? aim : 'random';
       if (aimPart !== 'random' && (!defender.limbs[aimPart] || isPartDisabled(defender, aimPart))) aimPart = 'random';
+      if (move.noHead && aimPart === '头部') aimPart = 'random';
       var chance = hitChanceFor(battle, attackerId, targetId, { aim: aimPart, power: false });
       var hit = nextRandom(battle) <= chance;
-      var part = choosePart(battle, defender, aimPart);
+      var part = choosePart(battle, defender, aimPart, move.noHead ? ['头部'] : null);
       var coeff = Number(strikes[si]);
       if (!Number.isFinite(coeff) || coeff <= 0) throw new Error('招式伤害倍率无效：' + move.name);
       var meta = { name: move.name, strikeIndex: si + 1, strikeCount: strikes.length, coefficient: coeff };
@@ -567,12 +572,40 @@
     if (!table || table.moves.length <= 2) return [];
     return table.moves.filter(function(m) { return m.name !== table.basic && m.name !== table.heavy; });
   }
+  function martialLimbUsable(unit, limbName) {
+    var limb = unit && unit.limbs && unit.limbs[limbName];
+    return !!(limb && num(limb.value, 0) >= 0 && limb.status !== '残废' && limb.status !== '残疾');
+  }
+  /**
+   * v0.35: Martial Arts moves are level-gated and can be discarded at higher levels,
+   * require every listed limb to have HP >=0 (missing/disabled limb unusable), and are
+   * blocked above their table max encumbrance percentage. Animals do not use this table.
+   */
+  function martialMovesForUnit(unit) {
+    if (!unit || unit.animal || !WeaponMoves || typeof WeaponMoves.allMartialMoves !== 'function' || !isUnarmedUnit(unit)) return [];
+    var skill = num(unit.skills && unit.skills['武术'], 1), load = num(unit.loadPercent, 0);
+    return WeaponMoves.allMartialMoves().filter(function(m) {
+      return m.enabled && skill >= num(m.minSkill, -1000) && skill <= num(m.maxSkill, 9999) && load <= num(m.maxWeight, 0) && m.limbs.every(function(l) { return martialLimbUsable(unit, l); });
+    });
+  }
   function enemyTurn(battle) {
     var e = battle.enemy, p = battle.player;
     if (!e || e.defeated || battle.status !== 'active') return;
     var ai = e.ai || {};
-    var power = nextRandom(battle) < num(ai.heavyChance, 0);
     var aim = ai.aim || 'random';
+    if (!e.animal) {
+      var martialMoves = martialMovesForUnit(e);
+      if (martialMoves.length) {
+        var martialTarget = 'player';
+        if (battle.ally && !battle.ally.defeated && nextRandom(battle) < 0.45) martialTarget = 'ally';
+        var weightTotal = martialMoves.reduce(function(sum, m) { return sum + num(m.probability, 1); }, 0);
+        var roll = nextRandom(battle) * weightTotal, chosen = martialMoves[0];
+        for (var mi = 0; mi < martialMoves.length; mi++) { roll -= num(martialMoves[mi].probability, 1); if (roll <= 0) { chosen = martialMoves[mi]; break; } }
+        resolveMoveAttack(battle, 'enemy', chosen, martialTarget, aim);
+        return;
+      }
+    }
+    var power = nextRandom(battle) < num(ai.heavyChance, 0);
     var targetId = 'player';
     if (battle.ally && !battle.ally.defeated && nextRandom(battle) < 0.45) targetId = 'ally';
     if (power) {
@@ -593,6 +626,15 @@
     var a = battle.ally;
     if (!a || a.defeated || battle.status !== 'active') return;
     var ai = a.ai || {};
+    var martialMoves = martialMovesForUnit(a);
+    if (martialMoves.length) {
+      var martialAim = nextRandom(battle) < 0.65 ? '躯干' : 'random';
+      var weightTotal = martialMoves.reduce(function(sum, m) { return sum + num(m.probability, 1); }, 0);
+      var roll = nextRandom(battle) * weightTotal, chosen = martialMoves[0];
+      for (var mi = 0; mi < martialMoves.length; mi++) { roll -= num(martialMoves[mi].probability, 1); if (roll <= 0) { chosen = martialMoves[mi]; break; } }
+      resolveMoveAttack(battle, 'ally', chosen, 'enemy', martialAim);
+      return;
+    }
     var power = nextRandom(battle) < num(ai.heavyChance, 0) * 0.5;
     var aim = nextRandom(battle) < 0.65 ? '躯干' : 'random';
     if (power) {
@@ -609,8 +651,14 @@
     if (!unit || typeof action !== 'string' || action.indexOf('move:') !== 0 || !WeaponMoves) return null;
     var name = action.slice(5);
     var table = WeaponMoves.forSkill(unit.weaponSkillName || '武术');
-    if (!table) return null;
-    for (var i = 0; i < table.moves.length; i++) if (table.moves[i].name === name) return clone(table.moves[i]);
+    if (table) {
+      for (var i = 0; i < table.moves.length; i++) if (table.moves[i].name === name) return clone(table.moves[i]);
+      return null;
+    }
+    if (!unit.animal && isUnarmedUnit(unit)) {
+      var martial = martialMovesForUnit(unit);
+      for (var j = 0; j < martial.length; j++) if (martial[j].name === name) return clone(martial[j]);
+    }
     return null;
   }
 
@@ -740,6 +788,6 @@
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
     rawDamageParts: rawDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor, weaponRecordOf: weaponRecordOf,
-    hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit
+    hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit, martialMovesForUnit: martialMovesForUnit
   };
 });

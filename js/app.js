@@ -3000,6 +3000,7 @@
     var weaponMoveRef = window.KenshiWeaponMoves ? window.KenshiWeaponMoves.forSkill(actionSkillName) : null;
     var moveLabels = window.KenshiWeaponMoves ? window.KenshiWeaponMoves.labels(actionSkillName) : { basic: actionSkillName + '攻击', heavy: actionSkillName + '重击' };
     var actionTip = '当前武器技能：' + actionSkillText + '。每个招式只用该类武器技能计算伤害与该技能经验；命中率使用近战攻击。';
+    var martialMoves = (!weaponMoveRef && actionSkillName === '武术' && window.KenshiCombat && typeof window.KenshiCombat.martialMovesForUnit === 'function') ? window.KenshiCombat.martialMovesForUnit(b.player) : [];
     var actionButtonsHtml = '';
     if (weaponMoveRef) {
       actionButtonsHtml = weaponMoveRef.moves.map(function(m, mi) {
@@ -3008,21 +3009,30 @@
         var tip = '当前武器技能：' + actionSkillText + '。官方招式「' + m.name + '」：' + (m.description || '') + ' 伤害倍率 ' + coeffText + '。' + extraNote;
         return '<button type="button" class="battle-action-btn move-btn ' + (mi === 0 ? 'primary' : 'power') + '" title="' + esc(tip) + '" onclick="ST.ui.combatAction(\'move:' + escJsStr(m.name) + '\')"' + disabled + '><span>' + esc(m.name) + '</span><small>' + esc(actionSkillName) + ' · 官方倍率 ' + esc(coeffText) + (m.damage.length > 1 ? '（' + m.damage.length + '段独立命中）' : '') + ' · 每段命中 ' + hitNormal + '% · 当前瞄准：' + esc(displayAim(combatRuntime.aim)) + ' · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>';
       }).join('');
+    } else if (martialMoves.length) {
+      actionButtonsHtml = martialMoves.map(function(m, mi) {
+        var coeffText = m.damage.map(function(v) { return v + '%'; }).join(' + ');
+        var weightText = m.maxWeight === 0 ? '仅空载（负重≤0%）' : (m.maxWeight < 999 ? '负重≤' + m.maxWeight + '%' : '负重≤999%');
+        var needs = '武术' + m.requiredSkill + ' · ' + weightText + ' · 需肢体：' + m.limbs.join('、');
+        var martialExtra = (m.damage.length > 1 ? m.damage.length + '段独立命中；' : '') + 'AI出招概率乘数×' + m.probability + '；表列射程+' + m.rangeBonus + '。' + (m.noHead ? '低扫踢不会命中头部。' : '') + '范围/距离/多目标在本地1v1不模拟。';
+        var tip = '当前武术：' + actionSkillText + '。官方武术招式「' + m.name + '」：' + (m.description || '') + ' 伤害倍率 ' + coeffText + '。' + needs + '。' + martialExtra;
+        return '<button type="button" class="battle-action-btn move-btn ' + (mi === 0 ? 'primary' : 'power') + '" title="' + esc(tip) + '" onclick="ST.ui.combatAction(\'move:' + escJsStr(m.name) + '\')"' + disabled + '><span>' + esc(m.name) + '</span><small>武术 · 官方倍率 ' + esc(coeffText) + (m.damage.length > 1 ? '（' + m.damage.length + '段独立命中）' : '') + ' · ' + esc(needs) + ' · 每段命中 ' + hitNormal + '% · 武术 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>';
+      }).join('');
     } else {
-      var legacyTip = '当前武术：' + actionSkillText + '。徒手招式表未收录，仍使用本地普通攻击 / 重击原型；伤害与经验使用武术，命中率使用近战攻击。';
-      actionButtonsHtml = '<button type="button" class="battle-action-btn primary" title="' + esc(legacyTip) + '" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>' + esc(moveLabels.basic) + '</span><small>' + esc(actionSkillName) + ' · 本地普通攻击 · 命中 ' + hitNormal + '% · 当前瞄准：' + esc(displayAim(combatRuntime.aim)) + ' · 武术 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
-        '<button type="button" class="battle-action-btn power" title="' + esc(legacyTip) + '" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>' + esc(moveLabels.heavy) + '</span><small>' + esc(actionSkillName) + ' · 本地重击原型 · 命中 ' + hitPower + '% · 伤害 ×1.5 · 武术 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>';
+      actionButtonsHtml = '<div class="form-hint">当前武术等级、负重占用或可用肢体没有符合的已启用招式；可以撤离或调整装备、负重、伤势。</div>';
     }
     var actionBtns = actionButtonsHtml + '<button type="button" class="battle-action-btn flee" onclick="ST.ui.combatAction(\'flee\')"' + disabled + '><span>撤离</span><small>成功率 ' + flee + '% · 失败会让对手白打一轮</small></button>';
     var moveListHtml = '';
     if (weaponMoveRef) {
       moveListHtml = '<span class="battle-move-list">《武器技能》' + esc(actionSkillName) + '已收录招式：' + weaponMoveRef.moves.map(function(m) { return '<b title="' + esc(m.description || m.name) + '">' + esc(m.name) + '</b><small>' + esc(m.damage.join('+')) + '%</small>'; }).join('、') + '（所需技能 ' + esc(weaponMoveRef.moves[0].requiredSkill) + '，均无解锁等级门槛）。上方每个招式都是独立按钮；多段招式的每一段分别判定命中、护甲、伤害与XP。射程加成/最多目标数在1v1原型中不结算。</span>';
+    } else if (actionSkillName === '武术') {
+      moveListHtml = '<span class="battle-move-list">《武术》招式随武术等级解锁、部分会随等级提高被淘汰；还受最大负重与所需肢体限制，只显示当前可用的已启用招式（原始表已停用废案不显示）。多段武术招式的每一段分别判定命中、护甲、伤害与XP；范围/距离/最多目标数在本地1v1原型中不结算。</span>';
     }
     var logs = b.log.slice(-14).map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('');
     var hint = '<div class="battle-tip route">本次命中判定：你的 <b>' + esc(hitDetail.attackSkill) + ' ' + esc(hitDetail.attackValue) + '</b> 对敌方 <b>' + esc(hitDetail.defenseSkill) + ' ' + esc(hitDetail.defenseValue) + '</b>。' +
       (hitDetail.defenderUnarmed ? '目标徒手，只能用躲闪。' : '目标持械，只能用近战防御格挡，不会用躲闪。') +
       ' 同级基础格挡 ' + Math.round(hitDetail.blockChance * 100) + '%，叠加瞄准/武器等修正后最终命中 ' + hitNormal + '%。 ' +
-      '<span class="battle-weapon-route">当前武器伤害技能：<b>' + esc(actionSkillName) + ' ' + esc(Math.round(actionSkillNumber * 100) / 100) + '</b>；所有可用武器招式都用该技能计算伤害并增加其经验，命中率则按上面的近战攻击判定。' + moveListHtml + '</span></div>';
+      '<span class="battle-weapon-route">' + (actionSkillName === '武术' ? '当前武术伤害技能' : '当前武器伤害技能') + '：<b>' + esc(actionSkillName) + ' ' + esc(Math.round(actionSkillNumber * 100) / 100) + '</b>；所有可用招式都用该技能计算伤害并增加其经验，命中率则按上面的近战攻击判定。' + moveListHtml + '</span></div>';
     var partyHtml = renderBattleUnitCard(b.player, 'player', b);
     if (b.ally) partyHtml = '<div class="battle-party">' + partyHtml + renderBattleUnitCard(b.ally, 'ally', b) + '</div>';
     var fieldHtml = '<div class="battle-field' + (b.ally ? ' battle-field-team' : '') + '">' + partyHtml + '<div class="battle-vs">VS</div>' + renderBattleUnitCard(b.enemy, 'enemy', b) + '</div>';

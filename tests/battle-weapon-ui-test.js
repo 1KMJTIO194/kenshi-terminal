@@ -86,11 +86,11 @@ assert.strictEqual(D.getWeapon('九环刀 · 改装刀').slug, 'ringed-sabre');
 assert.strictEqual(D.getWeapon('环首直刃刀 · 改装刀').slug, 'short-cleaver');
 
 // UI labels use official move names from the source file, with weapon skill in the sublabel/tooltip.
-for (const fragment of ["var actionSkillName = b.player.weaponSkillName || '武术';", 'window.KenshiWeaponMoves.forSkill(actionSkillName)', "esc(moveLabels.basic)", "esc(moveLabels.heavy)", "weaponMoveRef.moves.map(function(m, mi)", "onclick=\"ST.ui.combatAction(\\'move:' + escJsStr(m.name)", '官方倍率 ', '段独立命中', '每段命中 ', '每个招式都是独立按钮', '多段招式的每一段分别判定命中、护甲、伤害与XP', '射程加成/最多目标数在1v1原型中不结算', '本地普通攻击', '本地重击原型', '当前武器伤害技能：', '命中率则按上面的近战攻击判定', 'battle-move-list']) {
+for (const fragment of ["var actionSkillName = b.player.weaponSkillName || '武术';", 'window.KenshiWeaponMoves.forSkill(actionSkillName)', 'martialMoves.map(function(m, mi)', "weaponMoveRef.moves.map(function(m, mi)", "onclick=\"ST.ui.combatAction(\\'move:' + escJsStr(m.name)", '官方倍率 ', '段独立命中', '每段命中 ', '每个招式都是独立按钮', '多段招式的每一段分别判定命中、护甲、伤害与XP', '射程加成/最多目标数在1v1原型中不结算', '官方武术招式「', '低扫踢不会命中头部', 'AI出招概率乘数', '只显示当前可用的已启用招式', '当前武术等级、负重占用或可用肢体没有符合', '当前武器伤害技能', '当前武术伤害技能', '命中率则按上面的近战攻击判定', 'battle-move-list']) {
   assert.ok(app.includes(fragment), 'UI wiring missing: ' + fragment);
 }
 assert.ok(app.includes('武器技能 ') && app.includes(' 计入伤害/XP'), 'attack buttons visibly include the active weapon skill name/value');
-assert.ok(app.includes("var actionTip = '当前武器技能：' + actionSkillText") && app.includes("var legacyTip = '当前武术：'"), 'armed move buttons and unarmed fallback include explanation tooltips');
+assert.ok(app.includes("var actionTip = '当前武器技能：' + actionSkillText") && app.includes('var martialMoves = (!weaponMoveRef') && !app.includes('legacyTip') && !app.includes('本地重击原型'), 'armed move buttons and Martial Arts buttons replace the legacy unarmed fallback');
 assert.ok(css.includes('.battle-weapon-route'), 'weapon route explanation style exists');
 // Fix old zero-HP UI assumptions: below-max disabled only; exact -100 remains aimable/targetable.
 assert.ok(app.includes("var tone = C.isPartDisabled(unit, part) ? 'broken'"), 'battle limb card uses strict disabled rule');
