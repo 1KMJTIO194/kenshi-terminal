@@ -5,13 +5,14 @@
    it is the local, reproducible baseline that future AI NPC generation can replace.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'), require('./kenshi-skills.js'), require('./kenshi-npc-templates.js'));
-  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale, root.KenshiSkills, root.KenshiNpcTemplates);
-})(typeof self !== 'undefined' ? self : this, function(Data, Locale, Skills, Templates) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'), require('./kenshi-skills.js'), require('./kenshi-npc-templates.js'), require('./kenshi-npc-roles.js'));
+  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale, root.KenshiSkills, root.KenshiNpcTemplates, root.KenshiNpcRoles);
+})(typeof self !== 'undefined' ? self : this, function(Data, Locale, Skills, Templates, Roles) {
   'use strict';
   if (!Data) throw new Error('KenshiCombatNpc requires KenshiCombatData');
   if (!Skills) throw new Error('KenshiCombatNpc requires KenshiSkills');
   if (!Templates) throw new Error('KenshiCombatNpc requires KenshiNpcTemplates');
+  if (!Roles) throw new Error('KenshiCombatNpc requires KenshiNpcRoles');
   var VERSION = 'npc-generator-0.1';
   var TIER_LABEL = { 1: '入门', 2: '有挑战', 3: '高难' };
   var WEAPON_NAMES = ['Iron Club', 'Iron Stick', 'Katana', 'Nodachi', 'Wakizashi', 'Ringed Sabre', 'Short-Cleaver', 'Mercenary Club', 'Staff'];
@@ -354,6 +355,7 @@
       if (!r || typeof r !== 'object' || !r['姓名']) return;
       ensureRelationVitals(r);
       if (isAnimalRelation(r)) { ensureRelationGender(r, ''); return; }
+      Roles.ensureRelationRole(r);
       var upgraded = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
       var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });

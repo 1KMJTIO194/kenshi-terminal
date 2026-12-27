@@ -1481,6 +1481,8 @@
       if (found) return { template: found, via: 'explicit' };
       return { template: null, via: 'invalid-explicit', warning: '未知 NPC原型「' + explicit + '」，已回退本地推定。' };
     }
+    var declaredType = clean(relation['类型'] || relation['NPC类型'] || relation['兵种模板']);
+    if (declaredType) { var typed = getTemplate(declaredType); if (typed) return { template: typed, via: 'explicit' }; return { template: null, via: 'role-type' }; }
     var hay = [relation['姓名'], relation['关系类型'], relation['职业'], relation['身份'], relation['头衔'], relation['战斗档案'] && relation['战斗档案'].title].map(clean).join(' ').toLowerCase();
     var best = null, bestLen = 0, bestAt = Infinity;
     for (var i = 0; i < TEMPLATES.length; i++) {

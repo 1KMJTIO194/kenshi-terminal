@@ -823,8 +823,8 @@
         }
       }
       if (worldContext && worldContext.text && !worldContextInserted) { sysParts.push(worldContext.text); worldContextInserted = true; }
-      if (window.KenshiNpcTemplates) {
-        sysParts.push('# NPC 原型模板（仅用于本轮新增的普通类人NPC）\n新增普通人形关系时，如果该人物明确属于以下兵种，请在新增的关系对象里加可选字段 "NPC原型":"<id>"，只填下面列出的英文id。程序会按该模板抽取属性并匹配武器/护甲；不要自行编造或覆盖“战斗档案”、数值、品级或装备ID。关系的“描述”只写种族、外貌、气质和身份，不要在刚认识时写具体数值、武器名或护甲品级，后续以系统提供的战斗档案摘要为准。不属于以下模板（包括独特具名角色）时省略NPC原型，程序会标为本地推定，不要硬套。\n' + window.KenshiNpcTemplates.listForPrompt());
+      if (window.KenshiNpcRoles) {
+        sysParts.push('# NPC 身份字段：派系 + 类型（新增人形必须填写）\n每个新增普通人形NPC的关系对象必须同时带 "派系":"<所属势力或群体>" 和 "类型":"<下列英文id>"。派系按真实归属写，如浪忍团、圣国、联合城、沙克王国、食人族猎手、饥饿土匪、平民、无派系；实在不明写"未知"。类型只许从下面清单选英文id，不确定或不适合兵种/普通职业时用 other；不能因为身在酒吧/商店就把类型写成商人。只有 bartender 或各类 *_merchant 才可交易，tavern_patron（酒客）、resident（居民）、traveler（流浪者）、guard（守卫）等绝无交易按钮。兵种模板id会让程序自动生成匹配战斗档案；不要自行填写或覆盖“战斗档案”、数值、品级或装备ID。“描述”只写种族、外貌、气质和身份，不提前写具体数值、武器名或护甲品级。旧字段NPC原型仅作兼容，新关系统一用类型；已有人形关系缺少派系或类型时也要补齐。\n' + window.KenshiNpcRoles.listForPrompt());
       }
       flushSystem();
       // Put the naming correction after the whole history, immediately before the new action:
@@ -2279,6 +2279,9 @@
         var desc = r['描述'] || '';
         var col = val >= 50 ? 'var(--green)' : (val >= 0 ? 'var(--accent)' : 'var(--red)');
         var pct = Math.min(100, Math.max(0, (val + 100) / 2));
+        var socRoles = window.KenshiNpcRoles;
+        var socAnimal = window.KenshiCombatNpc ? window.KenshiCombatNpc.isAnimalRelation(r) : false;
+        var socRole = !socAnimal && socRoles ? socRoles.getRole(r) : null;
         var profile = r['战斗档案'];
         if (profile && window.KenshiCombatNpc && typeof window.KenshiCombatNpc.upgradeProfile === 'function') { try { profile = window.KenshiCombatNpc.upgradeProfile(profile); } catch (e) {} }
         var npcGender = window.KenshiCombatNpc ? window.KenshiCombatNpc.inferRelationGender(r, profile && profile.race) : (r['性别'] || '未知');
@@ -2288,6 +2291,7 @@
             '<div class="social-head"><span class="social-name">' + esc(name) + '</span><span class="social-type" style="color:' + col + ';border-color:' + col + ';">' + esc(type) + '</span></div>' +
             '<div class="social-desc">' + esc(desc) + '</div>' +
             '<div class="form-hint" style="margin-bottom:4px;">性别：' + esc(npcGender) + '</div>' +
+            (!socAnimal ? '<div class="form-hint" style="margin-bottom:4px;">派系：' + esc(r['派系'] || '未知') + ' · 类型：' + esc(socRole ? socRole.label : '未分类') + (socRole && socRole.id ? '（' + esc(socRole.id) + '）' : '') + '</div>' : '') +
             profileHtml +
             (r['位置'] ? '<div class="form-hint" style="margin-bottom:4px;">位置：' + esc(r['位置']) + '</div>' : '') +
             '<div class="social-bar-bg"><div class="social-bar-fill" style="width:' + pct + '%;background:' + col + ';"></div></div>' +
@@ -2554,6 +2558,10 @@
       var realIndex = allRelations.indexOf(r);
       var Npc = window.KenshiCombatNpc;
       var isAnimal = !!(Npc && Npc.isAnimalRelation(r));
+      var RoleApi = window.KenshiNpcRoles;
+      var npcRole = !isAnimal && RoleApi ? RoleApi.getRole(r) : null;
+      var npcFaction = r['派系'] || '未知';
+      var npcTypeLabel = npcRole ? npcRole.label : '未分类';
       var merchantInfo = !isAnimal && window.KenshiMerchants ? window.KenshiMerchants.identifyMerchant(r) : null;
       var isTempEncounter = !!r['临时遭遇'];
       var profile = r['战斗档案'];
@@ -2611,6 +2619,7 @@
             (merchantInfo ? '<span class="encounter-badge merchant-badge">' + esc(merchantInfo.label) + ' · 可交易</span>' : '') +
             '<span class="map-npc-affinity" style="color:' + color + ';">好感 ' + val + '</span></div>' +
           '<div class="map-npc-desc">' + esc(desc) + '</div>' +
+          (!isAnimal ? '<div class="map-npc-detail"><span>派系</span>' + esc(npcFaction) + '</div><div class="map-npc-detail"><span>类型</span>' + esc(npcTypeLabel) + '</div>' : '') +
           '<div class="map-npc-detail"><span>性别</span>' + esc(npcGender) + '</div>' +
           (looks ? '<div class="map-npc-detail"><span>外貌</span>' + esc(looks) + '</div>' : '') +
           (thought ? '<div class="map-npc-detail"><span>此刻所想</span>' + esc(thought) + '</div>' : '') +

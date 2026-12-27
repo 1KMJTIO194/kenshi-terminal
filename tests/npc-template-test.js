@@ -120,11 +120,11 @@ const gi = N.generate({ seed: 777, tier: 2 }); const rec = N.recruitDefeatedEnem
 const recEns = N.ensureRelationProfiles(rec.state); assert.strictEqual(recEns['人际关系'][0]['战斗档案'].profileSource, 'trial-recruited'); assert.deepStrictEqual(recEns['人际关系'][0]['战斗档案'].attributes, gi.attributes);
 
 // Prompt/UI wiring: whitelist, optional field, provenance labels, source in prompt summary.
-assert.ok(W.window.KENSHI_MVU_RULES.includes('"NPC原型":"对应英文id"') && W.window.KENSHI_MVU_RULES.includes('只许从该清单选择') && W.window.KENSHI_MVU_RULES.includes('不要提前写具体数值、武器名或护甲品级'));
+assert.ok(W.window.KENSHI_MVU_RULES.includes('"派系":"<所属势力或群体>"') && W.window.KENSHI_MVU_RULES.includes('"类型":"<英文id>"') && W.window.KENSHI_MVU_RULES.includes('旧字段 NPC原型 仅作兼容') && W.window.KENSHI_MVU_RULES.includes('不提前写具体数值、武器名或护甲品级'));
 for (const token of ["profileSource: 'wiki-archetype-template'", "profileSource = 'local-estimated'", "profile.profileSource = 'legacy-relation-heuristic'", 'function profileFromTemplate(', 'function classifyProfileSource(']) assert.ok(npcSrc.includes(token), 'npc template wiring missing: '+token);
-for (const token of ['window.KenshiNpcTemplates.listForPrompt()', '# NPC 原型模板（仅用于本轮新增的普通类人NPC）', 'function npcProfileOrigin(profile)', '设定模板 · ', '旧版本地推定', '本地推定', 'npc-profile-source', '；档案来源：']) assert.ok(app.includes(token), 'app template wiring missing: '+token);
+for (const token of ['window.KenshiNpcRoles.listForPrompt()', '# NPC 身份字段：派系 + 类型（新增人形必须填写）', 'function npcProfileOrigin(profile)', '设定模板 · ', '旧版本地推定', '本地推定', 'npc-profile-source', '；档案来源：']) assert.ok(app.includes(token), 'app template wiring missing: '+token);
 assert.ok(css.includes('.npc-profile-source') && css.includes('.npc-profile-provenance'));
-assert.ok(index.indexOf('js/kenshi-npc-templates.js') < index.indexOf('js/kenshi-combat-npc.js') && index.indexOf('js/kenshi-npc-templates.js') < index.indexOf('js/app.js'));
+assert.ok(index.indexOf('js/kenshi-npc-templates.js') < index.indexOf('js/kenshi-combat-npc.js') && index.indexOf('js/kenshi-npc-templates.js') < index.indexOf('js/app.js') && index.indexOf('js/kenshi-npc-roles.js') < index.indexOf('js/kenshi-merchants.js') && index.indexOf('js/kenshi-npc-roles.js') < index.indexOf('js/kenshi-combat-npc.js'));
 assert.ok(!app.includes('Templates.resolve(relation)') && N.ensureRelationProfiles, 'registry resolution lives in NPC module (sanity)');
 console.log('NPC TEMPLATE MATCHING MVP TESTS PASSED!');
 console.log(' - 8 wiki-sourced templates: cannibal hunter/captain, hungry bandit/leader, empire recruit, dust bandit, slave hunter, droneguard');

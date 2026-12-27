@@ -108,7 +108,7 @@ assert.ok(css.includes('.trade-modal-box') && css.includes('.trade-row') && css.
 assert.ok(!app.includes('fetch("http') && !M.VERSION.includes('ai'), 'merchant pricing does not call an API / AI');
 const ctx = { window: {}, globalThis: {} }; vm.runInNewContext(fs.readFileSync(path.join(root, 'js', 'kenshi-data.js'), 'utf8'), ctx);
 const rules = ctx.window.KENSHI_MVU_RULES;
-assert.ok(rules.includes('商人类型') && rules.includes('交易档案') && rules.includes('绝不能改写、删除、清空或伪造') && rules.includes('不必依赖提示'), 'MVU prompt tells AI merchant fields are local and trade profile is off-limits');
+assert.ok(rules.includes('商人类型') && rules.includes('交易档案') && rules.includes('绝不能改写、删除、清空或伪造') && rules.includes('"类型"') && rules.includes('bartender') && rules.includes('black_market_merchant') && rules.includes('酒客、居民、守卫、旅人'), 'MVU prompt ties trade to merchant occupational NPC types and marks trade profile local/off-limits');
 assert.ok(M.buy.toString().indexOf('AI') === -1 && String(M.buy).includes('ensureMerchantProfile'), 'trade math is pure local');
 console.log('MERCHANT TRADE PROTOTYPE TESTS PASSED!');
 console.log(' - role detection bar/general/weapons/armor/clothing/medical/travel/tech/food/shinobi; explicit type/title fallback; non-merchant rejected');

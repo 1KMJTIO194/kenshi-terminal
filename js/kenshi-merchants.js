@@ -2,8 +2,10 @@
    KenshiMerchants — local, program-driven trading prototype for named resident traders.
 
    This is the first real buy/sell layer after the read-only trade-culture advisory.
-   - A humanoid relation is a merchant when explicit role fields or name/type/description
-     identify a bartender, shopkeeper or merchant. A structured 商人类型 can refine the shop.
+   - Since v0.31 trading is determined by canonical NPC 类型 (KenshiNpcRoles), not by being
+     physically present in a bar/shop. A tavern patron or idle guard never receives a shop.
+     Legacy relations without 类型 get a conservative inferred role; old 商人类型 remains
+     accepted as an alias when the canonical type is missing.
    - Each merchant gets one persistent `交易档案` on the relation: deterministic starter
      stock and cash from the NPC identity. No AI is called to decide stock, prices or trades.
    - Buy/sell prices use existing item base values + KenshiTradeCultures local culture
@@ -15,11 +17,11 @@
    - No restock, shoplifting, crime reporting or full merchant economy is implemented.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-trade-cultures.js'), require('./kenshi-item-meta.js'));
-  else root.KenshiMerchants = factory(root.KenshiTradeCultures, root.KenshiItemMeta);
-})(typeof self !== 'undefined' ? self : this, function(TradeCultures, ItemMeta) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-trade-cultures.js'), require('./kenshi-item-meta.js'), require('./kenshi-npc-roles.js'));
+  else root.KenshiMerchants = factory(root.KenshiTradeCultures, root.KenshiItemMeta, root.KenshiNpcRoles);
+})(typeof self !== 'undefined' ? self : this, function(TradeCultures, ItemMeta, Roles) {
   'use strict';
-  var VERSION = 'merchants-prototype-0.1';
+  var VERSION = 'merchants-prototype-0.2';
   var SOURCE = {
     bar: 'https://kenshi.zone/en/adventurer-bar + /flats-lagoon-bar (stock/food examples)',
     general: 'https://kenshi.zone/en/general-shop',
@@ -72,6 +74,14 @@
   /** Identify a shopkeeper from explicit role fields or the name/relationship/description text. */
   function identifyMerchant(rel) {
     if (!rel || typeof rel !== 'object') return null;
+    // v0.31: the structured NPC type is authoritative. Known non-merchant roles return null
+    // immediately, even if their description mentions a bar/shop or an old merchant field.
+    if (Roles) {
+      var role = Roles.getRole(rel);
+      if (role && role.merchantType && PROFILES[role.merchantType]) return { type: role.merchantType, label: PROFILES[role.merchantType].label, reason: 'type', roleType: role.id };
+      return null;
+    }
+    // Fallback only for an incomplete page load without KenshiNpcRoles.
     var explicit = clean(rel['商人类型'] || rel['商店类型'] || rel['商户类型'] || rel['经营类型']);
     var byExplicit = typeFromExplicit(explicit);
     if (byExplicit) return { type: byExplicit, label: PROFILES[byExplicit].label, reason: 'explicit', explicit: explicit };
