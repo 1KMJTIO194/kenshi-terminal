@@ -59,14 +59,14 @@ assert.ok(app.includes('本次命中判定') && app.includes('目标持械，只
 // Researched XP ratios (level uses entry's real value before gain).
 const B = P.TUNING.xpBase * P.TUNING.xpScale;
 const near = (a, b, eps = 1e-12) => assert.ok(Math.abs(a - b) < eps, a + ' != ' + b);
-assert.strictEqual(B, 0.75);
+assert.strictEqual(B, 7.5);
 near(P.levelMultiplier(10) / P.levelMultiplier(90), Math.pow(91 / 11, 2), 1e-9);
 near(P.levelMultiplier(10), Math.pow(91 / 101, 2));
 near(P.levelMultiplier(90), Math.pow(11 / 101, 2));
 assert.ok(P.levelMultiplier(10) > 68 * P.levelMultiplier(90));
-// Same-relative-strength landed attack at equal skill: lv10 ~0.6088 XP, lv90 ~0.008896 XP (before race).
-near(B * 1 * P.levelMultiplier(10), 0.6088373688854034, 1e-12);
-near(B * 1 * P.levelMultiplier(90), 0.008896186648367808, 1e-12);
+// Same-relative-strength landed attack at equal skill: lv10 ~6.0884 points, lv90 ~0.088962 points (before race).
+near(B * 1 * P.levelMultiplier(10), 6.088373688854034, 1e-12);
+near(B * 1 * P.levelMultiplier(90), 0.08896186648367808, 1e-12);
 // Underdog case: lv10 vs lv90 gets SOL6; lv90 vs lv10 gets SOL0.1.
 assert.strictEqual(P.relativeFactor(10, 90), 6);
 assert.strictEqual(P.relativeFactor(90, 10), 0.1);
@@ -76,7 +76,7 @@ assert.strictEqual(P.TUNING.weaponSkillBlocked, 0.1);
 assert.strictEqual(P.TUNING.dexterityBlocked, 0.5);
 assert.strictEqual(P.TUNING.toughnessBase, 1.33);
 assert.strictEqual(P.TUNING.strengthMultiplier, 0.55);
-assert.ok(P.TUNING.xpScale === 10, 'absolute gain normalization is explicit and uniform');
+assert.ok(P.TUNING.xpScale === 100, 'xp is percentage points of one fixed 100-point level');
 
 console.log('COMBAT V2 / LOCALIZATION / XP RATIO TESTS PASSED!');
 console.log(' - 480 weapons + 238 armor names are Chinese and round-trip to records; generated NPC gear localized: OK');

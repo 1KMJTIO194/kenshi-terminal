@@ -1,6 +1,7 @@
 # 阶段 3B：官方细分技能 Schema v2 与事件驱动战斗 XP
 
 > **历史记录 · XP 公式已由阶段 3H 重写。** 当前使用公开资料的事件系数、强敌倍率与等级递减 `((101−等级)/101)²`，原 3B 的 0.30/0.22 等固定原型系数和每回合固定经验规则不再适用；见 [hit-weapon-xp-localization.md](hit-weapon-xp-localization.md)。Schema v2 的细分技能与迁移仍有效，当前战斗引擎仍只结算近战。
+> **后续：阶段 3I 已将技能存储升级到 schemaVersion 3。** 当前每级固定 100 进度点，`xp` 表示本级进度点，`s=value+xp/100` 参与递减；旧进度比例自动迁移。详见 [xp-curve-v3.md](xp-curve-v3.md)。
 
 > 本地分支 `feature/world-map-xp`。依据用户提供的 `E:\kenshi数据\kenshi角色数据.txt`（2026-12-26，546行）。尚未上传。
 

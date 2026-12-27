@@ -15,10 +15,13 @@
      Strength is independent of opponent strength: B × 0.55 × (0.1 + (combat
      weight − strength) / 20), clamped 0.1..1.1. Full on own hit/blocked/miss;
      own block ×0.4; struck ×0.1; unarmed uses (1 − load freedom).
-   - The guide reports that the absolute gain is tiny at natural scale. This app
-     has its own 100×1.1^level per-level progress bar, so XP is multiplied by a
-     single transparent prototype scale of 10 to keep the existing UI curve usable.
-     Ratios between levels/events remain exactly those of the researched formula.
+   - Schema 3 represents the official single continuous skill number as
+     value + xp/100. A whole level is always 100 progress points; the slowdown
+     comes ONLY from ((101 − current continuous skill)/101)^2 applied per gain.
+     xpScale=100 simply expresses the level-unit formula in percentage points:
+     with B=0.075 a coefficient-1, equal-skill hit at level 0 is 7.5 points.
+     This reproduces the supplied table: 148 hits to Lv10, 1,320 to Lv50,
+     11,018 to Lv90 (our rounded simulation: 148 / 1,320 / 11,016).
    - The guide's coefficients are data-mined community findings, not an official
      balance statement. Unknown interactions are not invented.
    ================================================================================= */
@@ -29,10 +32,10 @@
   'use strict';
   if (!Skills || !Data) throw new Error('KenshiProgression requires KenshiSkills and KenshiCombatData');
 
-  var VERSION = 'progression-source-0.2';
+  var VERSION = 'progression-source-0.3';
   var TUNING = {
     xpBase: 0.075,
-    xpScale: 10, // transparent UI-curve normalizer; ratios are untouched
+    xpScale: 100, // xp stores percentage points of one level (skill value = value + xp/100)
     damageMultiplier: 1.0,
     maxSingleGainBeforeDecay: 20,
     strengthMultiplier: 0.55,
@@ -49,7 +52,9 @@
   function num(v, f) { var n = Number(v); return Number.isFinite(n) ? n : f; }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
-  function round4(v) { return Math.round(v * 10000) / 10000; }
+  function round6(v) { return Math.round(v * 1000000) / 1000000; }
+  /** The authoritative continuous skill number used by the decay formula. */
+  function currentSkillValue(entry) { return num(entry && entry.value, 1) + num(entry && entry.xp, 0) / TUNING.xpScale; }
 
   /** (101 − level)^2 / 101^2 — the researched per-action diminishing return. */
   function levelMultiplier(level) { var remain = 101 - num(level, 1); return Math.max(0, remain / 101) * Math.max(0, remain / 101); }
@@ -94,20 +99,22 @@
     if (num(entry.value, 1) >= 100) { entry.value = 100; entry.xp = 0; return; }
     var raceMult = Skills.getRaceXpMultiplier(race, skillName);
     var beforeDecay = rawAmount * raceMult * TUNING.damageMultiplier;
-    if (beforeDecay > TUNING.maxSingleGainBeforeDecay) return; // guide: entire gain dropped if >20 before level multiplier
-    var level = num(entry.value, 1);
-    var actual = round4(beforeDecay * levelMultiplier(level));
+    // Guide: entire gain is dropped if the raw gain exceeds 20 level-units BEFORE
+    // the level multiplier. Our xp is in percentage points, so 20 units = 2000 points.
+    if (beforeDecay > TUNING.maxSingleGainBeforeDecay * TUNING.xpScale) return;
+    var level = currentSkillValue(entry);
+    var actual = round6(beforeDecay * levelMultiplier(level));
     if (!(actual > 0)) return;
-    entry.value = level; entry.xp = Math.max(0, num(entry.xp, 0));
-    entry.xp = round4(entry.xp + actual);
+    entry.xp = Math.max(0, num(entry.xp, 0));
+    entry.xp = round6(entry.xp + actual);
     var req = Skills.requiredXP(entry.value);
     while (entry.value < 100 && entry.xp >= req) {
-      entry.xp = round4(entry.xp - req); entry.value += 1;
+      entry.xp = round6(entry.xp - req); entry.value += 1;
       levelUps.push({ skill: skillName, from: entry.value - 1, to: entry.value });
       req = Skills.requiredXP(entry.value);
     }
     if (entry.value >= 100) { entry.value = 100; entry.xp = 0; }
-    totals[skillName] = round4((totals[skillName] || 0) + actual);
+    totals[skillName] = round6((totals[skillName] || 0) + actual);
   }
 
   /**
@@ -188,5 +195,5 @@
   }
 
   return { VERSION: VERSION, TUNING: TUNING, levelMultiplier: levelMultiplier, relativeFactor: relativeFactor,
-    parseLoadRate: parseLoadRate, parseLoadFreedom: parseLoadFreedom, strengthCoefficient: strengthCoefficient, applyBattleXP: applyBattleXP };
+    currentSkillValue: currentSkillValue, parseLoadRate: parseLoadRate, parseLoadFreedom: parseLoadFreedom, strengthCoefficient: strengthCoefficient, applyBattleXP: applyBattleXP };
 });

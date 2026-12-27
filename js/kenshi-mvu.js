@@ -339,9 +339,10 @@
   }
 
   function calcRequiredXP(level) {
-    var lv = Number(level) || 1;
-    if (lv <= 0) return 100;
-    return 100 * Math.pow(1.1, lv - 1);
+    // Schema 3: xp is the fractional part of the skill value in percentage points.
+    // Every whole level costs 100 points; difficulty is applied to each gain by
+    // ((101 − current continuous skill) / 101)^2 instead of a rising threshold.
+    return 100;
   }
 
   /**

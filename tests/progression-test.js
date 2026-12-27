@@ -58,17 +58,19 @@ assert.strictEqual(katanaBattle.player.weaponSkillName, '武士刀', 'battle uni
 assert.strictEqual(xp.state['属性与技能']['战斗技能']['近战攻击'].xp, award['近战攻击']);
 assert.strictEqual(xp.state['属性与技能']['武器技能']['钝器'].xp, award['钝器']);
 assert.ok(xp.summary.includes('近战攻击 +') && xp.summary.includes('钝器 +') && xp.summary.includes('力量 +'));
-// Strength uses the data-mined B × 0.55 × clamped combat-weight formula (B=0.075, ×10 UI-curve scale).
-assert.ok(award['力量'] > 0 && award['力量'] < 12, 'starter strength advances from attacks with the researched small coefficient');
+// Strength uses B × 0.55 × combat-weight clamped; xp is percentage points of one level (B×100).
+assert.ok(award['力量'] > 0 && award['力量'] < 25, 'starter strength advances from attacks with the researched small coefficient');
 
 // Race XP multiplier applies to the same battle result (沙克近战攻击 ×1.2, 力量 ×1.1, etc.).
 const shekState = clone(state); shekState['角色信息']['种族'] = '沙克族';
 const shekXp = P.applyBattleXP(shekState, battle);
 const sa = Object.fromEntries(shekXp.awards.map(a => [a.skill, a.amount]));
-assert.ok(Math.abs(sa['近战攻击'] - award['近战攻击'] * 1.2) < 1e-3);
-assert.ok(Math.abs(sa['力量'] - award['力量'] * 1.1) < 1e-3);
-assert.ok(Math.abs(sa['敏捷'] - award['敏捷'] * 0.8) < 1e-3);
-assert.ok(Math.abs(sa['韧性'] - award['韧性'] * 1.2) < 1e-3);
+// Continuous current-skill decay makes a faster race level slightly faster within the bar,
+// so totals are very close to, but not bit-for-bit, the flat multiplier product.
+assert.ok(Math.abs(sa['近战攻击'] / award['近战攻击'] - 1.2) < 0.02);
+assert.ok(Math.abs(sa['力量'] / award['力量'] - 1.1) < 0.02);
+assert.ok(Math.abs(sa['敏捷'] / award['敏捷'] - 0.8) < 0.02);
+assert.ok(Math.abs(sa['韧性'] / award['韧性'] - 1.2) < 0.02);
 
 // Relative-level factor: higher own attack vs weaker opponent is penalized; underdog is rewarded (caps 0.1 / 6).
 assert.strictEqual(P.relativeFactor(12, 12), 1);
@@ -85,7 +87,7 @@ closeTo(P.levelMultiplier(10) / P.levelMultiplier(90), Math.pow(91 / 11, 2), 1e-
 assert.ok(P.levelMultiplier(10) / P.levelMultiplier(90) > 68 && P.levelMultiplier(10) / P.levelMultiplier(90) < 69);
 closeTo(P.levelMultiplier(100), Math.pow(1 / 101, 2));
 assert.strictEqual(P.TUNING.xpBase, 0.075);
-assert.strictEqual(P.TUNING.xpScale, 10);
+assert.strictEqual(P.TUNING.xpScale, 100);
 // Verify the multiplier is actually applied by applyBattleXP: same battle/reply, only attack level differs.
 const level10State = clone(state), level90State = clone(state);
 level10State['属性与技能']['战斗技能']['近战攻击'].value = 10;
@@ -93,7 +95,9 @@ level90State['属性与技能']['战斗技能']['近战攻击'].value = 90;
 const lv10Xp = P.applyBattleXP(level10State, battle), lv90Xp = P.applyBattleXP(level90State, battle);
 const lv10Award = lv10Xp.awards.find(a => a.skill === '近战攻击').amount;
 const lv90Award = lv90Xp.awards.find(a => a.skill === '近战攻击').amount;
-assert.ok(Math.abs(lv10Award / lv90Award - P.levelMultiplier(10) / P.levelMultiplier(90)) < 0.2, 'real battle awards use the level multiplier: ' + (lv10Award / lv90Award));
+// Within the same bar the level-10 fraction rises and decays a little further, so the
+// whole-battle ratio can differ slightly from the exact zero-fraction ratio (68.44).
+assert.ok(lv10Award / lv90Award > 67.9 && lv10Award / lv90Award < 68.44, 'real battle awards use the continuous level multiplier: ' + (lv10Award / lv90Award));
 assert.ok(lv10Award > 0 && lv90Award > 0);
 closeTo(P.strengthCoefficient({ attributes: { '力量': 1 } }, D.getWeapon('铁棒 - 制造者未知'), false, 1), 0.22);
 closeTo(P.strengthCoefficient({ attributes: { '力量': 1 } }, D.getWeapon('赤手空拳'), true, 0.25), 0.75);

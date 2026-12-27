@@ -1686,14 +1686,16 @@
       var d = groupObj[name] || {};
       var lv = Number(d.value) || 0;
       var xp = Number(d.xp) || 0;
-      var req = window.Kenshi_MVUEngine.calcRequiredXP(lv);
-      var pct = req > 0 ? Math.min(100, (xp / req) * 100) : 0;
+      var continuous = lv + xp / 100;
+      var pct = Math.max(0, Math.min(100, xp));
+      var cumulative = window.KenshiSkills ? window.KenshiSkills.cumulativeAmount(continuous) : 0;
+      var skillTitle = lv >= 100 ? '满级 100' : ('当前技能值 ' + continuous.toFixed(2) + '；本级进度 ' + pct.toFixed(1) + '%；官方累积量 X=' + cumulative.toFixed(2) + '；获得量乘 ((101 − 当前技能值) / 101)²');
       return (
         '<div class="skill-item" title="点击生成练习指令" onclick="window.ST.ui.fillAction(\'尝试通过实际行动锻炼「' + escJsStr(name) + '」技能\')">' +
           '<span class="skill-name">' + esc(name) + '</span>' +
           '<span class="skill-lv">' + Math.floor(lv) + '</span>' +
           '<div class="skill-track"><div class="skill-fill" style="width:' + pct.toFixed(1) + '%"></div></div>' +
-          '<span class="skill-xp" title="经验进度；战斗获得量会乘 ((101 − 当前等级) / 101)²">' + xp.toFixed(2) + ' / ' + Math.round(req) + '</span>' +
+          '<span class="skill-xp" title="' + esc(skillTitle) + '">' + xp.toFixed(2) + ' / 100</span>' +
         '</div>'
       );
     }).join('');
@@ -2382,7 +2384,7 @@
       var allyHp = battle.ally.defeated ? 0 : window.KenshiCombat.healthPercent(battle.ally);
       allyResult = '<div class="battle-ally-result">助战同伴：<b>' + esc(battle.ally.name) + '</b> · ' + (battle.ally.defeated ? '倒下' : '仍在场') + ' · 健康 ' + allyHp.toFixed(1) + '%</div>';
     }
-    var xpHtml = battle.xpSummary ? '<div class="battle-xp-result">技能成长：' + esc(battle.xpSummary) + '</div><div class="battle-stats-note">经验规则：命中/被格挡事件系数 × 强敌倍率 × 种族倍率 × ((101−当前等级)/101)²。为适配现有进度条，战斗经验统一按公开基础量放大10倍；10级每次同级命中约获90级的68.4倍经验。</div>' : '';
+    var xpHtml = battle.xpSummary ? '<div class="battle-xp-result">技能成长：' + esc(battle.xpSummary) + '</div><div class="battle-stats-note">经验规则：每级固定100点，当前技能值 = value + xp/100。获得量 = 公开基础量 B=0.075 × 事件系数 × 强敌倍率 × 种族倍率 × ((101−当前技能值)/101)² × 100；速度变慢来自递减系数，不是升级所需点数变多。</div>' : '';
     var actions = '';
     if (!battle.applied) actions += '<button type="button" class="btn btn-primary" onclick="ST.ui.finalizeCurrentBattle()">应用战斗结果</button>';
     else actions += '<button type="button" class="btn btn-accent" onclick="ST.ui.leaveBattle()">返回剧情</button>';

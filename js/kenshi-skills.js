@@ -9,7 +9,8 @@
   else root.KenshiSkills = factory();
 })(typeof self !== 'undefined' ? self : this, function() {
   'use strict';
-  var VERSION = 'skills-schema-2';
+  var VERSION = 'skills-schema-3';
+  var XP_PER_LEVEL = 100;
   var GROUPS = [
     { key: '基础属性', label: '基础属性', skills: ['力量', '敏捷', '韧性', '感知', '智力', '魅力'] },
     { key: '战斗技能', label: '战斗技能', skills: ['近战攻击', '近战防御', '躲闪', '武术'] },
@@ -48,6 +49,36 @@
 
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
   function makeEntry(v, fallback) { if (v && typeof v === 'object' && Number.isFinite(Number(v.value))) return { value: Number(v.value), xp: Number.isFinite(Number(v.xp)) ? Math.max(0, Number(v.xp)) : 0 }; return fallback ? { value: fallback.value, xp: fallback.xp } : { value: 1, xp: 0 }; }
+  function round6(v) { return Math.round(v * 1000000) / 1000000; }
+  function legacyRequiredXP(level) { var lv = Number(level) || 1; return lv <= 0 ? 100 : 100 * Math.pow(1.1, lv - 1); }
+  /**
+   * Keep xp between 0 and 100 points. 100 points = one whole skill level;
+   * the displayed continuous skill number is value + xp/100.
+   */
+  function normalizeProgress(entry) {
+    var e = makeEntry(entry);
+    if (e.value < 0) e.value = 0;
+    if (e.value >= 100) { e.value = 100; e.xp = 0; return e; }
+    while (e.value < 100 && e.xp >= XP_PER_LEVEL) { e.xp = round6(e.xp - XP_PER_LEVEL); e.value += 1; }
+    if (e.value >= 100) { e.value = 100; e.xp = 0; }
+    e.xp = round6(e.xp);
+    return e;
+  }
+  /** Old schema2 stored xp against 100×1.1^(level−1); preserve the level-progress fraction. */
+  function legacyPointsToProgress(entry) {
+    var e = makeEntry(entry);
+    var fraction = e.value >= 100 ? 0 : e.xp / legacyRequiredXP(e.value);
+    return normalizeProgress({ value: e.value, xp: fraction * XP_PER_LEVEL });
+  }
+  function upgradeV2(old) {
+    var upgraded = { schemaVersion: 3 };
+    GROUPS.forEach(function(g) {
+      upgraded[g.key] = {};
+      var src = old && old[g.key] && typeof old[g.key] === 'object' ? old[g.key] : {};
+      g.skills.forEach(function(n) { upgraded[g.key][n] = legacyPointsToProgress(src[n]); });
+    });
+    return upgraded;
+  }
   function groupFrom(old, groupKey, names) {
     var src = old && old[groupKey] && typeof old[groupKey] === 'object' ? old[groupKey] : {};
     var out = {};
@@ -60,12 +91,13 @@
     var state = clone(input || {});
     var old = state['属性与技能'];
     if (!old || typeof old !== 'object') return state;
-    if (old.schemaVersion === 2) {
-      // Repair missing fields while preserving existing v2 values.
-      var repaired = { schemaVersion: 2 };
-      GROUPS.forEach(function(g) { repaired[g.key] = {}; var existing = old[g.key] && typeof old[g.key] === 'object' ? old[g.key] : {}; g.skills.forEach(function(n) { repaired[g.key][n] = makeEntry(existing[n]); }); });
+    if (old.schemaVersion === 3) {
+      // Repair missing fields while preserving v3 level-unit points (0..100).
+      var repaired = { schemaVersion: 3 };
+      GROUPS.forEach(function(g) { repaired[g.key] = {}; var existing = old[g.key] && typeof old[g.key] === 'object' ? old[g.key] : {}; g.skills.forEach(function(n) { repaired[g.key][n] = normalizeProgress(existing[n]); }); });
       state['属性与技能'] = repaired; return state;
     }
+    if (old.schemaVersion === 2) { state['属性与技能'] = upgradeV2(old); return state; }
     var v2 = { schemaVersion: 2 };
     var basicsOld = old['基础属性'] || {};
     v2['基础属性'] = {};
@@ -101,7 +133,7 @@
     v2['贸易技能']['劳动'] = makeEntry(tradeOld['劳动'] || survivalOld['综合劳动']);
     v2['贸易技能']['耕作'] = makeEntry(tradeOld['耕作']);
     v2['贸易技能']['烹饪'] = makeEntry(tradeOld['烹饪']);
-    state['属性与技能'] = v2;
+    state['属性与技能'] = upgradeV2(v2);
     return state;
   }
 
@@ -111,9 +143,13 @@
     for (var i = 0; i < GROUPS.length; i++) { var g = stats[GROUPS[i].key]; if (g && g[target] && typeof g[target] === 'object') return g[target]; }
     return null;
   }
-  function requiredXP(level) { var lv = Number(level) || 1; return lv <= 0 ? 100 : 100 * Math.pow(1.1, lv - 1); }
+  // A whole level is 100 progress points at every level. The slowing comes from
+  // ((101−continuous skill)/101)^2 applied when XP is earned, not from a rising threshold.
+  function requiredXP() { return XP_PER_LEVEL; }
+  function cumulativeAmount(level) { var s = Math.max(0, Math.min(100, Number(level) || 0)); return 101 * s / (101 - s); }
 
   return { VERSION: VERSION, GROUPS: clone(GROUPS), ALL_SKILLS: ALL_SKILLS.slice(), ALIASES: clone(ALIASES), RACE_XP: clone(RACE_XP),
     WEAPON_SKILL_BY_SLUG: clone(WEAPON_SKILL_BY_SLUG), weaponSkillForSlug: weaponSkillForSlug, getRaceXpMultiplier: getRaceXpMultiplier,
+    XP_PER_LEVEL: XP_PER_LEVEL, legacyRequiredXP: legacyRequiredXP, cumulativeAmount: cumulativeAmount,
     migrateState: migrateState, findSkill: findSkill, requiredXP: requiredXP };
 });
