@@ -752,6 +752,12 @@
       } catch (e) { promptStat = stat; }
       // Defensive fallback if a malformed external preset is supplied without our helper.
       if (!ordered.length) ordered = [{ role: 'system', content: window.KENSHI_CARD_META.description }, { role: 'system', content: window.KENSHI_MVU_RULES }];
+      // Keep the player's actual stored name salient even when an older/custom preset has the
+      // old generic "他/她或角色姓名" wording. Unusual names are still proper nouns.
+      var playerNameForPrompt = stat && stat['角色信息'] ? String(stat['角色信息']['姓名'] == null ? '' : stat['角色信息']['姓名']).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80) : '';
+      if (playerNameForPrompt && playerNameForPrompt !== '未知' && playerNameForPrompt !== '{{user}}' && playerNameForPrompt !== '玩家') {
+        sysParts.push('# 玩家称谓（本地固定提示）\n当前玩家角色的姓名是「' + playerNameForPrompt + '」。在正文和摘要里指代玩家时，必须优先完整使用这个姓名；不要用“讲的人”“说话的人”“提问的人”“玩家”“那个人”等描述性代称。即使姓名像口语、误填或不合常理，也把它当作专名原样使用，不要自行改名；若需改名，应先由玩家明确要求并更新 stat_data。');
+      }
 
       for (var i = 0; i < ordered.length; i++) {
         var block = ordered[i];
