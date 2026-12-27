@@ -2,6 +2,9 @@
 
 来源：`C:\Users\六六六\Downloads\kenshi大陆世界书.json`，用户提供的手动整理版 SillyTavern 导出；读取时间 2026-12-27。SHA-256：`63279aff06235913dc006ae4171eb2281aa7865b882b81d40f5c7048d21e3de3`。本地标签 `v0.16`，仅本地提交。
 
+> v0.19 后续：用户指出与23条核心速查有重合，现已取消合并，默认只加载本文件的165条；其中原 `种族数据` 已由161字的 `种族核心设定（摘要）` 原地覆盖。请以 [worldbook-detail-only-v0.19.md](worldbook-detail-only-v0.19.md) 为准；本文保留 v0.16 当时的接入记录。
+
+
 ## 1. 作为新的内置详细世界书
 
 - 规范化为 `js/kenshi-lorebook-rolebook.js`，版本 `user-detailed-v3-165`。

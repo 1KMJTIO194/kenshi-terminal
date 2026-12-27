@@ -374,8 +374,10 @@
     this.loadDefault = function() {
       var core = window.Kenshi_MVUEngine.deepClone(window.KENSHI_LOREBOOK_ENTRIES || []);
       var rolebook = window.Kenshi_MVUEngine.deepClone(window.KENSHI_LOREBOOK_ROLEBOOK || []);
-      this.entries = core.concat(rolebook);
-      this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（手改详细版＋核心速查）' : 'kenshi大陆 · 精炼世界书';
+      // v0.19: the user's edited detailed worldbook is the default by itself. The old 23 core
+      // summaries duplicated several detailed entries; only the race summary replaces 种族数据 in-place.
+      this.entries = rolebook.length ? rolebook : core;
+      this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（手改详细版）' : 'kenshi大陆 · 精炼世界书';
       this.contentVersion = window.KENSHI_LOREBOOK_ROLEBOOK_VERSION || '';
     };
 
@@ -4486,7 +4488,7 @@ window.switchView = function(viewName) {
       var savedLore = await idb.get('lorebooks', 'active_lorebook');
       var rolebookVersion = window.KENSHI_LOREBOOK_ROLEBOOK_VERSION || '';
       var oldConciseDefault = savedLore && savedLore.name === 'kenshi大陆 · 精炼世界书';
-      var bundledFullNames = ['kenshi大陆 · 完整世界书（角色卡原典＋核心速查）', 'kenshi大陆 · 完整世界书（手改详细版＋核心速查）'];
+      var bundledFullNames = ['kenshi大陆 · 完整世界书（角色卡原典＋核心速查）', 'kenshi大陆 · 完整世界书（手改详细版＋核心速查）', 'kenshi大陆 · 完整世界书（手改详细版）'];
       var needsBundledRefresh = !!(rolebookVersion && savedLore && (oldConciseDefault || bundledFullNames.indexOf(savedLore.name) !== -1) && savedLore.contentVersion !== rolebookVersion);
       if (savedLore && Array.isArray(savedLore.entries) && savedLore.entries.length && !needsBundledRefresh) {
         loreEngine.setEntries(savedLore.entries, savedLore.name || '', savedLore.contentVersion || '');
