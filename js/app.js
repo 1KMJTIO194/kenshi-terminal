@@ -1064,6 +1064,7 @@
   var activeAbort = null;
   var currentCodexTab = 'races';
   var inventorySubView = 'backpack';
+  var locationSubView = 'people';
 
   // ==================== 预设运行时（SillyTavern 风格：提示词块 + 采样参数） ====================
   var presetCatalog = [];
@@ -2209,6 +2210,14 @@
   function renderLocation() {
     var el = document.getElementById('locationContent');
     if (!el) return;
+    if (['people', 'environment'].indexOf(locationSubView) === -1) locationSubView = 'people';
+    var showingEnvironment = locationSubView === 'environment';
+    var peopleTabBtn = document.getElementById('locationTabPeople');
+    var envTabBtn = document.getElementById('locationTabEnvironment');
+    if (peopleTabBtn) { peopleTabBtn.classList.toggle('active', !showingEnvironment); peopleTabBtn.setAttribute('aria-selected', String(!showingEnvironment)); }
+    if (envTabBtn) { envTabBtn.classList.toggle('active', showingEnvironment); envTabBtn.setAttribute('aria-selected', String(showingEnvironment)); }
+    var modeMeta = document.getElementById('locationModeMeta');
+    if (modeMeta) modeMeta.textContent = showingEnvironment ? '当地环境、天气、地形与可尝试的环境行动' : '当前所在地的人物、敌人、动物与互动';
     var s = varMgr.getState() || {};
     var info = s['角色信息'] || {};
     var current = info['位置'] || '未知';
@@ -2233,11 +2242,20 @@
       var thought = r['想法'] || '';
       var realIndex = allRelations.indexOf(r);
       var Npc = window.KenshiCombatNpc;
+      var isAnimal = !!(Npc && Npc.isAnimalRelation(r));
+      var isTempEncounter = !!r['临时遭遇'];
       var profile = r['战斗档案'];
-      if ((!profile || (Npc && !Npc.validate(profile).ok)) && Npc && !Npc.isAnimalRelation(r)) {
+      if ((!profile || (Npc && !Npc.validate(profile).ok)) && Npc && !isAnimal) {
         try { profile = Npc.profileFromRelation(r, { relationIndex: realIndex, playerRace: info['种族'] }); } catch (e) { profile = null; }
       }
-      var profileHtml = profile ? renderNpcBattleProfile(profile, true, r) : (Npc && Npc.isAnimalRelation(r) ? '<div class="form-hint npc-animal-note">动物 / 驮兽类 NPC：暂不提供人形战斗档案。</div>' : '');
+      var profileHtml = profile ? renderNpcBattleProfile(profile, true, r) : (isAnimal ? '<div class="form-hint npc-animal-note">野兽 / 动物遭遇：已列入当前位置 NPC；本地人形试炼与偷窃档案暂不适用。</div>' : '');
+      var animalVitalsHtml = '';
+      if (isAnimal) {
+        var animalHealth = Number.isFinite(Number(r['健康'])) ? Number(r['健康']) : 100;
+        var animalHunger = Number.isFinite(Number(r['饱食'])) ? Number(r['饱食']) : 250;
+        var animalNutrition = window.KenshiNutrition ? window.KenshiNutrition.statusOf(animalHunger).label : (animalHunger < 100 ? '严重营养不良' : (animalHunger < 200 ? '营养不良' : '正常'));
+        animalVitalsHtml = '<div class="map-npc-detail"><span>健康 / 饱食</span>健康 ' + esc(animalHealth) + ' / 100 · 饱食 ' + esc(animalHunger) + ' / 250 · ' + esc(animalNutrition) + '</div>';
+      }
       var Thief = window.KenshiThievery;
       var interaction = r['潜行交互'] && typeof r['潜行交互'] === 'object' ? r['潜行交互'] : {};
       var stealthStatus = interaction['状态'] || '正常';
@@ -2263,15 +2281,22 @@
         '<button type="button" class="location-act-btn" ' + stealTitle + (stealDisabled ? ' disabled' : '') + ' onclick="ST.ui.locationNpcAction(' + realIndex + ', \'steal\')">' + esc(stealText) + '</button>' +
         '<button type="button" class="location-act-btn" ' + assassinateTitle + (assassinateDisabled ? ' disabled' : '') + ' onclick="ST.ui.locationNpcAction(' + realIndex + ', \'assassinate\')">' + esc(assassinateText) + '</button>' +
       '</div>';
+      if (isAnimal) {
+        interactButtons = '<div class="location-npc-actions">' +
+          '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'observe\')">观察</button>' +
+        '</div>';
+      }
       return '<div class="map-npc-card">' +
         '<div class="map-npc-avatar">' + esc(name.slice(0, 1)) + '</div>' +
         '<div class="map-npc-main">' +
           '<div class="map-npc-head"><span class="map-npc-name">' + esc(name) + '</span>' +
             '<span class="social-type" style="color:' + color + ';border-color:' + color + ';">' + esc(type) + '</span>' +
+            (isTempEncounter ? '<span class="encounter-badge">临时遭遇</span>' : '') +
             '<span class="map-npc-affinity" style="color:' + color + ';">好感 ' + val + '</span></div>' +
           '<div class="map-npc-desc">' + esc(desc) + '</div>' +
           (looks ? '<div class="map-npc-detail"><span>外貌</span>' + esc(looks) + '</div>' : '') +
           (thought ? '<div class="map-npc-detail"><span>此刻所想</span>' + esc(thought) + '</div>' : '') +
+          animalVitalsHtml +
           statusHtml +
           profileHtml +
           interactButtons +
@@ -2280,7 +2305,7 @@
 
     var hereHtml = here.length
       ? here.map(npcCard).join('')
-      : '<div class="map-empty">当前位置暂无已记录的 NPC。<br><span>与人物互动后，AI 会把姓名、关系、好感、描述、位置、外貌与想法写入「人际关系」变量；位置与当前地点匹配时会自动出现在这里。</span></div>';
+      : '<div class="map-empty">当前位置暂无已记录的 NPC、敌人或动物。<br><span>与人物互动或遭遇敌人/野兽后，AI 会把姓名、关系、描述、位置等写入「人际关系」；临时遭遇会带「临时遭遇」标记，位置与当前地点匹配时自动出现在这里。</span></div>';
     var elsewhereHtml = elsewhere.length
       ? elsewhere.map(function(r) {
           return '<div class="map-trace-row"><span class="map-trace-name">' + esc(r['姓名'] || '未知人物') + '</span><span class="map-trace-loc">' + esc(r['位置'] || '位置未知') + '</span><span class="map-trace-type">' + esc(r['关系类型'] || '') + '</span></div>';
@@ -2318,6 +2343,32 @@
       '</div>';
     }
 
+    var environmentPanel = '';
+    if (showingEnvironment) {
+      var envActions = [
+        ['look', '观察环境', '查看天气、光线、地形、掩体与周围动静'],
+        ['track', '搜索踪迹', '寻找足迹、血迹、遗落物或敌对生物接近的线索'],
+        ['forage', '搜寻物资', '寻找可拾取物资、食物、水源或可用材料'],
+        ['hide', '隐蔽观察', '寻找掩体，暗中观察附近人物、敌人和动物'],
+        ['rest', '短暂休整', '在相对安全处歇息，留意时间、饥饿与周围变化']
+      ];
+      environmentPanel = '<div class="panel-card location-env-card"><div class="panel-title"><span>环境互动 · 观察与探索</span><span class="mvu-badge">交给 AI 叙述</span></div>' +
+        '<div class="form-hint">这里处理环境、追踪、搜索和休整；点击后把行动填入剧情输入框，由 AI 根据当前位置、时间、饥饿和世界书继续叙述，不会伪走数值。</div>' +
+        '<div class="location-env-actions">' + envActions.map(function(a) {
+          return '<button type="button" class="location-env-action" onclick="ST.ui.locationEnvironmentAction(\'' + a[0] + '\')"><b>' + esc(a[1]) + '</b>' + esc(a[2]) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="form-hint" style="margin-top:7px;">若剧情在探索中实际遭遇敌人或动物，AI 会把它们作为带「临时遭遇」标记的人物写入所在地；离开或遭遇结束后移除临时条目。</div>' +
+      '</div>';
+    }
+
+    var peopleModeHtml = thieveryPanel +
+      '<div class="map-grid">' +
+        '<div class="panel-card map-main-card"><div class="panel-title"><span>当前位置 NPC</span><span class="mvu-badge ok">由 MVU · 人际关系生成</span></div>' + hereHtml + '</div>' +
+        '<div class="panel-card"><div class="panel-title"><span>已知行踪</span></div><div class="map-trace-list">' + elsewhereHtml + '</div>' +
+          '<div class="form-hint" style="margin-top:10px;">地图会随 <code>角色信息.位置</code> 与 <code>人际关系[*].位置</code> 的 MVU 更新实时刷新。</div></div>' +
+      '</div>';
+    var environmentModeHtml = localInfo + environmentPanel;
+
     el.innerHTML =
       '<div class="map-hero">' +
         '<div class="map-radar"><div class="map-radar-ring"></div><div class="map-pin">◈</div></div>' +
@@ -2328,13 +2379,7 @@
           '<div class="map-metrics"><span><b>' + here.length + '</b> 当前位置NPC</span><span><b>' + located.length + '</b> 已记录位置</span><span><b>' + unknown + '</b> 位置未明</span></div>' +
         '</div>' +
       '</div>' +
-      localInfo +
-      thieveryPanel +
-      '<div class="map-grid">' +
-        '<div class="panel-card map-main-card"><div class="panel-title"><span>当前位置 NPC</span><span class="mvu-badge ok">由 MVU · 人际关系生成</span></div>' + hereHtml + '</div>' +
-        '<div class="panel-card"><div class="panel-title"><span>已知行踪</span></div><div class="map-trace-list">' + elsewhereHtml + '</div>' +
-          '<div class="form-hint" style="margin-top:10px;">地图会随 <code>角色信息.位置</code> 与 <code>人际关系[*].位置</code> 的 MVU 更新实时刷新。</div></div>' +
-      '</div>';
+      (showingEnvironment ? environmentModeHtml : peopleModeHtml);
   }
 
   function renderMap() {
@@ -2999,6 +3044,24 @@
       if (['equipment', 'backpack', 'limbs'].indexOf(tab) === -1) return;
       inventorySubView = tab;
       renderInventory();
+    },
+    switchLocationTab: function(tab) {
+      if (['people', 'environment'].indexOf(tab) === -1) return;
+      locationSubView = tab;
+      renderLocation();
+    },
+    locationEnvironmentAction: function(kind) {
+      if (isGenerating) { showToast('AI 正在生成剧情，请稍后再尝试环境互动', 'err'); return; }
+      if (activeBattleInProgress()) { showToast('战斗进行中，不能进行环境互动', 'err'); return; }
+      var envTexts = {
+        look: '观察当前环境：看清天气、光线、地形、掩体、声响以及任何可互动或可利用的事物。',
+        track: '搜索当前地点周围的踪迹：留意足迹、血迹、遗落物、气味和可疑动静，判断是否有敌人或动物靠近。',
+        forage: '在附近搜寻可拾取的物资、食物、水源或可用材料，并留意是否惊动附近的生物。',
+        hide: '利用周围地形寻找掩体并隐蔽观察，留意附近人物、敌人和动物的动向。',
+        rest: '在附近找一处相对安全的位置短暂歇息，留意时间、饥饿、体力与周围环境的变化。'
+      };
+      if (!envTexts[kind]) return;
+      this.fillAction(envTexts[kind]);
     },
     installLimb: async function(slot, itemName) {
       return commitEquipmentChange(function(st) { return installLimbInState(st, slot, itemName); });

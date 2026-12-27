@@ -170,7 +170,7 @@
     if (!relation || typeof relation !== 'object') return false;
     var type = String(relation['关系类型'] || '');
     var text = String(relation['姓名'] || '') + ' ' + String(relation['描述'] || '').slice(0, 140);
-    return /宠物|动物/.test(type) || /骨犬|驮牛|驮兽|公牛|战犬|猎犬|动物/.test(text);
+    return /宠物|动物|野兽|野生|兽群|兽类/.test(type) || /骨犬|驮牛|驮兽|公牛|战犬|猎犬|动物|野兽|喙嘴兽|蜘蛛|螃蟹|迅猛龙|速龙|加鲁兽|利维坦|猩猩|山羊|野牛|野猪|荒原狼|狼群|巨兽|爬行兽|鱼人|飞掠虫|沼泽龟|陆地蝙蝠|蝙蝠|清洁组件/.test(text);
   }
 
   function inferRelationRace(relation, fallback) {
@@ -193,7 +193,7 @@
 
   /** Current-location NPC vitals. Missing fields default to healthy/full; explicit values are clamped to schema ranges. */
   function ensureRelationVitals(relation) {
-    if (!relation || typeof relation !== 'object' || isAnimalRelation(relation)) return relation;
+    if (!relation || typeof relation !== 'object') return relation;
     var health = Number(relation['健康']);
     if (!Number.isFinite(health)) health = 100;
     relation['健康'] = Math.max(0, Math.min(100, Math.round(health * 10) / 10));
@@ -255,8 +255,9 @@
     var rels = Array.isArray(next['人际关系']) ? next['人际关系'] : [];
     var playerRace = next['角色信息'] && next['角色信息']['种族'];
     rels.forEach(function(r, i) {
-      if (!r || typeof r !== 'object' || !r['姓名'] || isAnimalRelation(r)) return;
+      if (!r || typeof r !== 'object' || !r['姓名']) return;
       ensureRelationVitals(r);
+      if (isAnimalRelation(r)) return;
       var upgraded = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
       var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });

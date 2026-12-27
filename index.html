@@ -227,9 +227,12 @@
 
     <!-- 5. 当前所在地：位置情报与可交互 NPC（由 MVU 人际关系实时生成） -->
     <div class="view-panel" id="view-location">
-      <div class="section-header">
-        <h2>[ 当前所在地 · 人物互动 ]</h2>
-        <span class="section-meta">当前位置、当地势力与可交互 NPC</span>
+      <div class="section-header location-mode-header">
+        <div class="location-mode-tabs" role="tablist" aria-label="所在地互动模式">
+          <button type="button" id="locationTabPeople" class="location-mode-btn active" role="tab" aria-selected="true" onclick="ST.ui.switchLocationTab('people')">人物互动</button>
+          <button type="button" id="locationTabEnvironment" class="location-mode-btn" role="tab" aria-selected="false" onclick="ST.ui.switchLocationTab('environment')">环境互动</button>
+        </div>
+        <span class="section-meta" id="locationModeMeta">当前所在地的人物、敌人、动物与互动</span>
       </div>
       <div id="locationContent"></div>
     </div>
