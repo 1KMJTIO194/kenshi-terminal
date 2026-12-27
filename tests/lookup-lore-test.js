@@ -47,17 +47,23 @@ assert.ok(app.includes('OPENING_WEAPON_ROLLS') && app.includes("nodachi--edge-ty
 // v0.19 default: the user's edited detailed export by itself (no merged core summaries), with its verbose race entry
 // replaced by the concise 种族核心设定（摘要）; the other bundled core summaries stay only as legacy fallback data.
 const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
-assert.strictEqual(RB.length, 165);
-assert.strictEqual(RB.filter(e => e.enabled).length, 144);
+assert.strictEqual(RB.length, 164);
+assert.strictEqual(RB.filter(e => e.enabled).length, 143);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v6-165-race-summary-trade-audit');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v7-164-removed-armor-code');
+// v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
+// permanently from the bundled book and let default-book version refresh delete the stored copy.
+assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
+assert.strictEqual(RB.some(e => String(e.content || '').includes('class KenshiArmorData')), false, 'stale Python armor-code text no longer bundled');
+assert.strictEqual(RB.filter(e => !e.enabled).length, 21);
+assert.strictEqual(RB.filter(e => e.constant).length, 3);
 assert.strictEqual(RB.filter(e => e.excludeRecursion).length, 147, 'user export exclude_recursion flags preserved');
 assert.strictEqual(RB.filter(e => e.preventRecursion).length, 147, 'user export prevent_recursion flags preserved');
 assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.ok(RB.reduce((s, e) => s + e.content.length, 0) > 175000, 'user detailed rolebook text is bundled');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 170165, 'remaining detailed rolebook text is preserved after removing only the obsolete armor-code entry');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -147,4 +153,4 @@ assert.ok(rules.includes('只有四肢部位的 value 严格低于 −max') && r
 assert.ok(!rules.includes('≤0残废') && !rules.includes('归零进入濒死/昏迷') && !rules.includes('value=0（肢体缺失/残废）时'), 'old zero-HP/disabled instructions are gone from the prompt');
 console.log('WEAPON LOOKUP + FULL ROLEBOOK TESTS PASSED!');
 console.log(' - dash/whitespace/legacy quality aliases resolve to canonical weapon records; unknown names still fail honestly');
-console.log(' - user-edited 165-entry detailed worldbook is the default by itself (144 enabled + heavy/disabled reference, 信用点→开币), 种族数据 replaced by the 161-char core race summary; legacy default migration ready');
+console.log(' - v0.30 detailed worldbook has 164 entries (143 enabled, 21 disabled); obsolete id1125 Python armor-code draft is removed, v7 triggers bundled-default refresh, all other entries preserved');
