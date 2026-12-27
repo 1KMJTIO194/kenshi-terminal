@@ -2550,7 +2550,7 @@
     var limbs = C.PARTS.map(function(part) {
       var limb = unit.limbs[part];
       var pct = limb.max > 0 ? Math.max(0, Math.min(100, limb.value / limb.max * 100)) : 0;
-      var tone = limb.value <= 0 ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
+      var tone = C.isPartDisabled(unit, part) ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
       return '<div class="battle-limb ' + tone + '"><span class="bl-name">' + esc(part) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div><span class="bl-state">' + esc(limb.status) + '</span></div>';
     }).join('');
     var badges = '';
@@ -2640,20 +2640,27 @@
     var C = window.KenshiCombat, D = window.KenshiCombatData;
     var aims = [['random', '随机部位'], ['躯干', '躯干'], ['腹部', '腹部'], ['头部', '头部'], ['左臂', '左臂'], ['右臂', '右臂'], ['左腿', '左腿'], ['右腿', '右腿']];
     var aimBtns = aims.map(function(a) {
-      var k = a[0], disabled = k !== 'random' && (!b.enemy.limbs[k] || b.enemy.limbs[k].value <= 0);
+      var k = a[0], disabled = k !== 'random' && (!b.enemy.limbs[k] || C.isPartDisabled(b.enemy, k));
       return '<button type="button" class="battle-aim-btn' + (combatRuntime.aim === k ? ' active' : '') + '" ' + (disabled ? 'disabled' : 'onclick="ST.ui.setCombatAim(\'' + escJsStr(k) + '\')"') + '>' + esc(a[1]) + (disabled ? '（已毁）' : '') + '</button>';
     }).join('');
     var hitNormal = C.previewHitChance(b, combatRuntime.aim, false), hitPower = C.previewHitChance(b, combatRuntime.aim, true);
     var hitDetail = C.hitChanceDetails(b, 'player', 'enemy', { aim: combatRuntime.aim, power: false });
     var flee = C.previewFleeChance(b);
     var disabled = combatRuntime.busy ? ' disabled' : '';
-    var actionBtns = '<button type="button" class="battle-action-btn primary" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>普通攻击</span><small>命中 ' + hitNormal + '% · 当前瞄准：' + esc(combatRuntime.aim === 'random' ? '随机部位' : combatRuntime.aim) + '</small></button>' +
-      '<button type="button" class="battle-action-btn power" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>重击</span><small>命中 ' + hitPower + '% · 伤害 ×1.5</small></button>' +
+    var actionSkillName = b.player.weaponSkillName || '武术';
+    var actionSkillValue = actionSkillName === '武术' ? b.player.skills['武术'] : b.player.skills['武器技能'];
+    var actionSkillNumber = Number(actionSkillValue);
+    if (!Number.isFinite(actionSkillNumber)) actionSkillNumber = 0;
+    var actionSkillText = actionSkillName + ' ' + (Math.round(actionSkillNumber * 100) / 100);
+    var actionTip = '当前武器技能：' + actionSkillText + '。普通攻击/重击是通用出力方式；伤害与武器经验使用该武器技能，命中率使用近战攻击。';
+    var actionBtns = '<button type="button" class="battle-action-btn primary" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>' + esc(actionSkillName) + '攻击</span><small>普通攻击 · 命中 ' + hitNormal + '% · 当前瞄准：' + esc(combatRuntime.aim === 'random' ? '随机部位' : combatRuntime.aim) + ' · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
+      '<button type="button" class="battle-action-btn power" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>' + esc(actionSkillName) + '重击</span><small>重击 · 命中 ' + hitPower + '% · 伤害 ×1.5 · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
       '<button type="button" class="battle-action-btn flee" onclick="ST.ui.combatAction(\'flee\')"' + disabled + '><span>撤离</span><small>成功率 ' + flee + '% · 失败会让对手白打一轮</small></button>';
     var logs = b.log.slice(-14).map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('');
     var hint = '<div class="battle-tip route">本次命中判定：你的 <b>' + esc(hitDetail.attackSkill) + ' ' + esc(hitDetail.attackValue) + '</b> 对敌方 <b>' + esc(hitDetail.defenseSkill) + ' ' + esc(hitDetail.defenseValue) + '</b>。' +
       (hitDetail.defenderUnarmed ? '目标徒手，只能用躲闪。' : '目标持械，只能用近战防御格挡，不会用躲闪。') +
-      ' 同级基础格挡 ' + Math.round(hitDetail.blockChance * 100) + '%，叠加瞄准/武器等修正后最终命中 ' + hitNormal + '%。</div>';
+      ' 同级基础格挡 ' + Math.round(hitDetail.blockChance * 100) + '%，叠加瞄准/武器等修正后最终命中 ' + hitNormal + '%。 ' +
+      '<span class="battle-weapon-route">当前武器伤害技能：<b>' + esc(actionSkillName) + ' ' + esc(Math.round(actionSkillNumber * 100) / 100) + '</b>；普通攻击 / 重击都会用该技能计算伤害并增加其经验，命中率则按上面的近战攻击判定。</span></div>';
     var partyHtml = renderBattleUnitCard(b.player, 'player', b);
     if (b.ally) partyHtml = '<div class="battle-party">' + partyHtml + renderBattleUnitCard(b.ally, 'ally', b) + '</div>';
     var fieldHtml = '<div class="battle-field' + (b.ally ? ' battle-field-team' : '') + '">' + partyHtml + '<div class="battle-vs">VS</div>' + renderBattleUnitCard(b.enemy, 'enemy', b) + '</div>';

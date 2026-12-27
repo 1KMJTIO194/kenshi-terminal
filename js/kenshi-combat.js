@@ -392,7 +392,9 @@
       return;
     }
     var before = result.before, after = result.after, status = result.afterStatus;
-    var breakdown = '〔伤害拆分：初始 ' + round1(result.raw) + '（切割 ' + round1(result.rawCut) + ' + 钝击 ' + round1(result.rawBlunt) + '，主伤害 ' + result.main + '）→ 护甲后 切割 ' + round1(result.armorCut) + ' + 钝击 ' + round1(result.armorBlunt) + '（其中护甲转化钝击 ' + round1(result.extraStun) + '）→ 韧性 ×' + round1(result.toughnessFactor) + ' · 全局 ×' + result.globalMultiplier + ' → ' + result.damage + '〕';
+    var damageSkillName = attacker.weaponSkillName || (isUnarmedUnit(attacker) ? '武术' : '武器技能');
+    var damageSkillValue = isUnarmedUnit(attacker) ? num(attacker.skills['武术'], 1) : num(attacker.skills['武器技能'], num(attacker.skills['近战攻击'], 1));
+    var breakdown = '〔伤害拆分：初始 ' + round1(result.raw) + '（切割 ' + round1(result.rawCut) + ' + 钝击 ' + round1(result.rawBlunt) + '，主伤害 ' + result.main + '）→ 护甲后 切割 ' + round1(result.armorCut) + ' + 钝击 ' + round1(result.armorBlunt) + '（其中护甲转化钝击 ' + round1(result.extraStun) + '）→ 韧性 ×' + round1(result.toughnessFactor) + ' · 全局 ×' + result.globalMultiplier + ' → ' + result.damage + '〕 · 本次伤害使用武器技能：' + damageSkillName + ' ' + (Math.round(damageSkillValue * 100) / 100) + '（伤害计算读取该技能）';
     addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '），造成 ' + result.damage + ' 点伤害。' + part + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, { part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id });
   }
 

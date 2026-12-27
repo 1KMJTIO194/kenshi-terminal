@@ -1339,3 +1339,6 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .location-env-action:hover { border-color: var(--accent); color: #ffe1a9; }
 .location-env-action b { display: block; color: #e7cc9e; font-weight: 500; }
 .encounter-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border: 1px solid #9f5b4b; border-radius: 2px; color: #f0b09b; font-family: var(--mono); font-size: .61rem; }
+
+.battle-weapon-route { display: block; margin-top: 5px; padding-top: 5px; border-top: 1px dotted var(--border-dim); color: #d8bc89; }
+.battle-weapon-route b { color: #ffd796; }

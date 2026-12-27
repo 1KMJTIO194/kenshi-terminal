@@ -1,0 +1,75 @@
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const C = require(path.join(root, 'js', 'kenshi-combat.js'));
+const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
+const Skills = require(path.join(root, 'js', 'kenshi-skills.js'));
+const YAML = require(path.join(root, 'js', 'kenshi-yaml.js'));
+const W = { window: {}, globalThis: {} };
+vm.runInNewContext(fs.readFileSync(path.join(root, 'js', 'kenshi-data.js'), 'utf8'), W);
+const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+const clone = x => JSON.parse(JSON.stringify(x));
+function setSkill(s, name, value) { const e = Skills.findSkill(s, name); assert.ok(e, 'skill exists: ' + name); e.value = value; e.xp = 0; }
+
+// Match the reported battle state: 绿原之子 with 九环刀·改装刀, overall combat stats 5/5/1 and 军刀 1.
+function reportedState() {
+  let s = Skills.migrateState(YAML.parse(W.window.KENSHI_INITVAR_YAML));
+  s['角色信息']['种族'] = '绿原之子';
+  for (const a of ['力量', '敏捷', '韧性', '感知', '智力', '魅力']) setSkill(s, a, 1);
+  for (const k of ['近战攻击', '近战防御', '闪避', '武术']) setSkill(s, k, k === '近战攻击' || k === '近战防御' ? 5 : 1);
+  setSkill(s, '军刀', 1); setSkill(s, '奔跑', 1); setSkill(s, '游泳', 1);
+  s['装备状态']['武器']['主武器'] = '九环刀 · 改装刀';
+  s['装备状态']['武器']['当前使用'] = '九环刀 · 改装刀';
+  s['生命状态']['饱食度'] = '250.0/250.0'; s['生命状态']['营养状态'] = '正常';
+  return s;
+}
+const s = reportedState(), unit = C.unitFromState(s), w = D.getWeapon('九环刀 · 改装刀');
+assert.strictEqual(unit.weaponName, '九环刀 · 改装刀');
+assert.strictEqual(unit.weaponSkillName, '军刀', 'Ringed Sabre is correctly routed to the Sabre/军刀 skill');
+assert.strictEqual(unit.skills['武器技能'], 1);
+assert.strictEqual(unit.skills['近战攻击'], 5);
+assert.strictEqual(unit.skills['近战防御'], 5);
+assert.strictEqual(unit.skills['闪避'], 1);
+assert.strictEqual(D.getWeapon('九环刀 · 改装刀').id, 'ringed-sabre--refitted-blade');
+assert.strictEqual(D.getWeapon('九环刀 · 改装刀').damage, 0.908);
+assert.strictEqual(D.getWeapon('九环刀 · 改装刀').attackBonus, -2);
+
+// Weapon skill is really read by damage, while the accuracy roll stays on 近战攻击 exactly as the UI says.
+const raw1 = C.rawDamageParts(unit, w).raw;
+let s2 = clone(s); setSkill(s2, '军刀', 0); const unit0 = C.unitFromState(s2); const raw0 = C.rawDamageParts(unit0, w).raw;
+assert.ok(raw1 > raw0, 'higher 军刀 skill increases raw damage: ' + raw1 + ' > ' + raw0);
+let sHigh = clone(s); setSkill(sHigh, '军刀', 100); const uHigh = C.unitFromState(sHigh);
+const b1 = C.createBattle(s, 'hungry_bandit', { seed: 940246 }), bHigh = C.createBattle(sHigh, 'hungry_bandit', { seed: 940246 });
+const hit1 = C.hitChanceDetails(b1, 'player', 'enemy', { aim: 'random' });
+const hitHigh = C.hitChanceDetails(bHigh, 'player', 'enemy', { aim: 'random' });
+assert.strictEqual(hit1.attackSkill, '近战攻击'); assert.strictEqual(hit1.attackValue, 5);
+assert.ok(Math.abs(hit1.chance - hitHigh.chance) < 1e-12, 'only accuracy 近战攻击 drives hit chance; 军刀 controls damage, not accuracy');
+let hitBattle = b1, hitLogged = null;
+for (let i = 0; i < 20 && hitBattle.status === 'active' && !hitLogged; i++) {
+  hitBattle = C.playerAction(hitBattle, 'attack', 'random');
+  hitLogged = hitBattle.log.filter(e => e.actor === 'player' && e.hit && e.text.includes('本次伤害使用武器技能：军刀 1')).slice(-1)[0] || null;
+}
+assert.ok(hitLogged, 'actual hit log reports which weapon skill was used for damage');
+assert.ok(C.formatReport(hitBattle).includes('本次伤害使用武器技能：军刀 1'));
+// A different weapon switches the active skill name/value immediately (same state, weapon slot changed).
+let katana = clone(s); katana['装备状态']['武器']['主武器'] = '武士刀 · 开顿废品大师2'; katana['装备状态']['武器']['当前使用'] = '武士刀 · 开顿废品大师2'; setSkill(katana, '武士刀', 7);
+const ku = C.unitFromState(katana);
+assert.strictEqual(ku.weaponSkillName, '武士刀'); assert.strictEqual(ku.skills['武器技能'], 7);
+
+// UI now labels universal attack/power actions with the active weapon skill and explains the split.
+for (const fragment of ["var actionSkillName = b.player.weaponSkillName || '武术';", "<span>' + esc(actionSkillName) + '攻击</span>", "<span>' + esc(actionSkillName) + '重击</span>", '普通攻击 · 命中 ', '重击 · 命中 ', '当前武器伤害技能：', '命中率则按上面的近战攻击判定']) {
+  assert.ok(app.includes(fragment), 'UI wiring missing: ' + fragment);
+}
+assert.ok(app.includes('武器技能 ') && app.includes(' 计入伤害/XP'), 'attack buttons visibly include the active weapon skill name/value');
+assert.ok(app.includes("var actionTip = '当前武器技能：' + actionSkillText"), 'action buttons include explanation tooltip');
+assert.ok(css.includes('.battle-weapon-route'), 'weapon route explanation style exists');
+// Fix old zero-HP UI assumptions: below-max disabled only; exact -100 remains aimable/targetable.
+assert.ok(app.includes("var tone = C.isPartDisabled(unit, part) ? 'broken'"), 'battle limb card uses strict disabled rule');
+assert.ok(app.includes("disabled = k !== 'random' && (!b.enemy.limbs[k] || C.isPartDisabled(b.enemy, k))"), 'aim buttons no longer mark usable negative limbs as destroyed');
+assert.ok(!app.includes('limb.value <= 0 ? \'broken\''));
+console.log('BATTLE WEAPON-SKILL UI / ACTION-LABEL TESTS PASSED!');
+console.log(' - reported 九环刀·改装刀 case: weapon category=军刀, value=1 used in raw damage/log; accuracy uses 近战攻击5; other-weapon switch verified');
+console.log(' - buttons now show 军刀攻击/军刀重击 with weapon skill in sublabel/tooltip; universal 普通/重击 is explained; negative-HP aim-button stale logic fixed');
