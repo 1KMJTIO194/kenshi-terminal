@@ -4,9 +4,9 @@
    伤害公式是本项目的简化原型规则，不是原版 Kenshi 的精确公式。
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'), require('./kenshi-nutrition.js'), require('./kenshi-item-meta.js'), require('./kenshi-injury.js'));
-  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale, root.KenshiNutrition, root.KenshiItemMeta, root.KenshiInjury);
-})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks, Locale, Nutrition, ItemMeta, Injury) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-skills.js'), require('./kenshi-limbs.js'), require('./kenshi-backpacks.js'), require('./kenshi-locale.js'), require('./kenshi-nutrition.js'), require('./kenshi-item-meta.js'), require('./kenshi-injury.js'), require('./kenshi-weapon-moves.js'));
+  else root.KenshiCombat = factory(root.KenshiCombatData, root.KenshiSkills, root.KenshiLimbs, root.KenshiBackpacks, root.KenshiLocale, root.KenshiNutrition, root.KenshiItemMeta, root.KenshiInjury, root.KenshiWeaponMoves);
+})(typeof self !== 'undefined' ? self : this, function(Data, Skills, Limbs, Backpacks, Locale, Nutrition, ItemMeta, Injury, WeaponMoves) {
   'use strict';
   if (!Data) throw new Error('KenshiCombat requires KenshiCombatData');
 
@@ -388,12 +388,13 @@
 
   function damageResistanceFor(toughness) { return clamp(-0.65 + TUNING.toughnessResistSlope * num(toughness, 1), -0.65, 0.65); }
 
-  function damageFor(battle, attacker, defender, part, power) {
+  function damageFor(battle, attacker, defender, part, power, damageScale) {
     var weapon = weaponRecordOf(attacker);
     var shares = weaponShares(weapon);
     var parts = rawDamageParts(attacker, weapon);
     var multiplier = 1;
     if (power) multiplier *= TUNING.powerMultiplier;
+    if (damageScale !== undefined && damageScale !== null && Number.isFinite(Number(damageScale))) multiplier *= Number(damageScale);
     multiplier *= (1 - TUNING.damageVariance / 2) + nextRandom(battle) * TUNING.damageVariance;
     var rawCut = parts.cut * multiplier, rawBlunt = parts.blunt * multiplier;
     var afterArmor = armorDamageParts(defender, part, rawCut, rawBlunt, weapon);
@@ -412,7 +413,7 @@
 
   function displayPart(unit, part) { return (unit && unit.partLabels && unit.partLabels[part]) || part; }
 
-  function logAttack(battle, actorId, defender, part, hit, chance, result, power) {
+  function logAttack(battle, actorId, defender, part, hit, chance, result, power, moveInfo) {
     var attacker = battle[actorId];
     var actorLabel = actorId === 'player' ? '你' : attacker.name;
     var animalAttacker = attacker.animal === true;
@@ -425,17 +426,20 @@
     var attackSkillValue = num(attacker.skills[attackSkillName], 1);
     var defenseSkillValue = num(defender.skills[defenseSkillKey], 1);
     var skillRoute = attackSkillName + ' ' + (Math.round(attackSkillValue * 100) / 100) + ' 对 ' + defenseSkillName + ' ' + (Math.round(defenseSkillValue * 100) / 100);
+    var moveMeta = moveInfo && moveInfo.name ? moveInfo : null;
+    var moveLead = actorLabel + (moveMeta && !animalAttacker ? '使出「' + moveMeta.name + '」' + (moveMeta.strikeCount > 1 ? '第' + moveMeta.strikeIndex + '/' + moveMeta.strikeCount + '段' : '') + '，' : '');
+    var extraMove = moveMeta ? { moveName: moveMeta.name, strikeIndex: moveMeta.strikeIndex, strikeCount: moveMeta.strikeCount, moveCoefficient: moveMeta.coefficient } : {};
     var verb = animalAttacker ? (power ? '猛扑重击' : '扑咬') : (power ? '蓄力重击' : '挥动');
     if (!hit) {
       var defenseWord = defenseSkillName === '躲闪' ? '被躲闪' : '被近战防御格挡';
-      addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：' + defenseWord + '（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '）。', { part: part, hit: false, blocked: true, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, attacker: actorId, defender: defender.id });
+      addLog(battle, actorId, power ? 'power' : 'attack', moveLead + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：' + defenseWord + '（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '）。', Object.assign({ part: part, hit: false, blocked: true, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, attacker: actorId, defender: defender.id }, extraMove));
       return;
     }
     var before = result.before, after = result.after, status = result.afterStatus;
     var damageSkillName = attacker.weaponSkillName || (isUnarmedUnit(attacker) ? '武术' : '武器技能');
     var damageSkillValue = isUnarmedUnit(attacker) ? num(attacker.skills['武术'], 1) : num(attacker.skills['武器技能'], num(attacker.skills['近战攻击'], 1));
     var breakdown = '〔伤害拆分：初始 ' + round1(result.raw) + '（切割 ' + round1(result.rawCut) + ' + 钝击 ' + round1(result.rawBlunt) + '，主伤害 ' + result.main + '）→ 护甲后 切割 ' + round1(result.armorCut) + ' + 钝击 ' + round1(result.armorBlunt) + '（其中护甲转化钝击 ' + round1(result.extraStun) + '）→ 韧性 ×' + round1(result.toughnessFactor) + ' · 全局 ×' + result.globalMultiplier + ' → ' + result.damage + '〕 · 本次伤害使用武器技能：' + damageSkillName + ' ' + (Math.round(damageSkillValue * 100) / 100) + '（伤害计算读取该技能）';
-    addLog(battle, actorId, power ? 'power' : 'attack', actorLabel + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '），造成 ' + result.damage + ' 点伤害。' + displayPart(defender, part) + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, { part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id });
+    addLog(battle, actorId, power ? 'power' : 'attack', moveLead + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '），造成 ' + result.damage + ' 点伤害。' + displayPart(defender, part) + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, Object.assign({ part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id }, extraMove));
   }
 
   function resolveAttack(battle, attackerId, aim, power, targetId) {
@@ -487,6 +491,58 @@
     }
   }
 
+  /**
+   * v0.34: explicitly selected armed move. Every listed damage entry is one independent
+   * strike: own hit roll, own damage variance, armour/toughness pipeline, same chosen aim.
+   * Coefficients are the transcribed source percentages (100 -> x1.00, [80,60] -> two
+   * strikes x0.80 and x0.60). Legacy playerAction('attack'/'power') stays untouched.
+   * 1v1 only: rangeBonus and maxTargets are preserved as reference metadata, not applied.
+   */
+  function resolveMoveAttack(battle, attackerId, move, targetId, aim) {
+    var attacker = battle[attackerId];
+    var defender = battle[targetId];
+    if (!attacker || !defender || attacker.defeated || defender.defeated || battle.status !== 'active') return;
+    var strikes = Array.isArray(move.damage) && move.damage.length ? move.damage : [100];
+    for (var si = 0; si < strikes.length; si++) {
+      if (attacker.defeated || defender.defeated || battle.status !== 'active') break;
+      var aimPart = (aim && aim !== 'random') ? aim : 'random';
+      if (aimPart !== 'random' && (!defender.limbs[aimPart] || isPartDisabled(defender, aimPart))) aimPart = 'random';
+      var chance = hitChanceFor(battle, attackerId, targetId, { aim: aimPart, power: false });
+      var hit = nextRandom(battle) <= chance;
+      var part = choosePart(battle, defender, aimPart);
+      var coeff = Number(strikes[si]);
+      if (!Number.isFinite(coeff) || coeff <= 0) throw new Error('招式伤害倍率无效：' + move.name);
+      var meta = { name: move.name, strikeIndex: si + 1, strikeCount: strikes.length, coefficient: coeff };
+      if (!hit) { logAttack(battle, attackerId, defender, part, false, chance, null, false, meta); continue; }
+      var limb = defender.limbs[part], before = limb.value;
+      var result = damageFor(battle, attacker, defender, part, false, coeff / 100);
+      limb.value = before - result.damage;
+      limb.status = getLimbStatus(limb.value, limb.max, part, defender.attributes && defender.attributes['韧性']);
+      syncInjuryStats(defender);
+      result.before = before; result.after = limb.value; result.afterStatus = limb.status;
+      logAttack(battle, attackerId, defender, part, true, chance, result, false, meta);
+      var reachedNegativeMax = before >= -Math.max(1, num(limb.max, 100)) && limb.value < -Math.max(1, num(limb.max, 100));
+      if (reachedNegativeMax) {
+        var who = defenderIdLabel(targetId, defender, attackerId);
+        if (VITAL_PARTS.indexOf(part) !== -1) addLog(battle, attackerId, 'death', who + displayPart(defender, part) + '跌至 ' + limb.value + '（跌破 −' + limb.max + '），当场死亡。', { part: part, moveName: move.name, strikeIndex: si + 1 });
+        else addLog(battle, attackerId, 'down', who + displayPart(defender, part) + '跌至 ' + limb.value + '（跌破 −' + limb.max + '），成为断肢并失去机能。', { part: part, moveName: move.name, strikeIndex: si + 1 });
+      }
+      if (isDefeated(defender)) {
+        defender.defeated = true;
+        if (isDead(defender)) defender.dead = true;
+        if (targetId === 'enemy') {
+          battle.status = 'victory'; battle.turn = 'ended'; battle.lethal = isDead(defender); battle.lethalTarget = isDead(defender) ? 'enemy' : '';
+          addLog(battle, 'player', 'victory', defender.name + (isDead(defender) ? '当场死亡。你赢下了这场试炼。' : '倒下了。你赢下了这场试炼。'));
+        } else if (targetId === 'player') {
+          battle.status = 'defeat'; battle.turn = 'ended'; battle.lethal = isDead(defender); battle.lethalTarget = isDead(defender) ? 'player' : '';
+          addLog(battle, 'enemy', 'defeat', isDead(defender) ? '你的重要部位跌破负生命上限，当场死亡。' : '你眼前一黑，倒在了地上。');
+        } else if (targetId === 'ally') addLog(battle, 'system', 'ally-down', defender.name + '倒下了，无法继续助战。');
+        break;
+      }
+    }
+  }
+  function defenderIdLabel(id, defender, attackerId) { return id === 'player' ? '你的' : defender.name + '的'; }
+
   function fleeChanceFor(battle) {
     var p = battle.player, e = battle.enemy;
     var chance = 0.5 + (num(p.skills['奔跑'], 1) - num(e.skills['奔跑'], 1)) * 0.02 + (num(p.attributes['敏捷'], 1) - num(e.attributes['敏捷'], 1)) * 0.012;
@@ -504,6 +560,13 @@
     return false;
   }
 
+  /** Extra official moves beyond basic/heavy (katana downward double slash; polearm heavy swing). */
+  function aiExtraMoves(unit) {
+    if (!WeaponMoves || !unit || unit.animal) return [];
+    var table = WeaponMoves.forSkill(unit.weaponSkillName || '武术');
+    if (!table || table.moves.length <= 2) return [];
+    return table.moves.filter(function(m) { return m.name !== table.basic && m.name !== table.heavy; });
+  }
   function enemyTurn(battle) {
     var e = battle.enemy, p = battle.player;
     if (!e || e.defeated || battle.status !== 'active') return;
@@ -512,6 +575,15 @@
     var aim = ai.aim || 'random';
     var targetId = 'player';
     if (battle.ally && !battle.ally.defeated && nextRandom(battle) < 0.45) targetId = 'ally';
+    if (power) {
+      var extras = aiExtraMoves(e);
+      if (extras.length) {
+        // Half of the old heavy-action triggers pick the category's additional official move;
+        // the other half keeps the legacy heavy local balance (×powerMultiplier).
+        var pick = Math.floor(nextRandom(battle) * (extras.length + 1));
+        if (pick < extras.length) { resolveMoveAttack(battle, 'enemy', extras[pick], targetId, aim); return; }
+      }
+    }
     resolveAttack(battle, 'enemy', aim, power, targetId);
   }
 
@@ -523,15 +595,34 @@
     var ai = a.ai || {};
     var power = nextRandom(battle) < num(ai.heavyChance, 0) * 0.5;
     var aim = nextRandom(battle) < 0.65 ? '躯干' : 'random';
+    if (power) {
+      var extras = aiExtraMoves(a);
+      if (extras.length) {
+        var pick = Math.floor(nextRandom(battle) * (extras.length + 1));
+        if (pick < extras.length) { resolveMoveAttack(battle, 'ally', extras[pick], 'enemy', aim); return; }
+      }
+    }
     resolveAttack(battle, 'ally', aim, power, 'enemy');
+  }
+
+  function moveForExplicitAction(unit, action) {
+    if (!unit || typeof action !== 'string' || action.indexOf('move:') !== 0 || !WeaponMoves) return null;
+    var name = action.slice(5);
+    var table = WeaponMoves.forSkill(unit.weaponSkillName || '武术');
+    if (!table) return null;
+    for (var i = 0; i < table.moves.length; i++) if (table.moves[i].name === name) return clone(table.moves[i]);
+    return null;
   }
 
   function playerAction(inputBattle, action, aim) {
     if (!inputBattle || inputBattle.status !== 'active') return clone(inputBattle);
-    if (['attack', 'power', 'flee'].indexOf(action) === -1) return clone(inputBattle);
+    var selectedMove = moveForExplicitAction(inputBattle.player, action);
+    if (['attack', 'power', 'flee'].indexOf(action) === -1 && !selectedMove) return clone(inputBattle);
     var b = clone(inputBattle);
     b.roundsPlayed = num(b.roundsPlayed, 0) + 1;
-    if (action === 'attack' || action === 'power') {
+    if (selectedMove) {
+      resolveMoveAttack(b, 'player', selectedMove, 'enemy', aim || 'random');
+    } else if (action === 'attack' || action === 'power') {
       resolveAttack(b, 'player', aim || 'random', action === 'power');
     } else if (action === 'flee') {
       attemptFlee(b);

@@ -8,11 +8,14 @@
    moves have required skill range -100~999 and max weight 999, i.e. they are available
    from the start for every character able to use that weapon class.
 
-   This module is a read-only reference table for names/tooltips; current combat keeps
-   its simplified generic normal/power mathematics. Mapping display:
-     普通攻击 -> the category's listed base move (左砍 or 重挥)
-     重击     -> 重下劈 (all six categories list this move); the prototype's ×1.5 power
-                 multiplier remains a local balance rule, not a claim from this file.
+   This module is the source-move registry used by combat. Since v0.34 all listed armed
+   moves are selectable player actions and use their listed damage arrays:
+     [100]    -> one strike at ×1.00 raw damage
+     [80,60]  -> two independent strikes at ×0.80 and ×0.60 (向下二连斩)
+   Each strike rolls hit/dodge separately and goes through armour/toughness/XP.
+   rangeBonus and maxTargets remain reference-only metadata in this 1v1 prototype.
+   The legacy API action 'power' still keeps its old local ×1.5 balance multiplier for
+   old callers and two-move NPC AI; explicit armed move buttons never use that multiplier.
    Full move sets are shown so the UI never invents a "军刀攻击" move name.
    ================================================================================= */
 (function(root, factory) {

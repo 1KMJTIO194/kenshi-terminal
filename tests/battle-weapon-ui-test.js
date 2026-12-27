@@ -86,11 +86,11 @@ assert.strictEqual(D.getWeapon('九环刀 · 改装刀').slug, 'ringed-sabre');
 assert.strictEqual(D.getWeapon('环首直刃刀 · 改装刀').slug, 'short-cleaver');
 
 // UI labels use official move names from the source file, with weapon skill in the sublabel/tooltip.
-for (const fragment of ["var actionSkillName = b.player.weaponSkillName || '武术';", 'window.KenshiWeaponMoves.forSkill(actionSkillName)', "esc(moveLabels.basic)", "esc(moveLabels.heavy)", ' · 普通攻击 · 命中 ', ' · 重击 · 命中 ', '当前武器伤害技能：', '命中率则按上面的近战攻击判定', 'battle-move-list']) {
+for (const fragment of ["var actionSkillName = b.player.weaponSkillName || '武术';", 'window.KenshiWeaponMoves.forSkill(actionSkillName)', "esc(moveLabels.basic)", "esc(moveLabels.heavy)", "weaponMoveRef.moves.map(function(m, mi)", "onclick=\"ST.ui.combatAction(\\'move:' + escJsStr(m.name)", '官方倍率 ', '段独立命中', '每段命中 ', '每个招式都是独立按钮', '多段招式的每一段分别判定命中、护甲、伤害与XP', '射程加成/最多目标数在1v1原型中不结算', '本地普通攻击', '本地重击原型', '当前武器伤害技能：', '命中率则按上面的近战攻击判定', 'battle-move-list']) {
   assert.ok(app.includes(fragment), 'UI wiring missing: ' + fragment);
 }
 assert.ok(app.includes('武器技能 ') && app.includes(' 计入伤害/XP'), 'attack buttons visibly include the active weapon skill name/value');
-assert.ok(app.includes("var actionTip = '当前武器技能：' + actionSkillText"), 'action buttons include explanation tooltip');
+assert.ok(app.includes("var actionTip = '当前武器技能：' + actionSkillText") && app.includes("var legacyTip = '当前武术：'"), 'armed move buttons and unarmed fallback include explanation tooltips');
 assert.ok(css.includes('.battle-weapon-route'), 'weapon route explanation style exists');
 // Fix old zero-HP UI assumptions: below-max disabled only; exact -100 remains aimable/targetable.
 assert.ok(app.includes("var tone = C.isPartDisabled(unit, part) ? 'broken'"), 'battle limb card uses strict disabled rule');
@@ -102,5 +102,5 @@ assert.ok(app.includes('L && L.weaponBaseName ? L.weaponBaseName(rec)') && app.i
 assert.ok(app.includes('function getWeaponCatalogMeta()') && app.includes("raw.indexOf('均为副手单手') !== -1"));
 console.log('BATTLE WEAPON-SKILL UI / ACTION-LABEL TESTS PASSED!');
 console.log(' - reported 九环刀·改装刀 case: weapon category=军刀, value=1 used in raw damage/log; accuracy uses 近战攻击5; other-weapon switch verified');
-console.log(' - 武器技能.txt move table transcribed: 武士刀3招, 军刀2招, 砍刀/重型/钝器2招, 长柄刀3招; buttons show official 左砍/重下劈 etc. with weapon skill in sublabel/tooltip');
+console.log(' - v0.34: all armed move buttons use official names/coefficients; katana 3 moves, polearm 3 moves; 向下二连斩 displays 2段独立命中; range/max-targets remain explicitly 1v1-only metadata');
 console.log(' - official names 月刃刀/圣骑士十字 localized with old names kept as aliases; two listed unique heavy slugs mapped; negative-HP aim-button stale logic fixed');

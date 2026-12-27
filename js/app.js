@@ -2999,26 +2999,37 @@
     var actionSkillText = actionSkillName + ' ' + (Math.round(actionSkillNumber * 100) / 100);
     var weaponMoveRef = window.KenshiWeaponMoves ? window.KenshiWeaponMoves.forSkill(actionSkillName) : null;
     var moveLabels = window.KenshiWeaponMoves ? window.KenshiWeaponMoves.labels(actionSkillName) : { basic: actionSkillName + '攻击', heavy: actionSkillName + '重击' };
-    var actionTip = '当前武器技能：' + actionSkillText + '。普通攻击显示招式「' + moveLabels.basic + '」，重击显示招式「' + moveLabels.heavy + '」；伤害与武器经验使用该武器技能，命中率使用近战攻击。';
-    var actionBtns = '<button type="button" class="battle-action-btn primary" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>' + esc(moveLabels.basic) + '</span><small>' + esc(actionSkillName) + ' · 普通攻击 · 命中 ' + hitNormal + '% · 当前瞄准：' + esc(displayAim(combatRuntime.aim)) + ' · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
-      '<button type="button" class="battle-action-btn power" title="' + esc(actionTip) + '" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>' + esc(moveLabels.heavy) + '</span><small>' + esc(actionSkillName) + ' · 重击 · 命中 ' + hitPower + '% · 伤害 ×1.5 · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
-      '<button type="button" class="battle-action-btn flee" onclick="ST.ui.combatAction(\'flee\')"' + disabled + '><span>撤离</span><small>成功率 ' + flee + '% · 失败会让对手白打一轮</small></button>';
+    var actionTip = '当前武器技能：' + actionSkillText + '。每个招式只用该类武器技能计算伤害与该技能经验；命中率使用近战攻击。';
+    var actionButtonsHtml = '';
+    if (weaponMoveRef) {
+      actionButtonsHtml = weaponMoveRef.moves.map(function(m, mi) {
+        var coeffText = m.damage.map(function(v) { return v + '%'; }).join(' + ');
+        var extraNote = (m.damage.length > 1 ? m.damage.length + '段，每段独立命中/结算护甲与伤害；' : '') + '表列射程加成 +' + m.rangeBonus + '、最多 ' + m.maxTargets + ' 目标（本地1v1只结算当前单个目标，不应用这两个字段）。';
+        var tip = '当前武器技能：' + actionSkillText + '。官方招式「' + m.name + '」：' + (m.description || '') + ' 伤害倍率 ' + coeffText + '。' + extraNote;
+        return '<button type="button" class="battle-action-btn move-btn ' + (mi === 0 ? 'primary' : 'power') + '" title="' + esc(tip) + '" onclick="ST.ui.combatAction(\'move:' + escJsStr(m.name) + '\')"' + disabled + '><span>' + esc(m.name) + '</span><small>' + esc(actionSkillName) + ' · 官方倍率 ' + esc(coeffText) + (m.damage.length > 1 ? '（' + m.damage.length + '段独立命中）' : '') + ' · 每段命中 ' + hitNormal + '% · 当前瞄准：' + esc(displayAim(combatRuntime.aim)) + ' · 武器技能 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>';
+      }).join('');
+    } else {
+      var legacyTip = '当前武术：' + actionSkillText + '。徒手招式表未收录，仍使用本地普通攻击 / 重击原型；伤害与经验使用武术，命中率使用近战攻击。';
+      actionButtonsHtml = '<button type="button" class="battle-action-btn primary" title="' + esc(legacyTip) + '" onclick="ST.ui.combatAction(\'attack\')"' + disabled + '><span>' + esc(moveLabels.basic) + '</span><small>' + esc(actionSkillName) + ' · 本地普通攻击 · 命中 ' + hitNormal + '% · 当前瞄准：' + esc(displayAim(combatRuntime.aim)) + ' · 武术 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>' +
+        '<button type="button" class="battle-action-btn power" title="' + esc(legacyTip) + '" onclick="ST.ui.combatAction(\'power\')"' + disabled + '><span>' + esc(moveLabels.heavy) + '</span><small>' + esc(actionSkillName) + ' · 本地重击原型 · 命中 ' + hitPower + '% · 伤害 ×1.5 · 武术 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>';
+    }
+    var actionBtns = actionButtonsHtml + '<button type="button" class="battle-action-btn flee" onclick="ST.ui.combatAction(\'flee\')"' + disabled + '><span>撤离</span><small>成功率 ' + flee + '% · 失败会让对手白打一轮</small></button>';
     var moveListHtml = '';
     if (weaponMoveRef) {
-      moveListHtml = '<span class="battle-move-list">《武器技能》' + esc(actionSkillName) + '招式：' + weaponMoveRef.moves.map(function(m) { return '<b title="' + esc(m.description || m.name) + '">' + esc(m.name) + '</b><small>' + esc(m.damage.join('+')) + '%</small>'; }).join('、') + '（所需技能 ' + esc(weaponMoveRef.moves[0].requiredSkill) + '，均无解锁等级门槛）。本原型当前用「' + esc(moveLabels.basic) + '」显示普通攻击、用「' + esc(moveLabels.heavy) + '」显示重击；尚未逐招结算多段伤害/范围/最大打击数。</span>';
+      moveListHtml = '<span class="battle-move-list">《武器技能》' + esc(actionSkillName) + '已收录招式：' + weaponMoveRef.moves.map(function(m) { return '<b title="' + esc(m.description || m.name) + '">' + esc(m.name) + '</b><small>' + esc(m.damage.join('+')) + '%</small>'; }).join('、') + '（所需技能 ' + esc(weaponMoveRef.moves[0].requiredSkill) + '，均无解锁等级门槛）。上方每个招式都是独立按钮；多段招式的每一段分别判定命中、护甲、伤害与XP。射程加成/最多目标数在1v1原型中不结算。</span>';
     }
     var logs = b.log.slice(-14).map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('');
     var hint = '<div class="battle-tip route">本次命中判定：你的 <b>' + esc(hitDetail.attackSkill) + ' ' + esc(hitDetail.attackValue) + '</b> 对敌方 <b>' + esc(hitDetail.defenseSkill) + ' ' + esc(hitDetail.defenseValue) + '</b>。' +
       (hitDetail.defenderUnarmed ? '目标徒手，只能用躲闪。' : '目标持械，只能用近战防御格挡，不会用躲闪。') +
       ' 同级基础格挡 ' + Math.round(hitDetail.blockChance * 100) + '%，叠加瞄准/武器等修正后最终命中 ' + hitNormal + '%。 ' +
-      '<span class="battle-weapon-route">当前武器伤害技能：<b>' + esc(actionSkillName) + ' ' + esc(Math.round(actionSkillNumber * 100) / 100) + '</b>；普通攻击 / 重击都会用该技能计算伤害并增加其经验，命中率则按上面的近战攻击判定。' + moveListHtml + '</span></div>';
+      '<span class="battle-weapon-route">当前武器伤害技能：<b>' + esc(actionSkillName) + ' ' + esc(Math.round(actionSkillNumber * 100) / 100) + '</b>；所有可用武器招式都用该技能计算伤害并增加其经验，命中率则按上面的近战攻击判定。' + moveListHtml + '</span></div>';
     var partyHtml = renderBattleUnitCard(b.player, 'player', b);
     if (b.ally) partyHtml = '<div class="battle-party">' + partyHtml + renderBattleUnitCard(b.ally, 'ally', b) + '</div>';
     var fieldHtml = '<div class="battle-field' + (b.ally ? ' battle-field-team' : '') + '">' + partyHtml + '<div class="battle-vs">VS</div>' + renderBattleUnitCard(b.enemy, 'enemy', b) + '</div>';
     el.innerHTML = '<div class="battle-arena">' +
       '<div class="battle-arena-head"><div><span class="battle-round-label">ROUND ' + esc(b.round) + '</span><span class="battle-arena-subtitle">试炼场 · ' + esc(b.enemy.title || b.enemy.name) + '</span></div><span class="battle-arena-subtitle">战斗进行中 · 暂时无法操作其他页面</span></div>' +
       fieldHtml +
-      '<div class="battle-command-panel panel-card"><div class="battle-aim-label">瞄准部位 <span>（非随机瞄准会降低命中率；点击选择后使用普通攻击 / 重击）</span></div><div class="battle-aim-grid">' + aimBtns + '</div>' + hint + '<div class="battle-action-grid">' + actionBtns + '</div></div>' +
+      '<div class="battle-command-panel panel-card"><div class="battle-aim-label">瞄准部位 <span>（非随机瞄准会降低命中率；点击选择后使用下方任一武器招式）</span></div><div class="battle-aim-grid">' + aimBtns + '</div>' + hint + '<div class="battle-action-grid">' + actionBtns + '</div></div>' +
       '<div class="battle-log-panel panel-card"><div class="panel-title"><span>战斗日志</span><span class="mono" style="font-size:.68rem;color:var(--text-dim);">种子 ' + esc(String(b.seed).slice(-6)) + ' · 本地结算</span></div><div class="battle-log" id="battleLog">' + (logs || '<div class="battle-log-line system">战斗即将开始。</div>') + '</div></div>' +
       '</div>';
     var logEl = document.getElementById('battleLog'); if (logEl) logEl.scrollTop = logEl.scrollHeight;
