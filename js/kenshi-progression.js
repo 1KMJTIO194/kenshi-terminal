@@ -194,6 +194,24 @@
     return { ok: true, state: next, awards: awards, levelUps: levelUps, summary: summary };
   }
 
+  /**
+   * Apply one non-combat event using the same schema-v3 100-point bar and
+   * ((101 − continuous skill)/101)^2 decay. `coefficient` is the data-mined
+   * event multiplier relative to B (e.g. lockpick success 1.2, failure 0.24;
+   * assassination success 1.5, failure 4.5); raw value is B × coefficient.
+   */
+  function applyEventXp(inputState, skillName, coefficient, options) {
+    options = options || {};
+    var next = Skills.migrateState(inputState || {});
+    var race = (next['角色信息'] && next['角色信息']['种族']) || options.race || '';
+    var totals = {}, levelUps = [];
+    var coeff = num(coefficient, 0) * num(options.multiplier, 1);
+    var B = TUNING.xpBase * TUNING.xpScale;
+    addXp(next, skillName, B * coeff, race, totals, levelUps);
+    var awards = Object.keys(totals).map(function(skill) { return { skill: skill, amount: totals[skill] }; });
+    return { ok: true, state: next, awards: awards, levelUps: levelUps };
+  }
+
   return { VERSION: VERSION, TUNING: TUNING, levelMultiplier: levelMultiplier, relativeFactor: relativeFactor,
-    currentSkillValue: currentSkillValue, parseLoadRate: parseLoadRate, parseLoadFreedom: parseLoadFreedom, strengthCoefficient: strengthCoefficient, applyBattleXP: applyBattleXP };
+    currentSkillValue: currentSkillValue, parseLoadRate: parseLoadRate, parseLoadFreedom: parseLoadFreedom, strengthCoefficient: strengthCoefficient, applyBattleXP: applyBattleXP, applyEventXp: applyEventXp };
 });

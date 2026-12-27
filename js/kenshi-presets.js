@@ -32,7 +32,7 @@
       frequencyPenalty: 0,
       presencePenalty: 0,
       maxTokens: 4000,
-      loreBudget: 3000,
+      loreBudget: 12000,
       historyTurns: 12
     }, overrides || {});
   }

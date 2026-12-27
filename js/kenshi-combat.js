@@ -31,21 +31,49 @@
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
   function round1(v) { return Math.round(v * 10) / 10; }
   function partPct(limb) { var m = num(limb.max, 100); return m > 0 ? clamp(num(limb.value, 0) / m, 0, 1) : 0; }
-  function getLimbStatus(value, max) {
-    if (value <= 0) return '残废';
+  function vitalCollapseThreshold(toughness) { return -(10 + 0.75 * clamp(num(toughness, 50), 0, 100)); }
+  /**
+   * HP may go negative. Vital parts die only at -max; limbs are disabled only at -max.
+   * Vital parts drop unconscious at the toughness-based collapse threshold from the
+   * supplied guide: toughness 0 => -10, 50 => -47.5, 100 => -85.
+   * Natural missing limbs from character creation keep their explicit 残废 status at value 0.
+   */
+  function getLimbStatus(value, max, part, toughness) {
+    var m = Math.max(1, num(max, 100));
+    if (VITAL_PARTS.indexOf(part) !== -1) {
+      if (value <= -m) return '死亡';
+      if (value <= vitalCollapseThreshold(toughness)) return '昏迷';
+      if (value < 0) return '重伤';
+    } else if (part) {
+      if (value <= -m) return '残废';
+      if (value <= 0) return '重伤';
+    } else {
+      if (value <= -m) return '残废';
+      if (value <= 0) return '重伤';
+    }
     var ratio = max > 0 ? value / max : 0;
     if (ratio >= 0.75) return '正常';
     if (ratio >= 0.25) return '受伤';
     return '重伤';
   }
   function getLimb(unit, part) { return unit.limbs[part]; }
+  function isPartDisabled(unit, part) {
+    var l = unit && unit.limbs && unit.limbs[part]; if (!l) return true;
+    var m = Math.max(1, num(l.max, 100));
+    if (num(l.value, 0) <= -m) return true;
+    return num(l.value, 0) <= 0 && (l.status === '残废' || l.status === '残疾');
+  }
+  function isDead(unit) {
+    return !!(unit && unit.limbs && VITAL_PARTS.some(function(p) { var l = unit.limbs[p]; return !l || num(l.value, 0) <= -Math.max(1, num(l.max, 100)); }));
+  }
   function isDefeated(unit) {
     if (!unit || !unit.limbs) return true;
-    if (VITAL_PARTS.some(function(p) { return !unit.limbs[p] || unit.limbs[p].value <= 0; })) return true;
-    if (healthPercent(unit) <= TUNING.defeatHealthPercent) return true;
-    return ['左臂', '右臂', '左腿', '右腿'].every(function(p) { return !unit.limbs[p] || unit.limbs[p].value <= 0; });
+    if (isDead(unit)) return true;
+    var toughness = unit.attributes && unit.attributes['韧性'];
+    if (VITAL_PARTS.some(function(p) { return !unit.limbs[p] || unit.limbs[p].value <= vitalCollapseThreshold(toughness); })) return true;
+    return ['左臂', '右臂', '左腿', '右腿'].every(function(p) { return isPartDisabled(unit, p); });
   }
-  function freshLimb(value, max) { return { value: value, max: max, status: getLimbStatus(value, max) }; }
+  function freshLimb(value, max, part, toughness) { return { value: value, max: max, status: getLimbStatus(value, max, part, toughness) }; }
 
   function unitFromState(state) {
     if (!state || !state['角色信息'] || !state['身体部位状态']) throw new Error('当前没有可进入战斗的角色');
@@ -70,8 +98,10 @@
       var src = state['身体部位状态'][part];
       var fallback = raceDef.limbHp[i];
       var max = Math.max(1, num(src && src.max, fallback));
-      var value = clamp(num(src && src.value, max), 0, max);
-      limbs[part] = freshLimb(value, max);
+      var value = clamp(num(src && src.value, max), -max, max);
+      limbs[part] = freshLimb(value, max, part, attrs['韧性']);
+      // Character-creation missing limbs are stored as value 0 + status 残废; preserve that marker.
+      if (value <= 0 && src && (src.status === '残废' || src.status === '残疾')) limbs[part].status = src.status;
     });
     var eq = state['装备状态'] || {};
     var wpn = eq['武器'] || {};
@@ -96,7 +126,7 @@
     }
     var armors = [];
     var armorObj = eq['护甲'] || {};
-    ['头部', '上半身', '下半身', '鞋子', '腰部', '内衣', '内裤'].forEach(function(slot) {
+    (Data.ARMOR_SLOTS || ['头盔', '铠甲', '裤子', '衬衫', '鞋子']).forEach(function(slot) {
       var n = armorObj[slot];
       if (n && !/^无/.test(n) && Data.hasArmor(n)) armors.push(n);
     });
@@ -114,11 +144,14 @@
     if (!raceDef) throw new Error('对手种族没有战斗数据：' + def.race);
     var attrs = {}, skills = {}, limbs = {};
     ATTRIBUTE_NAMES.forEach(function(n) { attrs[n] = num(def.attributes && def.attributes[n], 1); });
-    SKILL_NAMES.forEach(function(n) { skills[n] = num(def.skills && def.skills[n], 1); });
-    skills['武器技能'] = num(def.skills && def.skills['武器技能'], skills['近战攻击']);
+    SKILL_NAMES.forEach(function(n) {
+      var src = def.skills || {};
+      skills[n] = num(n === '闪避' ? (src['躲闪'] !== undefined ? src['躲闪'] : src['闪避']) : src[n], 1);
+    });
     var enemyWeaponRecord = Data.getWeapon(def.weapon);
     var enemyWeaponSkill = enemyWeaponRecord && enemyWeaponRecord.slug && Skills ? Skills.weaponSkillForSlug(enemyWeaponRecord.slug) : '';
-    PART_ORDER.forEach(function(part, i) { limbs[part] = freshLimb(raceDef.limbHp[i], raceDef.limbHp[i]); });
+    skills['武器技能'] = num(def.skills && enemyWeaponSkill && def.skills[enemyWeaponSkill], num(def.skills && def.skills['武器技能'], skills['近战攻击']));
+    PART_ORDER.forEach(function(part, i) { limbs[part] = freshLimb(raceDef.limbHp[i], raceDef.limbHp[i], part, attrs['韧性']); });
     return {
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
@@ -222,20 +255,20 @@
   function previewHitChance(battle, aim, power) { return Math.round(hitChanceFor(battle, 'player', 'enemy', { aim: aim, power: power }) * 100); }
 
   function choosePart(battle, defender, aim) {
-    if (aim && aim !== 'random' && defender.limbs[aim] && defender.limbs[aim].value > 0) return aim;
+    if (aim && aim !== 'random' && defender.limbs[aim] && !isPartDisabled(defender, aim)) return aim;
     var race = Data.getRace(defender.race) || Data.RACES['绿原之子'];
     var weights = race.hitWeights;
     var total = 0;
-    PART_ORDER.forEach(function(part) { if (defender.limbs[part].value > 0) total += Math.max(0, num(weights[part], 1)); });
+    PART_ORDER.forEach(function(part) { if (!isPartDisabled(defender, part)) total += Math.max(0, num(weights[part], 1)); });
     if (total <= 0) return PART_ORDER[0];
     var r = nextRandom(battle) * total;
     for (var i = 0; i < PART_ORDER.length; i++) {
       var part = PART_ORDER[i];
-      if (defender.limbs[part].value <= 0) continue;
+      if (isPartDisabled(defender, part)) continue;
       r -= Math.max(0, num(weights[part], 1));
       if (r <= 0) return part;
     }
-    return PART_ORDER.filter(function(p) { return defender.limbs[p].value > 0; }).slice(-1)[0];
+    return PART_ORDER.filter(function(p) { return !isPartDisabled(defender, p); }).slice(-1)[0];
   }
 
   function weaponShares(weapon) {
@@ -345,7 +378,7 @@
     var defender = battle[defenderId];
     if (!attacker || !defender || attacker.defeated || defender.defeated) return;
     var aimPart = (aim && aim !== 'random') ? aim : 'random';
-    if (aimPart !== 'random' && (!defender.limbs[aimPart] || defender.limbs[aimPart].value <= 0)) aimPart = 'random';
+    if (aimPart !== 'random' && (!defender.limbs[aimPart] || isPartDisabled(defender, aimPart))) aimPart = 'random';
     var chance = hitChanceFor(battle, attackerId, defenderId, { aim: aimPart, power: !!power });
     var hit = nextRandom(battle) <= chance;
     var part = choosePart(battle, defender, aimPart);
@@ -356,21 +389,31 @@
     var limb = defender.limbs[part];
     var before = limb.value;
     var result = damageFor(battle, attacker, defender, part, !!power);
-    limb.value = Math.max(0, before - result.damage);
-    limb.status = getLimbStatus(limb.value, limb.max);
+    limb.value = Math.max(-Math.max(1, num(limb.max, 100)), before - result.damage);
+    limb.status = getLimbStatus(limb.value, limb.max, part, defender.attributes && defender.attributes['韧性']);
     result.before = before; result.after = limb.value; result.afterStatus = limb.status;
     logAttack(battle, attackerId, defender, part, true, chance, result, !!power);
-    if (before > 0 && limb.value <= 0) addLog(battle, attackerId, 'down', (defenderId === 'player' ? '你的' : defender.name + '的') + part + '被彻底击毁，失去机能。', { part: part });
+    var reachedNegativeMax = before > -Math.max(1, num(limb.max, 100)) && limb.value <= -Math.max(1, num(limb.max, 100));
+    if (reachedNegativeMax) {
+      var who = defenderId === 'player' ? '你的' : defender.name + '的';
+      if (VITAL_PARTS.indexOf(part) !== -1) addLog(battle, attackerId, 'death', who + part + '跌至 -' + limb.max + '，达到负部位生命上限，当场死亡。', { part: part });
+      else addLog(battle, attackerId, 'down', who + part + '跌至 -' + limb.max + '，达到负部位生命上限，成为残疾并失去机能。', { part: part });
+    }
     if (isDefeated(defender)) {
       defender.defeated = true;
+      if (isDead(defender)) defender.dead = true;
       if (defenderId === 'enemy') {
         battle.status = 'victory';
         battle.turn = 'ended';
-        addLog(battle, 'player', 'victory', defender.name + '倒下了。你赢下了这场试炼。');
+        battle.lethal = isDead(defender);
+        battle.lethalTarget = isDead(defender) ? 'enemy' : '';
+        addLog(battle, 'player', 'victory', defender.name + (isDead(defender) ? '当场死亡。你赢下了这场试炼。' : '倒下了。你赢下了这场试炼。'));
       } else if (defenderId === 'player') {
         battle.status = 'defeat';
         battle.turn = 'ended';
-        addLog(battle, 'enemy', 'defeat', '你眼前一黑，倒在了地上。');
+        battle.lethal = isDead(defender);
+        battle.lethalTarget = isDead(defender) ? 'player' : '';
+        addLog(battle, 'enemy', 'defeat', isDead(defender) ? '你跌至负部位生命上限，当场死亡。' : '你眼前一黑，倒在了地上。');
       } else if (defenderId === 'ally') {
         addLog(battle, 'system', 'ally-down', defender.name + '倒下了，无法继续助战。');
       }
@@ -441,7 +484,7 @@
 
   function healthPercent(unit) {
     var sum = 0, total = 0;
-    PART_ORDER.forEach(function(p) { var l = unit.limbs[p]; sum += Math.max(0, Math.min(num(l.value, 0), num(l.max, 100))); total += Math.max(1, num(l.max, 100)); });
+    PART_ORDER.forEach(function(p) { var l = unit.limbs[p], m = Math.max(1, num(l.max, 100)); sum += Math.max(-m, Math.min(num(l.value, 0), m)); total += m; });
     return total ? (sum / total) * 100 : 0;
   }
 
@@ -457,13 +500,13 @@
       var src = battle.player.limbs[part];
       if (!src) return;
       var max = Math.max(1, num(src.max, 100));
-      var value = clamp(Math.round(num(src.value, max)), 0, max);
-      state['身体部位状态'][part] = { value: value, max: max, status: getLimbStatus(value, max) };
+      var value = clamp(Math.round(num(src.value, max)), -max, max);
+      state['身体部位状态'][part] = { value: value, max: max, status: getLimbStatus(value, max, part, battle.player.attributes && battle.player.attributes['韧性']) };
     });
-    var health = battle.status === 'defeat' ? 0 : healthPercent(battle.player);
+    var health = healthPercent(battle.player);
     vit['健康值'] = health.toFixed(1) + '/100.0';
     var worst = '';
-    if (battle.status === 'defeat') worst = '濒危/昏迷';
+    if (battle.status === 'defeat') worst = battle.lethal ? '死亡' : '濒危/昏迷';
     else {
       var statuses = PART_ORDER.map(function(p) { return battle.player.limbs[p].status; });
       if (statuses.indexOf('残废') !== -1) worst = '残废';
@@ -474,16 +517,16 @@
     if (worst) worst.split('/').forEach(function(x) { if (bodyTokens.indexOf(x) === -1) bodyTokens.push(x); });
     vit['身体状态'] = bodyTokens.length ? bodyTokens.join('/') : '正常';
     var effects = Array.isArray(state['当前状态效果']) ? state['当前状态效果'] : [];
-    effects = effects.filter(function(x) { return !/^(战斗伤势|战败昏迷)：/.test(String(x)); });
+    effects = effects.filter(function(x) { return !/^(战斗伤势|战败昏迷|战死)：/.test(String(x)); });
     var injured = PART_ORDER.filter(function(p) { return battle.player.limbs[p].status !== '正常'; }).map(function(p) { return p + battle.player.limbs[p].status; });
     if (injured.length) effects.push('战斗伤势：' + injured.join('、'));
-    if (battle.status === 'defeat') effects.push('战败昏迷：试炼失利，需要救治与休养');
+    if (battle.status === 'defeat') effects.push(battle.lethal ? '战死：部位生命跌至负上限，当场死亡' : '战败昏迷：试炼失利，需要救治与休养');
     state['当前状态效果'] = effects;
     if (battle.ally && battle.allyDef && Number.isInteger(battle.allyDef.relationIndex) && Array.isArray(state['人际关系'])) {
       var rel = state['人际关系'][battle.allyDef.relationIndex];
       if (rel && typeof rel === 'object') {
         rel['战斗状态'] = {
-          '健康值': (battle.ally.defeated ? 0 : healthPercent(battle.ally)).toFixed(1) + '%',
+          '健康值': healthPercent(battle.ally).toFixed(1) + '%',
           '状态': battle.ally.defeated ? '倒下' : '可行动',
           '最近试炼': resultLabel(battle.status),
           '部位': PART_ORDER.map(function(p) { var l = battle.ally.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max; }).join('；')
@@ -497,15 +540,15 @@
 
   function formatReport(battle) {
     if (!battle) return '';
-    var lines = ['【战斗记录 · 试炼场】', '对手：' + battle.enemy.name + '（' + battle.enemy.race + '）', '结果：' + resultLabel(battle.status) + ' · 共 ' + battle.roundsPlayed + ' 回合', '', '战斗经过：'];
+    var lines = ['【战斗记录 · 试炼场】', '对手：' + battle.enemy.name + '（' + battle.enemy.race + '）', '结果：' + resultLabel(battle.status) + (battle.lethal ? ' · 当场死亡' : '') + ' · 共 ' + battle.roundsPlayed + ' 回合', '', '战斗经过：'];
     if (battle.ally) lines.splice(2, 0, '助战同伴：' + battle.ally.name + '（' + battle.ally.title + '）');
     battle.log.forEach(function(entry) { lines.push('· ' + entry.text.replace(/\n/g, ' ')); });
     var after = PART_ORDER.map(function(p) { var l = battle.player.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
-    lines.push('', '战后状态：健康 ' + (battle.status === 'defeat' ? '0.0' : healthPercent(battle.player).toFixed(1)) + '/100.0');
+    lines.push('', '战后状态：健康 ' + healthPercent(battle.player).toFixed(1) + '/100.0');
     lines.push(after);
     if (battle.ally) {
       var allyAfter = PART_ORDER.map(function(p) { var l = battle.ally.limbs[p]; return p + ' ' + Math.round(l.value) + '/' + l.max + (l.status === '正常' ? '' : '（' + l.status + '）'); }).join('；');
-      lines.push('同伴状态：' + battle.ally.name + ' 健康 ' + (battle.ally.defeated ? '0.0' : healthPercent(battle.ally).toFixed(1)) + '/100.0');
+      lines.push('同伴状态：' + battle.ally.name + ' 健康 ' + healthPercent(battle.ally).toFixed(1) + '/100.0');
       lines.push(allyAfter);
     }
     return lines.join('\n');
@@ -513,7 +556,7 @@
 
   return {
     VERSION: 'combat-prototype-0.1', PARTS: PART_ORDER.slice(), VITAL_PARTS: VITAL_PARTS.slice(),
-    getLimbStatus: getLimbStatus, isDefeated: isDefeated, unitFromState: unitFromState, unitFromEnemy: unitFromEnemy, unitFromAllyDef: unitFromAllyDef,
+    getLimbStatus: getLimbStatus, vitalCollapseThreshold: vitalCollapseThreshold, isPartDisabled: isPartDisabled, isDead: isDead, isDefeated: isDefeated, unitFromState: unitFromState, unitFromEnemy: unitFromEnemy, unitFromAllyDef: unitFromAllyDef,
     createBattle: createBattle, createBattleWithEnemyDef: createBattleWithEnemyDef, playerAction: playerAction, previewHitChance: previewHitChance, previewFleeChance: function(battle) { return Math.round(fleeChanceFor(battle) * 100); },
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,

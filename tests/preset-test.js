@@ -16,7 +16,7 @@ assert.deepStrictEqual(def.prompts.map(p => p.identifier), ['main', 'worldInfoAf
 assert.ok(def.prompts[0].content.includes('文字 RPG 主持人'));
 assert.ok(def.prompts.find(p => p.identifier === 'mvuRules').content.includes('<update>'));
 assert.ok(rules.includes('<zhengwen>') && rules.includes('<sum>') && rules.includes('_.assign'));
-assert.strictEqual(def.parameters.loreBudget, 3000);
+assert.strictEqual(def.parameters.loreBudget, 12000);
 assert.strictEqual(def.parameters.topP, 1);
 
 // 2. Old flat preset records migrate into prompt-stack presets without losing the custom prompt/params.

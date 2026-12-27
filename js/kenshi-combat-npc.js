@@ -5,14 +5,57 @@
    it is the local, reproducible baseline that future AI NPC generation can replace.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'));
-  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale);
-})(typeof self !== 'undefined' ? self : this, function(Data, Locale) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'), require('./kenshi-skills.js'));
+  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale, root.KenshiSkills);
+})(typeof self !== 'undefined' ? self : this, function(Data, Locale, Skills) {
   'use strict';
   if (!Data) throw new Error('KenshiCombatNpc requires KenshiCombatData');
+  if (!Skills) throw new Error('KenshiCombatNpc requires KenshiSkills');
   var VERSION = 'npc-generator-0.1';
   var TIER_LABEL = { 1: '入门', 2: '有挑战', 3: '高难' };
   var WEAPON_NAMES = ['Iron Club', 'Iron Stick', 'Katana', 'Nodachi', 'Wakizashi', 'Ringed Sabre', 'Short-Cleaver', 'Mercenary Club', 'Staff'];
+  // Base thievery profile per archetype. Other missing skills are derived below so
+  // every detailed NPC profile has all 35 schema-v3 skills instead of only five.
+  var THIEF_DEFAULTS = {
+    scrap_apprentice: { '潜行': 2, '开锁': 1, '偷窃': 2, '暗杀': 1 },
+    dust_nomad: { '潜行': 3, '开锁': 1, '偷窃': 1, '暗杀': 1 },
+    shek_exile: { '潜行': 2, '开锁': 1, '偷窃': 1, '暗杀': 1 },
+    hive_stalker: { '潜行': 8, '开锁': 4, '偷窃': 7, '暗杀': 5 },
+    skeleton_watch: { '潜行': 1, '开锁': 1, '偷窃': 1, '暗杀': 1 }
+  };
+  var WEAPON_SKILLS = ['武士刀', '军刀', '砍刀', '重型武器', '钝器', '长柄刀'];
+  var BASE_ATTRIBUTES = ['力量', '敏捷', '韧性', '感知', '智力', '魅力'];
+  var DETAIL_SKILLS = Skills.ALL_SKILLS.filter(function(n) { return BASE_ATTRIBUTES.indexOf(n) === -1; });
+
+  function numeric(v, fallback) { var n = Number(v); return Number.isFinite(n) ? n : fallback; }
+  /** Fill all 35 skills deterministically, retaining provided values and adding derived defaults. */
+  function completeSkills(baseSkills, attrs, archetypeId, weaponName) {
+    var out = clone(baseSkills || {}), a = attrs || {};
+    if (out['急救'] !== undefined && out['战地医生'] === undefined) out['战地医生'] = out['急救'];
+    delete out['急救'];
+    if (out['闪避'] !== undefined && out['躲闪'] === undefined) out['躲闪'] = out['闪避'];
+    delete out['闪避'];
+    var weapon = Data.getWeapon(weaponName);
+    var activeWeaponSkill = weapon && weapon.slug ? Skills.weaponSkillForSlug(weapon.slug) : '';
+    var atk = Math.max(1, numeric(out['近战攻击'], 1));
+    var run = Math.max(1, numeric(out['奔跑'], 1));
+    var perception = Math.max(1, numeric(a['感知'], 1));
+    var intelligence = Math.max(1, numeric(a['智力'], 1));
+    var thief = THIEF_DEFAULTS[archetypeId] || {};
+    DETAIL_SKILLS.forEach(function(name) {
+      if (Number.isFinite(Number(out[name])) && Number(out[name]) >= 1) { out[name] = Math.round(Number(out[name])); return; }
+      var val = 1;
+      if (WEAPON_SKILLS.indexOf(name) !== -1) val = Math.max(1, atk - (name === activeWeaponSkill ? 0 : 1));
+      else if (thief[name] !== undefined) val = thief[name];
+      else if (name === '游泳') val = Math.max(1, Math.round(run / 2));
+      else if (name === '炮塔' || name === '十字弩' || name === '精准射击') val = Math.max(1, Math.round(perception / 2));
+      else if (name === '战地医生') val = Math.max(1, Math.round(atk / 2));
+      else if (name === '工程师' || name === '机器人学' || name === '科学') val = Math.max(1, Math.round(intelligence / 2));
+      else if (['劳动', '耕作', '烹饪', '武器工匠', '盔甲工匠', '十字弩工匠'].indexOf(name) !== -1) val = Math.max(1, Math.round(intelligence / 3));
+      out[name] = val;
+    });
+    return out;
+  }
 
   // Gear entries are canonical online record ids. They are resolved to display names at generation time.
   var ARCHETYPES = [
@@ -90,13 +133,14 @@
     Object.keys(arche.skills).forEach(function(k) { skills[k] = jitter(rng, arche.skills[k], variance); });
     var armorDisplay = gear.armors.map(armorName);
     var weaponDisplay = weaponName(gear.weapon);
+    skills = completeSkills(skills, attrs, arche.id, gear.weapon);
     var flavor = rng.pick(arche.flavor);
     var ai = clone(arche.ai);
     ai.heavyChance = Math.round(clamp(ai.heavyChance + (rng.next() - 0.5) * 0.06, 0.05, 0.35) * 100) / 100;
     var def = {
       id: 'gen-' + arche.id + '-' + seed.toString(36), name: rng.pick(arche.names), title: arche.title, race: arche.race,
       threat: tier, difficultyLabel: TIER_LABEL[tier], weapon: weaponDisplay, armors: armorDisplay,
-      attributes: attrs, skills: skills, ai: ai,
+      attributes: attrs, skills: skills, ai: ai, profileVersion: 2,
       description: flavor + ' 本地生成挑战者：' + weaponDisplay + '，护甲：' + (armorDisplay.join('、') || '无') + '。',
       generated: true, generatorVersion: VERSION, generatorSeed: seed, archetypeId: arche.id
     };
@@ -139,15 +183,26 @@
     return Data.RACES[fallback] ? fallback : '绿原之子';
   }
 
+  /** Upgrade old partial stored/generated battle profiles in place (on a clone): all 35 skills are filled. */
+  function upgradeProfile(profile) {
+    var next = clone(profile || {});
+    next.skills = completeSkills(next.skills, next.attributes, next.archetypeId || '', next.weapon);
+    next.profileVersion = 2;
+    return next;
+  }
+
   /** A stable, shared combat profile for a relationship entry. Same object -> same attrs everywhere. */
   function profileFromRelation(relation, options) {
     options = options || {};
     if (!relation || typeof relation !== 'object' || !relation['姓名']) throw new Error('无效的人际关系人物');
     var index = Number.isInteger(options.relationIndex) ? options.relationIndex : 0;
-    if (relation['战斗档案'] && validate(relation['战斗档案']).ok) {
-      var stored = clone(relation['战斗档案']);
+    if (relation['战斗档案']) {
+      var stored = upgradeProfile(relation['战斗档案']);
+      if (!validate(stored).ok) stored = null;
+      if (stored) {
       stored.relationIndex = index; stored.name = clip(relation['姓名'], 30) || stored.name; stored.generated = false;
       return stored;
+      }
     }
     var name = clip(relation['姓名'], 30);
     var relType = clip(relation['关系类型'], 16) || '陌生人';
@@ -178,9 +233,10 @@
     var playerRace = next['角色信息'] && next['角色信息']['种族'];
     rels.forEach(function(r, i) {
       if (!r || typeof r !== 'object' || !r['姓名'] || isAnimalRelation(r)) return;
-      var valid = r['战斗档案'] && validate(r['战斗档案']).ok;
+      var upgraded = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
+      var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
-      else { r['战斗档案'].relationIndex = i; r['战斗档案'].generated = false; }
+      else { r['战斗档案'] = upgraded; r['战斗档案'].relationIndex = i; r['战斗档案'].generated = false; }
     });
     return next;
   }
@@ -246,7 +302,7 @@
     a.forEach(function(name) { if (!Data.getArmor(name)) errors.push('护甲无法解析：' + name); });
     if (a.length > 7) errors.push('护甲槽过多');
     ['力量', '敏捷', '韧性', '感知', '智力', '魅力'].forEach(function(k) { if (!Number.isFinite(Number(def.attributes && def.attributes[k])) || Number(def.attributes[k]) < 1 || Number(def.attributes[k]) > 100) errors.push('属性无效：' + k); });
-    ['近战攻击', '近战防御', '闪避', '武术', '奔跑'].forEach(function(k) { if (!Number.isFinite(Number(def.skills && def.skills[k])) || Number(def.skills[k]) < 1 || Number(def.skills[k]) > 100) errors.push('技能无效：' + k); });
+    DETAIL_SKILLS.forEach(function(k) { if (!Number.isFinite(Number(def.skills && def.skills[k])) || Number(def.skills[k]) < 1 || Number(def.skills[k]) > 100) errors.push('技能缺失或无效：' + k); });
     if ([1, 2, 3].indexOf(def.threat) === -1) errors.push('threat 必须为 1~3');
     var ai = def.ai || {};
     if (ai.aim && ai.aim !== 'random' && !Data.LIMB_ORDER.includes(ai.aim)) errors.push('AI aim 无效');
@@ -254,5 +310,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, inferRelationRace: inferRelationRace };
 });

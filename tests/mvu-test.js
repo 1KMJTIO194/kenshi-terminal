@@ -83,7 +83,7 @@ assert.strictEqual(KENSHI_OPENINGS.length, 13, 'Must include 12 official opening
 const wanderer = KENSHI_OPENINGS.find(o => o.id === 'wanderer');
 assert.strictEqual(wanderer.overrides['生命状态.开币'], 1000);
 assert.strictEqual(wanderer.overrides['装备状态.武器.主武器'], '铁棒 - 制造者未知');
-assert.strictEqual(wanderer.overrides['装备状态.护甲.下半身'], '破烂缠腰布');
+assert.strictEqual(wanderer.overrides['装备状态.护甲.裤子'], '破烂缠腰布');
 assert.deepStrictEqual(Array.from(wanderer.overrides['物品栏']), []);
 assert.strictEqual(wanderer.overrides._allStats1, true);
 

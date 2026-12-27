@@ -20,7 +20,7 @@ function makeState(race, weaponName, armors) {
   ['奔跑', '急救'].forEach(n => { survival[n] = { value: 1, xp: 0 }; });
   const limbs = {};
   D.LIMB_ORDER.forEach((p, i) => { limbs[p] = { value: D.RACES[race].limbHp[i], max: D.RACES[race].limbHp[i], status: '正常' }; });
-  const armor = { '头部': '无', '上半身': '无', '下半身': '无', '鞋子': '无', '腰部': '无', '内衣': '无', '内裤': '无' };
+  const armor = { '头盔': '无', '铠甲': '无', '裤子': '无', '衬衫': '无', '鞋子': '无' };
   Object.assign(armor, armors || {});
   return {
     '角色信息': { '姓名': '测试者', '种族': race, '性别': '男', '年龄': 24, '位置': '边境之地 - 枢纽城', '时间': '4676年07月12日 16:00', '天气': '晴朗' },
@@ -43,8 +43,8 @@ function rate(state, enemyId, policy, n) {
   for (let seed = 1; seed <= n; seed++) { const b = sim(state, enemyId, seed * 7919, policy); if (b.status === 'victory') wins++; rounds += b.roundsPlayed; }
   return { wins, n, rate: wins / n, avgRounds: rounds / n };
 }
-const wanderer = makeState('绿原之子', '铁棒 - 制造者未知', { '下半身': '破烂缠腰布' });
-const holy = makeState('绿原之子', '野太刀 - 刃行者', { '上半身': '粗布衣', '下半身': '破旧布裤' });
+const wanderer = makeState('绿原之子', '铁棒 - 制造者未知', { '裤子': '破烂缠腰布' });
+const holy = makeState('绿原之子', '野太刀 - 刃行者', { '铠甲': '粗布衣', '裤子': '破旧布裤' });
 // With the wiki raw-damage model a high-grade sword needs real strength/dexterity/weapon skill to shine.
 ['力量', '敏捷', '韧性', '感知'].forEach(k => { holy['属性与技能']['基础属性'][k].value = 60; });
 ['近战攻击', '近战防御', '闪避', '武术'].forEach(k => { holy['属性与技能']['战斗技能'][k].value = 55; });
@@ -168,19 +168,23 @@ const report = C.formatReport(victory);
 assert.ok(report.includes('【战斗记录 · 试炼场】') && report.includes('结果：胜利') && report.includes('共 15 回合'));
 assert.ok(report.includes('被近战防御格挡（命中率 21%；近战攻击 1 对 近战防御 2）') && report.includes('铁棒 · 生锈的垃圾'), 'combat report uses Chinese names and states which defense skill blocked the attack');
 
-const weak = makeState('绿原之子', '铁棒 - 制造者未知', { '下半身': '破烂缠腰布' });
+const weak = makeState('绿原之子', '铁棒 - 制造者未知', { '裤子': '破烂缠腰布' });
 D.LIMB_ORDER.forEach(p => { weak['身体部位状态'][p].value = 40; });
 let defeatBattle = C.createBattle(weak, 'skeleton_sentinel', { seed: 222 });
 let defeatRounds = 0;
 while (defeatBattle.status === 'active' && defeatRounds < 30) { defeatBattle = C.playerAction(defeatBattle, 'attack', '躯干'); defeatRounds++; }
 assert.strictEqual(defeatBattle.status, 'defeat');
 const downed = C.applyOutcomeToState(weak, defeatBattle);
-assert.strictEqual(downed['生命状态']['健康值'], '0.0/100.0');
+assert.strictEqual(downed['生命状态']['健康值'], '15.7/100.0');
+assert.strictEqual(downed['身体部位状态']['躯干'].value, -30, 'negative vital HP is written back, not clamped to zero');
+assert.strictEqual(downed['身体部位状态']['躯干'].status, '昏迷', 'vital part collapses at the toughness-based negative threshold');
+assert.strictEqual(downed['身体部位状态']['左腿'].value, -27);
+assert.strictEqual(downed['身体部位状态']['左腿'].status, '重伤', 'a limb is not disabled until it reaches -max');
 assert.ok(downed['生命状态']['身体状态'].includes('昏迷') || downed['生命状态']['身体状态'].includes('濒危'));
 assert.ok(downed['当前状态效果'].some(e => e.startsWith('战败昏迷：')));
 
 // 7. Skeleton metabolism remains invariant after combat writeback (the existing race rule still wins).
-const skeleton = makeState('骨人', '铁棒 - 制造者未知', { '下半身': '破烂缠腰布' });
+const skeleton = makeState('骨人', '铁棒 - 制造者未知', { '裤子': '破烂缠腰布' });
 let skeletonBattle = sim(skeleton, 'hungry_bandit', 7919, normalTorso);
 let skeletonOut = C.applyOutcomeToState(skeleton, skeletonBattle);
 assert.strictEqual(skeletonOut['角色信息']['种族'], '骨人');

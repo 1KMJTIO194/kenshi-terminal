@@ -285,6 +285,7 @@
           window.Kenshi_MVUEngine.setByPath(base, segs, ov[path]);
         });
       }
+      if (opening) applyOpeningArmorQualityRolls(base, opening.id);
       if (character && base['角色信息']) {
         if (character.name) base['角色信息']['姓名'] = String(character.name).trim();
         if (character.gender) base['角色信息']['性别'] = String(character.gender);
@@ -353,8 +354,10 @@
     this.name = 'kenshi大陆 · 精炼世界书';
 
     this.loadDefault = function() {
-      this.entries = window.Kenshi_MVUEngine.deepClone(window.KENSHI_LOREBOOK_ENTRIES || []);
-      this.name = 'kenshi大陆 · 精炼世界书';
+      var core = window.Kenshi_MVUEngine.deepClone(window.KENSHI_LOREBOOK_ENTRIES || []);
+      var rolebook = window.Kenshi_MVUEngine.deepClone(window.KENSHI_LOREBOOK_ROLEBOOK || []);
+      this.entries = core.concat(rolebook);
+      this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（角色卡原典＋核心速查）' : 'kenshi大陆 · 精炼世界书';
     };
 
     this.setEntries = function(list, name) {
@@ -531,11 +534,12 @@
      * Scan text against enabled lorebook entries: constants first, keyword triggers,
      * secondary-key logic, probability and one-level recursion, all under a token budget.
      */
-    this.match = function(scanText, budgetTokens) {
+    this.match = function(scanText, budgetTokens, options) {
       var budget = Number(budgetTokens);
-      if (!Number.isFinite(budget) || budget < 0) budget = 3000;
+      if (!Number.isFinite(budget) || budget < 0) budget = 12000;
       var used = 0;
       var haystack = String(scanText || '').toLowerCase();
+      var queryText = options && options.queryText !== undefined ? String(options.queryText || '').toLowerCase() : haystack;
       var selected = [];
       var selectedIds = {};
 
@@ -557,16 +561,31 @@
         return true;
       }
 
-      // Pass 1: constants & direct primary/secondary keyword hits (subject to probability).
+      // Pass 1: constants first, then keyword hits ranked by relevance to the player's
+      // current input (so specific named factions/places beat broad ambient location hits).
       var extraText = '';
+      var keywordHits = [];
       for (var i = 0; i < sorted.length; i++) {
         var e = sorted[i];
         if (!e.enabled || e.isHeavyRef) continue;
         if (e.constant) {
           if (tryAdd(e)) extraText += '\n' + e.content;
-        } else if (activatedByKeywords(e, haystack)) {
-          if (tryAdd(e, true)) extraText += '\n' + e.content;
-        }
+        } else if (activatedByKeywords(e, haystack)) keywordHits.push(e);
+      }
+      function relevance(entry) {
+        var ks = arr(entry.keys), qHits = 0, hHits = 0, longest = 0;
+        ks.forEach(function(k) {
+          var key = String(k || '').toLowerCase().trim(); if (!key) return;
+          if (queryText.indexOf(key) !== -1) qHits++;
+          if (haystack.indexOf(key) !== -1) hHits++;
+          if (key.length > longest) longest = key.length;
+        });
+        return qHits * 10000 + hHits * 100 + longest;
+      }
+      keywordHits = keywordHits.map(function(entry, idx) { return { entry: entry, idx: idx, score: relevance(entry) }; });
+      keywordHits.sort(function(a, b) { return (b.score - a.score) || (a.idx - b.idx); });
+      for (var ki = 0; ki < keywordHits.length; ki++) {
+        if (tryAdd(keywordHits[ki].entry, true)) extraText += '\n' + keywordHits[ki].entry.content;
       }
 
       // Pass 2: one-level recursive keyword trigger from newly included content.
@@ -633,10 +652,10 @@
       }
       var scanBuf = String(userInput || '') + '\n' + (stat && stat['角色信息'] ? (stat['角色信息']['位置'] || '') : '') + '\n' +
         recent.slice(-3).map(function(m) { return m && m.content ? String(m.content) : ''; }).join('\n');
-      var budgetRaw = settings.loreBudget !== undefined ? settings.loreBudget : (preset && preset.parameters ? preset.parameters.loreBudget : 3000);
+      var budgetRaw = settings.loreBudget !== undefined ? settings.loreBudget : (preset && preset.parameters ? preset.parameters.loreBudget : 12000);
       var budget = Number(budgetRaw);
-      if (!Number.isFinite(budget) || budget <= 0) budget = 3000;
-      var matched = loreEngine.match(scanBuf, budget);
+      if (!Number.isFinite(budget) || budget <= 0) budget = 12000;
+      var matched = loreEngine.match(scanBuf, budget, { queryText: String(userInput || '') });
       var worldContext = null;
       try {
         if (window.KenshiWorldContext) worldContext = window.KenshiWorldContext.buildScenePacket(stat, userInput, { maxChars: settings.worldContextMaxChars || 1200 });
@@ -672,7 +691,7 @@
         if (Array.isArray(promptStat['人际关系'])) promptStat['人际关系'].forEach(function(r) {
           var p = r && r['战斗档案'];
           if (!p || !p.attributes || !p.attributes['力量']) return;
-          r['战斗档案摘要'] = '本地档案：力量' + p.attributes['力量'] + ' 敏捷' + p.attributes['敏捷'] + ' 韧性' + p.attributes['韧性'] + ' 感知' + p.attributes['感知'] + ' 智力' + p.attributes['智力'] + ' 魅力' + p.attributes['魅力'] + '；近战攻击' + p.skills['近战攻击'] + ' 近战防御' + p.skills['近战防御'] + ' 闪避' + p.skills['闪避'] + ' 武术' + p.skills['武术'] + '；武器' + p.weapon + '；护甲' + ((p.armors || []).join('、') || '无') + '。';
+          r['战斗档案摘要'] = '本地档案：力量' + p.attributes['力量'] + ' 敏捷' + p.attributes['敏捷'] + ' 韧性' + p.attributes['韧性'] + ' 感知' + p.attributes['感知'] + ' 智力' + p.attributes['智力'] + ' 魅力' + p.attributes['魅力'] + '；近战攻击' + p.skills['近战攻击'] + ' 近战防御' + p.skills['近战防御'] + ' 躲闪' + (p.skills['躲闪'] !== undefined ? p.skills['躲闪'] : p.skills['闪避']) + ' 武术' + p.skills['武术'] + ' 潜行' + p.skills['潜行'] + ' 开锁' + p.skills['开锁'] + ' 偷窃' + p.skills['偷窃'] + ' 暗杀' + p.skills['暗杀'] + '；武器' + p.weapon + '；护甲' + ((p.armors || []).join('、') || '无') + '。';
           delete r['战斗档案'];
         });
       } catch (e) { promptStat = stat; }
@@ -986,7 +1005,7 @@
     secondaryUrl: '',
     secondaryKey: '',
     secondaryModel: 'deepseek-chat',
-    loreBudget: 3000,
+    loreBudget: 12000,
     historyTurns: 12,
     maxTokens: 4000,
     temperature: 0.85,
@@ -1002,7 +1021,13 @@
   function loadSettings() {
     try {
       var raw = localStorage.getItem(STORAGE_PREFIX + 'settings');
-      return Object.assign({}, DEFAULT_SETTINGS, raw ? JSON.parse(raw) : {});
+      var rawObj = raw ? JSON.parse(raw) : {};
+      var merged = Object.assign({}, DEFAULT_SETTINGS, rawObj);
+      // One-time upgrade for the old built-in 3000-token budget after enabling the full rolebook.
+      if (!rawObj.loreFullbookBudgetMigrated && (!rawObj.activePresetId || rawObj.activePresetId === 'builtin_wasteland') && merged.loreBudget === 3000) merged.loreBudget = 12000;
+      merged.loreFullbookBudgetMigrated = true;
+      localStorage.setItem(STORAGE_PREFIX + 'settings', JSON.stringify(merged));
+      return merged;
     } catch (e) {
       return Object.assign({}, DEFAULT_SETTINGS);
     }
@@ -1047,7 +1072,7 @@
       frequencyPenalty: Number.isFinite(Number(settings.frequencyPenalty)) ? Number(settings.frequencyPenalty) : 0,
       presencePenalty: Number.isFinite(Number(settings.presencePenalty)) ? Number(settings.presencePenalty) : 0,
       maxTokens: Number.isFinite(Number(settings.maxTokens)) ? Number(settings.maxTokens) : 4000,
-      loreBudget: Number.isFinite(Number(settings.loreBudget)) ? Number(settings.loreBudget) : 3000,
+      loreBudget: Number.isFinite(Number(settings.loreBudget)) ? Number(settings.loreBudget) : 12000,
       historyTurns: Number.isFinite(Number(settings.historyTurns)) ? Number(settings.historyTurns) : 12
     };
   }
@@ -1059,7 +1084,7 @@
     settings.frequencyPenalty = Number.isFinite(Number(params.frequencyPenalty)) ? Number(params.frequencyPenalty) : 0;
     settings.presencePenalty = Number.isFinite(Number(params.presencePenalty)) ? Number(params.presencePenalty) : 0;
     settings.maxTokens = Number.isFinite(Number(params.maxTokens)) ? Number(params.maxTokens) : 4000;
-    settings.loreBudget = Number.isFinite(Number(params.loreBudget)) ? Number(params.loreBudget) : 3000;
+    settings.loreBudget = Number.isFinite(Number(params.loreBudget)) ? Number(params.loreBudget) : 12000;
     settings.historyTurns = Number.isFinite(Number(params.historyTurns)) ? Number(params.historyTurns) : 12;
   }
 
@@ -1153,16 +1178,22 @@
     return { cur: 0, max: 100, pct: 0, txt: s };
   }
 
-  function parseLimb(raw) {
+  function parseLimb(raw, part, toughness) {
     if (raw && typeof raw === 'object') {
       var cur = Number(raw.value !== undefined ? raw.value : raw.cur);
       var max = Number(raw.max !== undefined ? raw.max : 100);
       if (isNaN(cur)) cur = 100;
       if (isNaN(max) || max <= 0) max = 100;
-      var status = raw.status || window.Kenshi_MVUEngine.getLimbStatus(cur, max);
+      var status = raw.status || window.Kenshi_MVUEngine.getLimbStatus(cur, max, part, toughness);
       return { cur: cur, max: max, pct: Math.min(100, Math.max(0, (cur / max) * 100)), status: status };
     }
     return { cur: 100, max: 100, pct: 100, status: '正常' };
+  }
+  function isStateLimbDisabled(state, slot) {
+    var raw = state && state['身体部位状态'] && state['身体部位状态'][slot];
+    if (!raw) return true;
+    var v = Number(raw.value) || 0, m = Math.max(1, Number(raw.max) || 100);
+    return v <= -m || (v <= 0 && (raw.status === '残废' || raw.status === '残疾'));
   }
 
   function parseInventoryItem(item) {
@@ -1183,7 +1214,9 @@
   }
 
   // ==================== 装备管理（纯状态函数，可供 UI / MVU / 测试复用） ====================
-  var EQUIPMENT_ARMOR_SLOTS = ['头部', '上半身', '下半身', '鞋子', '腰部', '内衣', '内裤'];
+  // Official Kenshi armour slots: headgear, body armour, legwear, shirt, footwear.
+  var EQUIPMENT_ARMOR_SLOTS = ['头盔', '铠甲', '裤子', '衬衫', '鞋子'];
+  var LEGACY_ARMOR_SLOTS = ['头部', '上半身', '下半身', '腰部', '内衣', '内裤'];
   var _weaponCatalogCache = null;
 
   function noEquipmentValue(value) {
@@ -1228,16 +1261,15 @@
   }
 
   function inferArmorSlot(name) {
+    var armorRecord = window.KenshiCombatData ? window.KenshiCombatData.getArmor(name) : null;
+    if (armorRecord && armorRecord.equipSlot) return armorRecord.equipSlot;
     var base = String(name === undefined || name === null ? '' : name).split(' - ')[0].trim();
     if (!base) return '';
-    if (/缠腰布|腰布/.test(base)) return '下半身';
-    if (/背包|腰包|腰带|腰封/.test(base)) return '腰部';
-    if (/内裤|兜裆布|底裤/.test(base)) return '内裤';
-    if (/内衣/.test(base)) return '内衣';
-    if (/头盔|帽子|兜帽|头巾|面具|面罩|头环|护目镜/.test(base)) return '头部';
+    if (/头盔|帽子|兜帽|头巾|面具|面罩|头环|护目镜/.test(base)) return '头盔';
     if (/鞋|靴/.test(base)) return '鞋子';
-    if (/裤|裙|护腿|腿甲/.test(base)) return '下半身';
-    if (/护甲|铠甲|皮甲|布甲|盔甲|背心|衬衫|长袍|外衣|布衣|粗衣|大衣|夹克|上衣|服饰/.test(base) || /衣$/.test(base)) return '上半身';
+    if (/裤|裙|护腿|腿甲|腰布|缠腰布/.test(base)) return '裤子';
+    if (/衬衫|汗衫|背心/.test(base)) return '衬衫';
+    if (/护甲|铠甲|皮甲|布甲|盔甲|长袍|外衣|布衣|粗衣|大衣|夹克|上衣|服饰/.test(base) || /衣$/.test(base)) return '铠甲';
     return '';
   }
 
@@ -1255,6 +1287,29 @@
     var slot = inferArmorSlot(name);
     if (slot) return { kind: 'armor', label: '护甲', slot: slot };
     return { kind: 'misc', label: '物品' };
+  }
+
+  // Source game starts explicitly say "[Shoddy] (5% chance [Standard])" for these pieces.
+  // Roll once per eligible piece on new-game creation; the chosen shoddy display name is replaced in place.
+  var OPENING_ARMOR_UPGRADE_SLOTS = {
+    trader: ['裤子'],
+    holy_sword: ['铠甲'],
+    cannibal_hunter: ['头盔', '铠甲', '裤子', '衬衫', '鞋子'],
+    son_of_captain: ['衬衫'],
+    holy_citizen: ['鞋子']
+  };
+  function applyOpeningArmorQualityRolls(state, openingId) {
+    var eligible = OPENING_ARMOR_UPGRADE_SLOTS[openingId] || [];
+    var armor = state && state['装备状态'] && state['装备状态']['护甲'];
+    if (!armor || !eligible.length || !window.KenshiCombatData || !window.KenshiLocale) return state;
+    eligible.forEach(function(slot) {
+      if (Math.random() >= 0.05) return;
+      var rec = window.KenshiCombatData.getArmor(armor[slot]);
+      if (!rec || rec.grade !== 'Shoddy') return;
+      var standard = window.KenshiCombatData.getArmor(rec.id.replace(/--shoddy$/, '--standard'));
+      if (standard) armor[slot] = window.KenshiLocale.armorName(standard);
+    });
+    return state;
   }
 
   function addInventoryItemToList(list, name) {
@@ -1284,7 +1339,37 @@
     return false;
   }
 
+  // Migrate pre-3J saves: the role card's seven adapted keys -> official five slots.
+  // Legacy 腰部 backpacks move to the real 装备状态.背包 slot; colliding old pieces fall back to inventory.
+  function migrateLegacyArmorSlots(state) {
+    var eq = state && state['装备状态'];
+    if (!eq || !eq['护甲'] || typeof eq['护甲'] !== 'object') return state;
+    var armor = eq['护甲'], displaced = [];
+    LEGACY_ARMOR_SLOTS.forEach(function(legacyKey) {
+      if (!Object.prototype.hasOwnProperty.call(armor, legacyKey)) return;
+      var old = armor[legacyKey];
+      delete armor[legacyKey];
+      if (noEquipmentValue(old)) return;
+      if (isBackpackEquipmentName(old)) {
+        if (noEquipmentValue(eq['背包'])) eq['背包'] = old; else displaced.push(old);
+        return;
+      }
+      var newSlot = inferArmorSlot(old);
+      if (newSlot && EQUIPMENT_ARMOR_SLOTS.indexOf(newSlot) !== -1) {
+        if (noEquipmentValue(armor[newSlot])) armor[newSlot] = old;
+        else if (armor[newSlot] !== old) displaced.push(old);
+      } else displaced.push(old);
+    });
+    if (displaced.length) {
+      var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
+      displaced.forEach(function(item) { addInventoryItemToList(inv, item); });
+      state['物品栏'] = inv;
+    }
+    return state;
+  }
+
   function ensureEquipmentContainers(state) {
+    migrateLegacyArmorSlots(state);
     if (!state['装备状态'] || typeof state['装备状态'] !== 'object') state['装备状态'] = {};
     if (!state['装备状态']['武器'] || typeof state['装备状态']['武器'] !== 'object') state['装备状态']['武器'] = { '主武器': '无装备', '副武器': '无装备', '当前使用': '无使用装备' };
     if (!state['装备状态']['护甲'] || typeof state['装备状态']['护甲'] !== 'object') state['装备状态']['护甲'] = {};
@@ -1402,7 +1487,9 @@
     if (installed[slot]) return { ok: false, message: slot + '已经装有机械假肢，请先卸下再更换' };
     var part = state['身体部位状态'] && state['身体部位状态'][slot];
     if (!part) return { ok: false, message: '缺少' + slot + '身体部位数据' };
-    if (Number(part.value) > 0) return { ok: false, message: slot + '仍是天然肢体；只有肢体因创伤缺失（当前值 0）后才能安装机械假肢' };
+    var partVal = Number(part.value) || 0, partMax = Math.max(1, Number(part.max) || 100);
+    var limbLost = partVal <= -partMax || (partVal <= 0 && (part.status === '残废' || part.status === '残疾'));
+    if (!limbLost) return { ok: false, message: slot + '仍是可用天然肢体；只有肢体跌至负生命上限（-max）或因先天/角色卡缺失时才能安装机械假肢' };
     var inv = Array.isArray(state['物品栏']) ? state['物品栏'].slice() : [];
     if (!removeInventoryItemFromList(inv, name)) return { ok: false, message: '行囊中没有这件机械假肢' };
     state['物品栏'] = inv;
@@ -1436,6 +1523,19 @@
     return { ok: true, message: '已卸下' + slot + '机械假肢「' + old + '」并放回行囊，该部位重新成为断肢' };
   }
 
+  // Manual state-changing actions must also refresh the latest rollback/snapshot view,
+  // not only the live varMgr state and session.stat_data.
+  function syncLastAssistantSnapshot(state) {
+    var s = chatMgr.getActive();
+    if (!s || !Array.isArray(s.messages)) return;
+    for (var i = s.messages.length - 1; i >= 0; i--) {
+      if (s.messages[i] && s.messages[i].role === 'assistant') {
+        s.messages[i].variablesAfter = window.Kenshi_MVUEngine.deepClone(state);
+        break;
+      }
+    }
+  }
+
   async function commitEquipmentChange(mutator) {
     if (activeBattleInProgress()) { showToast('战斗进行中，无法更换装备。请先完成或撤离战斗。', 'err'); return { ok: false, message: '战斗进行中' }; }
     var session = chatMgr.getActive();
@@ -1444,6 +1544,8 @@
     var result = mutator(next);
     if (!result || !result.ok) { showToast((result && result.message) || '装备操作失败', 'err'); return result || { ok: false }; }
     varMgr.setState(next, false);
+    // Keep the newest rollback snapshot in sync with the same manual state change.
+    syncLastAssistantSnapshot(next);
     try {
       await chatMgr.saveSession(session);
     } catch (e) {
@@ -1600,8 +1702,10 @@
       { k: '左腿', cls: '' },
       { k: '右腿', cls: '' }
     ];
+    var toughnessValue = Number((((s['属性与技能'] || {})['基础属性'] || {})['韧性'] || {}).value);
+    if (!Number.isFinite(toughnessValue)) toughnessValue = 50;
     var limbHtml = limbOrder.map(function(l) {
-      var d = parseLimb(limbs[l.k]);
+      var d = parseLimb(limbs[l.k], l.k, toughnessValue);
       var col = d.pct >= 75 ? 'var(--green)' : (d.pct >= 25 ? 'var(--yellow)' : (d.pct > 0 ? 'var(--red)' : '#555'));
       return (
         '<div class="limb-box ' + l.cls + '">' +
@@ -1774,7 +1878,8 @@
     var limbHtml = (window.KenshiLimbs ? window.KenshiLimbs.SLOTS : []).map(function(slot) {
       var name = window.KenshiLimbs.installedMap(s)[slot] || '';
       var part = (s['身体部位状态'] || {})[slot] || {};
-      var description = name ? '机械假肢 · ' + name : (Number(part.value) <= 0 ? '断肢（未安装）' : '天然肢体');
+      var disabledLimb = isStateLimbDisabled(s, slot);
+      var description = name ? '机械假肢 · ' + name : (disabledLimb ? '断肢（未安装）' : '天然肢体');
       return '<div class="equip-slot-row"><span class="k">' + esc(slot) + '</span><span class="v amber">' + esc(description) + '</span></div>';
     }).join('');
     var packDef = window.KenshiBackpacks ? window.KenshiBackpacks.get(backpackVal) : null;
@@ -1784,7 +1889,7 @@
       (packDef ? '<div class="form-hint">' + esc(window.KenshiBackpacks.bonusTexts(packDef).join(' · ')) + '</div>' : '<div class="form-hint">背包槽可装备行囊中的背包类物品；卸下会回到行囊。</div>');
     return '<div class="panel-card equip-slots-panel"><div class="panel-title"><span>装备槽位</span><span class="mono" style="font-size:0.7rem;color:var(--text-dim);">卸下装备会回到背包</span></div>' +
       '<div class="equip-slots-groups"><div class="equip-slots-group"><h4>武器</h4>' + weaponHtml + '</div><div class="equip-slots-group"><h4>护甲</h4>' + armorHtml + '</div><div class="equip-slots-group"><h4>背包</h4>' + backpackHtml + '</div><div class="equip-slots-group"><h4>四肢</h4>' + limbHtml + '<div class="form-hint">安装或卸下机械假肢请点击上方「四肢」按钮。</div></div></div>' +
-      '<div class="form-hint">点击「详情」可查看在线装备库中的完整武器/护甲数据；护甲按头部、上半身、下半身、鞋子、腰部、内衣、内裤分槽。</div></div>';
+      '<div class="form-hint">点击「详情」可查看在线装备库中的完整武器/护甲数据。护甲槽位：头盔、铠甲、裤子、衬衫、鞋子；装甲类型：衣物、轻甲、中甲、重甲。</div></div>';
   }
 
   function renderLimbsInBackpack(s) {
@@ -1793,10 +1898,12 @@
     var installed = Limbs.installedMap(s);
     var parsedInv = (Array.isArray(s['物品栏']) ? s['物品栏'] : []).map(parseInventoryItem).filter(Boolean);
     var parts = s['身体部位状态'] || {};
+    var limbToughness = Number((((s['属性与技能'] || {})['基础属性'] || {})['韧性'] || {}).value);
+    if (!Number.isFinite(limbToughness)) limbToughness = 50;
     var cards = Limbs.SLOTS.map(function(slot) {
       var installedName = installed[slot];
       var info = installedName ? Limbs.get(installedName) : null;
-      var part = parseLimb(parts[slot]);
+      var part = parseLimb(parts[slot], slot, limbToughness);
       if (info) {
         return '<div class="limb-card installed"><div class="limb-card-head"><span>' + esc(slot) + ' · 机械假肢</span><span class="atlas-tag">' + esc(info.quality) + ' · 角色卡</span></div>' +
           '<div class="limb-card-name">' + esc(info.name) + '</div>' +
@@ -1805,7 +1912,8 @@
           '<div class="limb-card-actions"><button type="button" class="equip-inline-btn" onclick="ST.ui.showEquipmentDetails(\'' + escJsStr(info.name) + '\')">详情</button>' +
           '<button type="button" class="equip-inline-btn" onclick="ST.ui.unequipLimb(\'' + escJsStr(slot) + '\')">卸下</button></div></div>';
       }
-      if (part.cur <= 0) {
+      var limbDisabled = isStateLimbDisabled(s, slot);
+      if (limbDisabled) {
         var eligible = parsedInv.filter(function(p) { var li = Limbs.get(p.name); return li && li.slot === slot; });
         var rows = eligible.length ? '<div class="limb-install-list">' + eligible.map(function(p) {
           var li = Limbs.get(p.name);
@@ -1815,9 +1923,9 @@
         return '<div class="limb-card missing"><div class="limb-card-head"><span>' + esc(slot) + ' · 肢体缺失</span><span class="limb-status-bad">需要假肢</span></div>' +
           '<div class="limb-card-name">0 / ' + Math.round(part.max) + ' · 残废</div>' + rows + '</div>';
       }
-      return '<div class="limb-card natural"><div class="limb-card-head"><span>' + esc(slot) + ' · 天然肢体</span><span class="atlas-tag">完好</span></div>' +
+      return '<div class="limb-card natural"><div class="limb-card-head"><span>' + esc(slot) + ' · 天然肢体</span><span class="atlas-tag">' + (part.cur < 0 ? '仍可使用' : '完好') + '</span></div>' +
         '<div class="limb-card-name">无需假肢</div><div class="limb-hp">当前耐久 ' + Math.round(part.cur) + ' / ' + Math.round(part.max) + ' · ' + esc(part.status) + '</div>' +
-        '<div class="form-hint">只有因创伤导致肢体缺失（耐久 0）后才能安装机械假肢。</div></div>';
+        '<div class="form-hint">四肢可以降为负数，但只有跌至负生命上限（-max）成为残废后才能安装机械假肢。</div></div>';
     }).join('');
     return '<div class="panel-card"><div class="panel-title"><span>四肢 · 机械假肢</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">仅缺失肢体可安装</span></div>' +
       '<div class="limb-rules">机械假肢可替代断掉的四肢，不同型号、品质提供不同的技能/属性加成与减益。这里按角色卡收录 20 种左右型号 × 6 品质（模本/赝品/标准/高/专家/杰作）＝120 条数据。安装会在背包中消耗对应假肢，并把该肢体最大耐久替换为假肢 HP；卸下会把假肢放回背包并将肢体恢复为断肢。原型尚未模拟磨损/骨人修理床/修理包/圣国敌意。</div>' +
@@ -2028,19 +2136,21 @@
     if (!Npc || !D || !Npc.validate(profile).ok) return '<div class="form-hint">该人物暂无可用的人形战斗档案。</div>';
     var w = D.getWeapon(profile.weapon);
     var attrs = ['力量', '敏捷', '韧性', '感知', '智力', '魅力'].map(function(k) { return '<span><i>' + k + '</i>' + esc(profile.attributes[k]) + '</span>'; }).join('');
-    var skillNames = ['近战攻击', '近战防御', '闪避', '武术', '奔跑'].filter(function(k) { return profile.skills[k] !== undefined; });
-    var skills = skillNames.map(function(k) { return '<span><i>' + k + '</i>' + esc(profile.skills[k]) + '</span>'; }).join('');
+    var skills = window.KenshiSkills ? window.KenshiSkills.GROUPS.filter(function(g) { return g.key !== '基础属性'; }).map(function(g) {
+      var cells = g.skills.map(function(k) { return '<span><i>' + esc(k) + '</i>' + esc(profile.skills[k] === undefined ? '—' : profile.skills[k]) + '</span>'; }).join('');
+      return '<div class="npc-profile-gear-title">' + esc(g.label) + '</div><div class="npc-attr-grid npc-skill-grid">' + cells + '</div>';
+    }).join('') : '';
     var armorDetails = (profile.armors || []).map(function(name) {
       var a = D.getArmor(name); if (!a) return esc(name);
       var cov = Object.keys(a.coverage || {}).filter(function(k) { return a.coverage[k] > 0; }).map(function(k) { return k + Math.round(a.coverage[k] * 100) + '%'; }).join('、') || '无覆盖';
-      return '<div class="npc-gear-row"><b>' + esc(zhArmor(a)) + '</b><span>割抗 ' + Math.round((a.resist.cut || 0) * 1000) / 10 + '% · 钝抗 ' + Math.round((a.resist.blunt || 0) * 1000) / 10 + '% · 覆盖 ' + esc(cov) + ' · ' + esc(a.weight) + 'kg</span></div>';
+      return '<div class="npc-gear-row"><b>' + esc(zhArmor(a)) + '</b><span>' + esc(a.equipSlot || '装备槽未知') + ' · ' + esc(window.KenshiLocale ? window.KenshiLocale.armorKindLabel(a.kind) : a.kind) + ' · 割抗 ' + Math.round((a.resist.cut || 0) * 1000) / 10 + '% · 钝抗 ' + Math.round((a.resist.blunt || 0) * 1000) / 10 + '% · 覆盖 ' + esc(cov) + ' · ' + esc(a.weight) + 'kg</span></div>';
     }).join('') || '<div class="npc-gear-row">无</div>';
     var signing = function(v) { var n = Number(v) || 0; return (n >= 0 ? '+' : '') + n; };
     var summary = '力量 ' + esc(profile.attributes['力量']) + ' · 敏捷 ' + esc(profile.attributes['敏捷']) + ' · 韧性 ' + esc(profile.attributes['韧性']) + ' · ' + esc(zhWeapon(w));
     var openAttr = openByDefault ? ' open' : '';
     return '<div class="npc-profile-block"><div class="npc-profile-summary">' + summary + '</div><details class="npc-profile-details"' + openAttr + '><summary>详细属性与武器装备</summary>' +
       '<div class="npc-attr-grid">' + attrs + '</div>' +
-      '<div class="npc-attr-grid npc-skill-grid">' + skills + '</div>' +
+      skills +
       '<div class="npc-profile-gear"><div class="npc-profile-gear-title">武器 <b>' + esc(zhWeapon(w)) + '</b> <small>' + esc(window.KenshiLocale ? window.KenshiLocale.manufacturerLabel(w.manufacturer) : w.manufacturer) + '</small></div>' +
       '<div class="npc-gear-stats">伤害基值 ' + esc(w.damage) + '（切割 ' + esc(w.cut) + ' / 钝击 ' + esc(w.blunt) + '） · 攻击加成 ' + signing(w.attackBonus) + ' · 防御加成 ' + signing(w.defenceBonus) + ' · 穿甲 ' + signing(w.armorPenetration) + '% · 需求力量 ' + esc(w.strengthRequired) + ' · 重量 ' + esc(w.weight) + 'kg</div>' +
       '<div class="npc-profile-gear-title">护甲</div>' + armorDetails + '</div></details></div>';
@@ -2078,13 +2188,30 @@
         try { profile = Npc.profileFromRelation(r, { relationIndex: realIndex, playerRace: info['种族'] }); } catch (e) { profile = null; }
       }
       var profileHtml = profile ? renderNpcBattleProfile(profile, true) : (Npc && Npc.isAnimalRelation(r) ? '<div class="form-hint npc-animal-note">动物 / 驮兽类 NPC：暂不提供人形战斗档案。</div>' : '');
+      var Thief = window.KenshiThievery;
+      var interaction = r['潜行交互'] && typeof r['潜行交互'] === 'object' ? r['潜行交互'] : {};
+      var stealthStatus = interaction['状态'] || '正常';
+      var statusHtml = stealthStatus === '昏迷'
+        ? '<div class="map-npc-detail"><span>潜行状态</span>昏迷（约剩余 ' + esc(Math.max(0, Math.round(Number(interaction['昏迷剩余分钟']) || 0))) + ' 分钟）</div>'
+        : (stealthStatus === '警觉' ? '<div class="map-npc-detail"><span>潜行状态</span>警觉（偷窃/暗杀成功率已受影响）</div>' : '');
+      var stealText = '偷窃', stealTitle = '', stealDisabled = false, assassinateText = '暗杀', assassinateTitle = '', assassinateDisabled = false;
+      if (Thief && profile) {
+        var stealInfo = Thief.pickpocketChance(s, profile, r);
+        stealTitle = 'title="潜行 ' + Math.round(stealInfo.stealth.chance * 100) + '% × 偷窃 ' + Math.round(stealInfo.thievery.chance * 100) + '% = 总成功率 ' + Math.round(stealInfo.chance * 100) + '%（有效潜行 ' + stealInfo.stealth.effectiveStealth + '，有效偷窃 ' + stealInfo.thievery.effectiveThievery + '，目标感知 ' + stealInfo.stealth.targetPerception + '）"';
+        stealText = '偷窃 ' + Math.round(stealInfo.chance * 100) + '%';
+        if (!Thief.availableStealItems(profile).length) { stealText = '无可偷物品'; stealDisabled = true; }
+        var assassinateInfo = Thief.assassinationChance(s, profile, r);
+        assassinateTitle = 'title="有效暗杀 ' + assassinateInfo.skill + ' − 目标防御 ' + assassinateInfo.targetDefense + ' = ' + assassinateInfo.delta + ' → 成功率 ' + Math.round(assassinateInfo.chance * 100) + '%"';
+        assassinateText = '暗杀 ' + Math.round(assassinateInfo.chance * 100) + '%';
+        if (stealthStatus === '昏迷') { assassinateText = '昏迷中'; assassinateDisabled = true; }
+      }
       var interactButtons = '<div class="location-npc-actions">' +
         '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'talk\')">交谈</button>' +
         '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'observe\')">观察</button>' +
         '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'ask\')">询问去向</button>' +
         '<button type="button" class="location-act-btn attack" onclick="ST.ui.attackLocationNpc(' + realIndex + ')">攻击</button>' +
-        '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'steal\')">偷窃</button>' +
-        '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'assassinate\')">暗杀</button>' +
+        '<button type="button" class="location-act-btn" ' + stealTitle + (stealDisabled ? ' disabled' : '') + ' onclick="ST.ui.locationNpcAction(' + realIndex + ', \'steal\')">' + esc(stealText) + '</button>' +
+        '<button type="button" class="location-act-btn" ' + assassinateTitle + (assassinateDisabled ? ' disabled' : '') + ' onclick="ST.ui.locationNpcAction(' + realIndex + ', \'assassinate\')">' + esc(assassinateText) + '</button>' +
       '</div>';
       return '<div class="map-npc-card">' +
         '<div class="map-npc-avatar">' + esc(name.slice(0, 1)) + '</div>' +
@@ -2095,6 +2222,7 @@
           '<div class="map-npc-desc">' + esc(desc) + '</div>' +
           (looks ? '<div class="map-npc-detail"><span>外貌</span>' + esc(looks) + '</div>' : '') +
           (thought ? '<div class="map-npc-detail"><span>此刻所想</span>' + esc(thought) + '</div>' : '') +
+          statusHtml +
           profileHtml +
           interactButtons +
         '</div></div>';
@@ -2128,6 +2256,18 @@
       '</div>';
     }
 
+    var thieveryPanel = '';
+    var Thievery = window.KenshiThievery;
+    if (Thievery) {
+      var stealthInfo = Thievery.stealthProfile(s), lockPreview = Thievery.lockpickInfo(s, 40);
+      thieveryPanel = '<div class="panel-card"><div class="panel-title"><span>潜行与偷窃 · 本地检定</span><span class="mvu-badge ok">直接写回变量</span></div>' +
+        '<div class="battle-stat-line">有效潜行（含装备） <b>' + esc(stealthInfo.effective) + '</b> · 有效开锁 <b>' + esc(Thievery.effectiveSkill(s, '开锁')) + '</b> · 有效偷窃 <b>' + esc(Thievery.effectiveSkill(s, '偷窃')) + '</b> · 有效暗杀 <b>' + esc(Thievery.effectiveSkill(s, '暗杀')) + '</b></div>' +
+        '<div class="form-hint">潜行基础 ' + esc(stealthInfo.base) + ' × 假肢修正 ' + (stealthInfo.limbModifier >= 0 ? '+' : '') + esc(stealthInfo.limbModifier) + '% × 背包装备 ' + (stealthInfo.backpack ? esc(stealthInfo.backpack) + '（' + stealthInfo.backpackMultiplier + 'x）' : '无（1x）') + (stealthInfo.armorBonuses.length ? ' × 护甲潜行加成 ' + stealthInfo.armorBonuses.map(function(x) { return x.name + ' +' + Math.round(x.bonus * 100) + '%'; }).join('、') : '') + '。</div>' +
+        '<div class="form-hint">点击 NPC 的「偷窃」/「暗杀」按钮立即掷骰：成功或失败都会改动对应关系、物品栏/状态、好感和技能 XP，不经过 AI。偷窃/暗杀的总成功率显示在按钮上。</div>' +
+        '<div class="form-hint" style="margin-top:6px;">开锁公式：90 / 2^((锁等级 − 有效开锁)/10)，最高90%，低于5%不能尝试。锁40、当前有效开锁 ' + esc(lockPreview.skill) + ' → ' + esc(lockPreview.percent) + '%。<label>试撬锁等级 <input id="locationLockLevel" type="number" min="1" max="100" value="40" style="width:56px;"></label> <button type="button" class="btn btn-outline btn-sm" onclick="ST.ui.attemptLocationLockpick()">尝试开锁</button></div>' +
+      '</div>';
+    }
+
     el.innerHTML =
       '<div class="map-hero">' +
         '<div class="map-radar"><div class="map-radar-ring"></div><div class="map-pin">◈</div></div>' +
@@ -2139,6 +2279,7 @@
         '</div>' +
       '</div>' +
       localInfo +
+      thieveryPanel +
       '<div class="map-grid">' +
         '<div class="panel-card map-main-card"><div class="panel-title"><span>当前位置 NPC</span><span class="mvu-badge ok">由 MVU · 人际关系生成</span></div>' + hereHtml + '</div>' +
         '<div class="panel-card"><div class="panel-title"><span>已知行踪</span></div><div class="map-trace-list">' + elsewhereHtml + '</div>' +
@@ -3105,17 +3246,48 @@
       } catch (e) { showToast('创建角色失败：' + e.message, 'err'); }
     },
 
-    locationNpcAction: function(index, kind) {
+    locationNpcAction: async function(index, kind) {
       var s = varMgr.getState();
       var rel = s && Array.isArray(s['人际关系']) ? s['人际关系'][index] : null;
       if (!rel || !rel['姓名']) { showToast('当前地点已找不到这名人物', 'err'); renderLocation(); return; }
+      if (kind === 'steal' || kind === 'assassinate') {
+        if (isGenerating) { showToast('AI 正在生成剧情，请稍后再进行本地潜行行动', 'err'); return; }
+        if (activeBattleInProgress()) { showToast('战斗进行中，不能进行本地潜行行动', 'err'); window.switchView('battle'); return; }
+        if (!window.KenshiThievery) { showToast('潜行/偷窃模块尚未加载', 'err'); return; }
+        var work = window.Kenshi_MVUEngine.deepClone(s);
+        if (window.KenshiCombatNpc) work = window.KenshiCombatNpc.ensureRelationProfiles(work);
+        var result = kind === 'steal' ? window.KenshiThievery.stealFromNpc(work, index) : window.KenshiThievery.assassinateNpc(work, index);
+        if (!result.ok) { showToast(result.message || '本地潜行行动失败', 'err'); return; }
+        varMgr.setState(result.state, false);
+        syncLastAssistantSnapshot(result.state);
+        try { await chatMgr.saveSession(chatMgr.getActive()); }
+        catch (err) { showToast('结果已写回，但保存失败：' + err.message, 'err'); renderAll(); return; }
+        renderAll();
+        var awardText = (result.awards || []).map(function(a) { return a.skill + ' +' + (a.amount < 0.1 ? a.amount.toFixed(3) : a.amount.toFixed(2)); }).join('、');
+        showToast(result.message + (awardText ? '\n技能成长：' + awardText : ''), result.success ? 'ok' : 'err');
+        return;
+      }
       var name = String(rel['姓名']);
       var text = kind === 'talk' ? '与' + name + '交谈' :
         (kind === 'observe' ? '观察' + name + '的外貌、神情与举动' :
-          (kind === 'ask' ? '向' + name + '询问附近的地点、道路和势力' :
-            (kind === 'steal' ? '潜行靠近' + name + '，尝试偷窃其随身物品（根据其战斗档案中的感知、装备与行为谨慎判定）' :
-              '潜行靠近' + name + '，尝试暗杀（参考其战斗档案中的感知、韧性与装备护甲判定）')));
+          (kind === 'ask' ? '向' + name + '询问附近的地点、道路和势力' : ''));
       this.fillAction(text);
+    },
+    attemptLocationLockpick: async function() {
+      if (isGenerating) { showToast('AI 正在生成剧情，请稍后再尝试开锁', 'err'); return; }
+      if (activeBattleInProgress()) { showToast('战斗进行中，不能尝试开锁', 'err'); window.switchView('battle'); return; }
+      if (!window.KenshiThievery) { showToast('开锁模块尚未加载', 'err'); return; }
+      var input = document.getElementById('locationLockLevel');
+      var lockLevel = input ? Number(input.value) : 40;
+      if (!Number.isFinite(lockLevel) || lockLevel < 1 || lockLevel > 100) { showToast('锁等级必须在 1~100 之间', 'err'); return; }
+      var result = window.KenshiThievery.attemptLockpick(varMgr.getState(), lockLevel);
+      if (!result.ok) { showToast(result.message || '无法尝试开锁', 'err'); return; }
+      varMgr.setState(result.state, false);
+      syncLastAssistantSnapshot(result.state);
+      try { await chatMgr.saveSession(chatMgr.getActive()); } catch (err) { showToast('开锁结果已写回，但保存失败：' + err.message, 'err'); renderAll(); return; }
+      renderAll();
+      var aw = (result.awards || []).map(function(a) { return a.skill + ' +' + (a.amount < 0.1 ? a.amount.toFixed(3) : a.amount.toFixed(2)); }).join('、');
+      showToast(result.message + (aw ? '\n技能成长：' + aw : ''), result.success ? 'ok' : 'err');
     },
     worldTravel: function(placeName) {
       this.fillAction('前往：' + String(placeName || ''));
@@ -3166,9 +3338,9 @@
         var a = info.record;
         if (titleEl) titleEl.textContent = zhArmor(a);
         var cov = Object.keys(a.coverage || {}).filter(function(k) { return Number(a.coverage[k]) > 0; }).map(function(k) { return k + ' ' + pct(a.coverage[k]); }).join('、') || '无覆盖';
-        html += '<div class="equip-detail-lead"><span class="atlas-tag">护甲</span><span class="atlas-tag">' + esc(a.slot || '—') + '</span><span class="atlas-tag">' + esc(window.KenshiLocale ? window.KenshiLocale.armorGradeLabel(a.grade) : (a.grade || '')) + '</span></div>';
+        html += '<div class="equip-detail-lead"><span class="atlas-tag">装备槽 · ' + esc(a.equipSlot || '—') + '</span><span class="atlas-tag">装甲类型 · ' + esc(window.KenshiLocale ? window.KenshiLocale.armorKindLabel(a.kind) : (a.kind || '—')) + '</span><span class="atlas-tag">' + esc(window.KenshiLocale ? window.KenshiLocale.armorGradeLabel(a.grade) : (a.grade || '')) + '</span></div>';
         html += '<div class="equip-detail-grid">' +
-          row('部位', a.slot || '—') + row('类型', window.KenshiLocale ? window.KenshiLocale.armorKindLabel(a.kind) : (a.kind || '—')) +
+          row('装备槽位', a.equipSlot || '—') + row('装甲类型', window.KenshiLocale ? window.KenshiLocale.armorKindLabel(a.kind) : (a.kind || '—')) +
           row('切割抵抗', pct((a.resist || {}).cut)) + row('钝击抵抗', pct((a.resist || {}).blunt)) +
           row('穿刺抵抗', pct((a.resist || {}).pierce)) + row('切割抵抗效率', a.cutEfficiency === null || a.cutEfficiency === undefined ? '100%（未显示时默认）' : pct(a.cutEfficiency)) +
           row('护甲覆盖', cov) + row('重量', String(a.weight) + ' kg') +
@@ -3465,9 +3637,9 @@
     },
     resetDefaultLorebook: async function() {
       loreEngine.loadDefault();
-      await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries });
+      await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries, contentVersion: window.KENSHI_LOREBOOK_ROLEBOOK_VERSION || '' });
       this.renderLorebookList();
-      showToast('已恢复内置精炼世界书', 'ok');
+      showToast('已恢复内置完整世界书（角色卡原典＋核心速查）', 'ok');
     },
     importWorldbook: function() {
       var inp = document.createElement('input');
@@ -3773,7 +3945,7 @@
       var report = varMgr.applyMvuUpdate(cmd);
       document.getElementById('stMvuJsonView').textContent = JSON.stringify(varMgr.getState(), null, 2);
       var s = chatMgr.getActive();
-      if (s) await chatMgr.saveSession(s);
+      if (s) { syncLastAssistantSnapshot(varMgr.getState()); await chatMgr.saveSession(s); }
       if (report.errors.length) {
         showToast('失败 ' + report.errors.length + ' 条：' + report.errors[0], 'err');
       } else {
@@ -3799,7 +3971,7 @@
           var obj = JSON.parse(await f.text());
           varMgr.setState(obj, false);
           var s = chatMgr.getActive();
-          if (s) await chatMgr.saveSession(s);
+          if (s) { syncLastAssistantSnapshot(varMgr.getState()); await chatMgr.saveSession(s); }
           document.getElementById('stMvuJsonView').textContent = JSON.stringify(obj, null, 2);
           renderAll();
           showToast('已导入 stat_data', 'ok');
@@ -3956,7 +4128,9 @@
       isBackpack: isBackpackEquipmentName,
       installLimb: installLimbInState,
       unequipLimb: unequipLimbInState,
-      armorSlots: EQUIPMENT_ARMOR_SLOTS.slice()
+      armorSlots: EQUIPMENT_ARMOR_SLOTS.slice(),
+      ensureContainers: ensureEquipmentContainers,
+      migrateLegacyArmorSlots: migrateLegacyArmorSlots
     }
   };
 
@@ -4005,11 +4179,13 @@ window.switchView = function(viewName) {
       await idb.open();
       await loadActivePromptSettings();
       var savedLore = await idb.get('lorebooks', 'active_lorebook');
-      if (savedLore && Array.isArray(savedLore.entries) && savedLore.entries.length) {
+      var rolebookVersion = window.KENSHI_LOREBOOK_ROLEBOOK_VERSION || '';
+      var oldConciseDefault = savedLore && savedLore.name === 'kenshi大陆 · 精炼世界书';
+      if (savedLore && Array.isArray(savedLore.entries) && savedLore.entries.length && !(rolebookVersion && oldConciseDefault)) {
         loreEngine.setEntries(savedLore.entries, savedLore.name || '');
       } else {
         loreEngine.loadDefault();
-        await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries });
+        await idb.put('lorebooks', { id: 'active_lorebook', name: loreEngine.name, entries: loreEngine.entries, contentVersion: rolebookVersion });
       }
       // Legacy card_initvar cache is ignored: new games always use the corrected base plus structured opening overrides.
       await chatMgr.loadAll();
