@@ -2,6 +2,9 @@
 
 本地标签 `v0.14`，仅本地提交。刷新预览即可。
 
+> v0.15 后续：用户确认要更简洁，收起行上的递归 chips 已移除，递归开关只在展开后的触发设置中显示。请以 [lorebook-concise-v0.15.md](lorebook-concise-v0.15.md) 为准；本文保留 v0.14 的实现记录。
+
+
 ## 1. 显示问题修复
 
 用户贴出的旧行结构在标题行复用了全局 `.mvu-badge`（带 `margin-left:6px`），与 `.lore-row-title` 的 flex `gap` 叠加，标题、常驻、token、order 的间距不统一；展开区只是把 `key=[...] constant=...` 一串原始字段塞进一行，递归设置完全没有显示/保留。

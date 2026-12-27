@@ -72,7 +72,8 @@ assert.ok(app.includes('queryText') && app.includes('qHits * 10000'), 'keyword h
 assert.ok(app.includes("boolFlag('excludeRecursion', 'exclude_recursion')") && app.includes("boolFlag('preventRecursion', 'prevent_recursion')") && app.includes("boolFlag('delayUntilRecursion', 'delay_until_recursion')"), 'worldbook importer reads both normalized and ST extension recursion fields');
 assert.ok(app.includes('if (re.excludeRecursion) continue;') && app.includes('if (tryAdd(e) && !e.preventRecursion) extraText') && app.includes('!keywordHits[ki].entry.preventRecursion') && app.includes('!e.delayUntilRecursion && activatedByKeywords'), 'lore matcher honors exclude/prevent/delay recursion flags');
 assert.ok(app.includes('excludeRecursion: !!e.excludeRecursion') && app.includes('exclude_recursion: !!e.excludeRecursion'), 'worldbook export includes recursion flags');
-assert.ok(app.includes('updateLoreEntrySetting') && app.includes('rememberLoreDetailState') && app.includes('lore-flag-chip') && app.includes('不可递归（不会被其他条目激活）') && app.includes('阻止进一步递归'), 'lorebook UI shows and can persist recursion settings');
+assert.ok(app.includes('updateLoreEntrySetting') && app.includes('rememberLoreDetailState') && app.includes('lore-settings-toggles') && app.includes('不可递归（不会被其他条目激活）') && app.includes('阻止进一步递归'), 'lorebook expanded settings can persist recursion flags');
+assert.ok(!app.includes('lore-recursion-line') && !app.includes('lore-flag-chip'), 'collapsed row stays clean: recursion flags live only in expanded settings');
 assert.ok(app.includes('needsBundledRefresh') && app.includes('contentVersion !== rolebookVersion'), 'saved bundled lorebook refreshes from v1 entries to v2 recursion-aware bundle');
 assert.ok(app.includes('loreBudget: 12000'));
 assert.ok(fs.readFileSync(path.join(root, 'js', 'kenshi-presets.js'), 'utf8').includes('loreBudget: 12000'));

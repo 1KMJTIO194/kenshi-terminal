@@ -3796,9 +3796,6 @@
         var posLabel = e.position === 'before_char' ? '角色定义前' : '角色定义后';
         var prob = e.probability === undefined ? 100 : e.probability;
         var excludeRec = !!e.excludeRecursion, preventRec = !!e.preventRecursion, delayRec = !!e.delayUntilRecursion;
-        var flagHtml = '<span class="lore-flag-chip ' + (excludeRec ? 'on' : 'off') + '">' + (excludeRec ? '✓' : '✕') + ' 不可递归（不会被其他条目激活）</span>' +
-          '<span class="lore-flag-chip ' + (preventRec ? 'on' : 'off') + '">' + (preventRec ? '✓' : '✕') + ' 阻止进一步递归</span>' +
-          '<span class="lore-flag-chip ' + (delayRec ? 'on' : 'off') + '">' + (delayRec ? '✓' : '✕') + ' 延迟至递归</span>';
         var entryIdJs = escJsStr(String(e.id));
         var detailOpenAttr = loreDetailOpenState[String(e.id)] ? ' open' : '';
         var keywordsInSettings = keys.length ? keys.map(function(k) { return '<span class="lore-key">' + esc(k) + '</span>'; }).join('') : '<span class="lore-key empty">无关键词</span>';
@@ -3809,7 +3806,6 @@
             '<div class="lore-row-title"><span class="lore-entry-name">' + esc(e.comment) + '</span><span class="lore-chip ' + badgeCls + '">' + tag + '</span><span class="lore-chip">' + tok + ' tok</span><span class="lore-chip order">order ' + esc(e.order === undefined ? 100 : e.order) + '</span></div>' +
             '<div class="lore-row-meta">插入位置：' + esc(posLabel) + ' · 关键词 ' + keys.length + ' 个' + (sec.length ? ' · 辅助词 ' + sec.length + ' 个' : '') + ' · 触发概率 ' + esc(prob) + '%</div>' +
             '<div class="lore-keys-line"><span class="lore-keys-label">关键词</span>' + keyHtml + '</div>' + secHtml +
-            '<div class="lore-recursion-line"><span class="lore-keys-label">递归</span>' + flagHtml + '</div>' +
             '<div class="lore-content-preview">' + esc(preview) + '</div>' +
             '<details class="lore-content-details" data-lore-detail-id="' + esc(String(e.id)) + '" ontoggle="ST.ui.rememberLoreDetailState(this)"' + detailOpenAttr + '><summary>查看完整内容与触发设置（' + String(e.content || '').length + ' 字符）</summary>' +
               '<div class="lore-content">' + esc(String(e.content || '')) + '</div>' +

@@ -1357,10 +1357,6 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .lore-chip.warn { border-color: var(--yellow); background: rgba(214,166,92,.10); color: var(--yellow); }
 .lore-chip.err { border-color: var(--red); background: rgba(201,70,56,.12); color: var(--red); }
 .lore-chip.order { color: var(--text-dim); }
-.lore-recursion-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
-.lore-flag-chip { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--border-dim); border-radius: 2px; font-size: .66rem; line-height: 1.6; }
-.lore-flag-chip.on { border-color: rgba(126,186,150,.5); background: rgba(92,168,94,.09); color: #bad8c5; }
-.lore-flag-chip.off { color: var(--text-dim); border-color: rgba(125,112,96,.32); background: rgba(0,0,0,.12); }
 .lore-settings-panel { margin: 8px 0 2px; padding: 10px; border: 1px solid var(--border-dim); border-radius: 3px; background: rgba(13,11,10,.58); }
 .lore-settings-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 7px; }
 .lore-settings-head b { color: #e7cc9e; font-size: .78rem; font-weight: 500; }
