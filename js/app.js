@@ -329,6 +329,7 @@
       base = normalizeSkeletonMetabolism(base);
       if (window.KenshiNutrition) base = window.KenshiNutrition.ensureState(base);
       if (window.KenshiItemMeta) base = window.KenshiItemMeta.ensureState(base);
+      if (window.KenshiStorySummary) base = window.KenshiStorySummary.ensureState(base);
       return base;
     };
 
@@ -341,6 +342,7 @@
       ensureEquipmentContainers(next);
       this.stat_data = normalizeSkeletonMetabolism(next);
       if (window.KenshiItemMeta) this.stat_data = window.KenshiItemMeta.ensureState(this.stat_data);
+      if (window.KenshiStorySummary) this.stat_data = window.KenshiStorySummary.ensureState(this.stat_data);
       if (window.KenshiNutrition) {
         this.stat_data = window.KenshiNutrition.ensureState(this.stat_data);
         if (!silent) {
@@ -678,6 +680,7 @@
       var preset = presetOverride || (typeof getActivePromptPreset === 'function' ? getActivePromptPreset() : null) ||
         (K ? K.createDefaultPreset(window.KENSHI_CARD_META, window.KENSHI_MVU_RULES) : null);
       var stat = varMgr.getState();
+      var storySummaryEntries = window.KenshiStorySummary ? window.KenshiStorySummary.entries(stat) : [];
       var sourceMessages = session && Array.isArray(session.messages) ? session.messages : [];
       var limitRaw = settings.historyTurns !== undefined ? settings.historyTurns : (preset && preset.parameters ? preset.parameters.historyTurns : 12);
       var histLimit = Math.max(0, Math.floor(Number(limitRaw)));
@@ -750,6 +753,8 @@
           delete r['战斗档案'];
         });
       } catch (e) { promptStat = stat; }
+      // 剧情总结 is rendered as a numbered memory block below; don't duplicate the raw array in JSON.
+      if (window.KenshiStorySummary && promptStat && promptStat !== stat && typeof promptStat === 'object') delete promptStat[window.KenshiStorySummary.FIELD];
       // Defensive fallback if a malformed external preset is supplied without our helper.
       if (!ordered.length) ordered = [{ role: 'system', content: window.KENSHI_CARD_META.description }, { role: 'system', content: window.KENSHI_MVU_RULES }];
       // Keep the player's actual stored name salient even when an older/custom preset has the
@@ -769,6 +774,9 @@
           if (txt) sysParts.push('# 世界书参考资料（World Info · ' + (isBefore ? 'before' : 'after') + '，已激活 ' + count + ' 条）\n' + txt);
         } else if (block.marker === 'state') {
           if (worldContext && worldContext.text && !worldContextInserted) { sysParts.push(worldContext.text); worldContextInserted = true; }
+          if (window.KenshiStorySummary && storySummaryEntries.length) {
+            sysParts.push('# 剧情总结（本地维护的持久前情，按时间顺序编号）\n' + window.KenshiStorySummary.numbered(storySummaryEntries) + '\n这些编号条目由程序从历次主持人回复的 <sum> 自动追加，是供核对与承接前情的记录；不得增删改写此列表，也不要在正文里照抄编号。');
+          }
           sysParts.push('# 当前状态 stat_data（实时紧凑 JSON，仅供推演与核对；不要原样输出）\n```json\n' + JSON.stringify(promptStat) + '\n```');
         } else if (block.marker === 'chatHistory') {
           flushSystem();
@@ -946,6 +954,7 @@
 
     this.loadAll = async function() {
       var list = await idb.getAll('chats');
+      var summaryMigrated = [];
       // Seamlessly upgrade old saves whose variable key was 开币（Cats） instead of 开币.
       list.forEach(function(session) {
         if (!session) return;
@@ -956,7 +965,12 @@
             Array.isArray(session.messages) && session.messages[0] && session.messages[0].role === 'assistant') {
           session.messages[0].content = skeletonGreeting(session.openingId, session.messages[0].content);
         }
+        if (window.KenshiStorySummary && window.KenshiStorySummary.migrateSession(session)) summaryMigrated.push(session);
       });
+      for (var smi = 0; smi < summaryMigrated.length; smi++) {
+        try { await idb.put('chats', summaryMigrated[smi]); }
+        catch (e) { console.warn('[StorySummary] migration save failed:', e); }
+      }
       list.sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
       this.sessions = list;
       var savedActive = localStorage.getItem(STORAGE_PREFIX + 'active_session');
@@ -991,6 +1005,11 @@
       if (character) {
         greeting += '\n\n—— 角色档案 ——\n姓名：' + character.name + '　性别：' + character.gender + '　种族：' + character.race + '　年龄：' + character.age + ' 岁';
       }
+      var openingSummary = '开局：' + (opening ? opening.title : '流浪者') + '（' + (opening ? opening.location : '枢纽城') + '）';
+      if (window.KenshiStorySummary) {
+        var openingSummaryResult = window.KenshiStorySummary.appendEntry(initVars, openingSummary);
+        if (openingSummaryResult.ok) initVars = openingSummaryResult.state;
+      }
       var session = {
         id: id,
         title: (character && character.name ? character.name + ' · ' : '') + (opening ? opening.title : '流浪者') + ' · ' + new Date().toLocaleDateString('zh-CN'),
@@ -1004,11 +1023,14 @@
             role: 'assistant',
             content: greeting,
             raw: greeting,
-            sum: '开局：' + (opening ? opening.title : '流浪者') + '（' + (opening ? opening.location : '枢纽城') + '）',
+            sum: openingSummary,
+            summaryRecorded: true,
+            summaryIndex: 1,
             variablesAfter: window.Kenshi_MVUEngine.deepClone(initVars),
             timestamp: Date.now()
           }
-        ]
+        ],
+        summaryVersion: window.KenshiStorySummary ? window.KenshiStorySummary.VERSION : 0
       };
       this.activeId = id;
       localStorage.setItem(STORAGE_PREFIX + 'active_session', id);
@@ -1729,6 +1751,10 @@
     var session = chatMgr.getActive();
     var container = document.getElementById('storyContent');
     var sumStrip = document.getElementById('latestSummaryStrip');
+    var summaryLog = document.getElementById('storySummaryLog');
+    var summaryLogTitle = document.getElementById('storySummaryLogTitle');
+    var summaryListEl = document.getElementById('storySummaryList');
+    var summaryHistory = window.KenshiStorySummary ? window.KenshiStorySummary.entries(varMgr.getState()) : [];
     var label = document.getElementById('stCurrentSessionLabel');
     var storyPanel = document.getElementById('view-story');
     var storyVisible = !!(storyPanel && storyPanel.classList.contains('active'));
@@ -1742,6 +1768,7 @@
     if (!session || !session.messages.length) {
       container.innerHTML = '<div class="panel-card" style="text-align:center;color:var(--text-dim);">尚未开始冒险，点击左侧「选择开局」开始。</div>';
       if (sumStrip) sumStrip.style.display = 'none';
+      if (summaryLog) summaryLog.style.display = 'none';
       return;
     }
 
@@ -1788,6 +1815,15 @@
         sumStrip.textContent = '最近摘要：' + latestSum;
       } else {
         sumStrip.style.display = 'none';
+      }
+    }
+    if (summaryLog && summaryListEl) {
+      if (summaryHistory.length) {
+        summaryLog.style.display = 'block';
+        if (summaryLogTitle) summaryLogTitle.textContent = '剧情总结 · ' + summaryHistory.length + ' 条';
+        summaryListEl.innerHTML = summaryHistory.map(function(entry) { return '<li>' + esc(entry) + '</li>'; }).join('');
+      } else {
+        summaryLog.style.display = 'none';
       }
     }
     if (storyVisible) {
@@ -2975,13 +3011,18 @@
         else xpResult = null;
       } catch (e) { console.warn('[Battle XP]', e); xpResult = null; }
     }
+    var battleSummary = '试炼场战斗：' + window.KenshiCombat.resultLabel(battle.status) + '（' + battle.enemy.name + '，' + battle.roundsPlayed + ' 回合）';
+    var battleSummaryAppend = window.KenshiStorySummary ? window.KenshiStorySummary.appendEntry(newState, battleSummary) : { ok: false };
+    if (battleSummaryAppend.ok) newState = battleSummaryAppend.state;
     varMgr.setState(newState, true);
     var report = window.KenshiCombat.formatReport(battle);
     if (xpResult && xpResult.awards && xpResult.awards.length) report += '\n\n【技能成长】\n' + xpResult.summary;
     battle.applied = true;
     session.messages.push({
       role: 'assistant', content: report, raw: report,
-      sum: '试炼场战斗：' + window.KenshiCombat.resultLabel(battle.status) + '（' + battle.enemy.name + '，' + battle.roundsPlayed + ' 回合）',
+      sum: battleSummary,
+      summaryRecorded: !!battleSummaryAppend.ok,
+      summaryIndex: battleSummaryAppend.index,
       variablesAfter: window.Kenshi_MVUEngine.deepClone(newState), timestamp: Date.now(),
       generatedBy: 'combat-engine', combatReport: true
     });
@@ -3095,9 +3136,19 @@
           aiMsg.mvuRepairError = repairErr && repairErr.message ? repairErr.message : String(repairErr);
         }
       }
+      // The summary timeline is owned by the local app, not by AI-authored MVU commands.
+      var summaryBeforeAi = window.KenshiStorySummary ? window.KenshiStorySummary.entries(varMgr.getState()) : null;
       aiMsg.updateText = updateText;
       if (updateText) {
         var report = varMgr.applyMvuUpdate(updateText);
+        if (summaryBeforeAi && report && Array.isArray(report.applied)) {
+          var blockedSummaryWrites = report.applied.filter(function(a) { return a && typeof a.path === 'string' && (a.path === '剧情总结' || a.path.indexOf('剧情总结.') === 0 || a.path.indexOf('剧情总结[') === 0); });
+          if (blockedSummaryWrites.length) {
+            report.applied = report.applied.filter(function(a) { return blockedSummaryWrites.indexOf(a) === -1; });
+            report.blockedSummaryWrites = blockedSummaryWrites;
+            report.warnings.push('剧情总结由本地程序维护；已忽略AI对该字段的 ' + blockedSummaryWrites.length + ' 条写入，程序仍会在本回合追加一条摘要。');
+          }
+        }
         aiMsg.mvuReport = report;
         if (report.errors.length) {
           showToast('MVU 有 ' + report.errors.length + ' 条命令失败，请展开 <update> 查看', 'err');
@@ -3106,6 +3157,16 @@
         }
       }
       if (aiMsg.mvuMissing) showToast('AI 本回合没有给出可执行的变量更新' + (aiMsg.mvuRepairError ? '：' + aiMsg.mvuRepairError : '，状态保持不变'), 'err');
+      if (window.KenshiStorySummary) {
+        var settledState = varMgr.getState();
+        if (summaryBeforeAi) settledState[window.KenshiStorySummary.FIELD] = summaryBeforeAi.slice();
+        var summaryAppend = window.KenshiStorySummary.appendEntry(settledState, window.KenshiStorySummary.entryTextForMessage(aiMsg));
+        if (summaryAppend.ok) {
+          varMgr.setState(summaryAppend.state, false);
+          aiMsg.summaryRecorded = true;
+          aiMsg.summaryIndex = summaryAppend.index;
+        }
+      }
       aiMsg.variablesAfter = window.Kenshi_MVUEngine.deepClone(varMgr.getState());
       await chatMgr.saveSession(session);
       if (statusEl) statusEl.textContent = '本回合完成 · 世界书 ' + assembled.matchedLore.usedTokens + ' tok';
@@ -3210,9 +3271,12 @@
       var result = window.KenshiCombatNpc.recruitDefeatedEnemy(varMgr.getState(), b);
       if (!result.ok) { showToast(result.error, 'err'); return; }
       var newState = result.state;
+      var recruitSummary = '试炼后招揽：' + result.relation['姓名'] + ' 成为同伴';
+      var recruitSummaryAppend = window.KenshiStorySummary ? window.KenshiStorySummary.appendEntry(newState, recruitSummary) : { ok: false };
+      if (recruitSummaryAppend.ok) newState = recruitSummaryAppend.state;
       varMgr.setState(newState, true);
       var content = '【角色互动 · 试炼后招揽】\n' + b.enemy.name + '（' + b.enemy.title + '）在试炼中败下阵来。你伸手把对方拉起，邀请其同行。\n对方沉默片刻，最终点头，加入了你的旅途。\n新增同伴：' + result.relation['姓名'] + '；关系类型：同伴；好感度：35；位置：' + result.relation['位置'] + '。可在试炼场选择为助战同伴。';
-      session.messages.push({ role: 'assistant', content: content, raw: content, sum: '试炼后招揽：' + result.relation['姓名'] + ' 成为同伴', variablesAfter: window.Kenshi_MVUEngine.deepClone(newState), timestamp: Date.now(), generatedBy: 'combat-interaction' });
+      session.messages.push({ role: 'assistant', content: content, raw: content, sum: recruitSummary, summaryRecorded: !!recruitSummaryAppend.ok, summaryIndex: recruitSummaryAppend.index, variablesAfter: window.Kenshi_MVUEngine.deepClone(newState), timestamp: Date.now(), generatedBy: 'combat-interaction' });
       b.recruitDecision = 'recruited';
       b.recruitedRelationIndex = result.relationIndex;
       try { await chatMgr.saveSession(session); } catch (e) { console.warn('[Battle] recruit chat save failed:', e); }
