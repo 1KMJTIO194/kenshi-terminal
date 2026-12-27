@@ -368,7 +368,7 @@
       var core = window.Kenshi_MVUEngine.deepClone(window.KENSHI_LOREBOOK_ENTRIES || []);
       var rolebook = window.Kenshi_MVUEngine.deepClone(window.KENSHI_LOREBOOK_ROLEBOOK || []);
       this.entries = core.concat(rolebook);
-      this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（角色卡原典＋核心速查）' : 'kenshi大陆 · 精炼世界书';
+      this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（手改详细版＋核心速查）' : 'kenshi大陆 · 精炼世界书';
       this.contentVersion = window.KENSHI_LOREBOOK_ROLEBOOK_VERSION || '';
     };
 
@@ -4402,8 +4402,8 @@ window.switchView = function(viewName) {
       var savedLore = await idb.get('lorebooks', 'active_lorebook');
       var rolebookVersion = window.KENSHI_LOREBOOK_ROLEBOOK_VERSION || '';
       var oldConciseDefault = savedLore && savedLore.name === 'kenshi大陆 · 精炼世界书';
-      var bundledFullName = 'kenshi大陆 · 完整世界书（角色卡原典＋核心速查）';
-      var needsBundledRefresh = !!(rolebookVersion && savedLore && (oldConciseDefault || savedLore.name === bundledFullName) && savedLore.contentVersion !== rolebookVersion);
+      var bundledFullNames = ['kenshi大陆 · 完整世界书（角色卡原典＋核心速查）', 'kenshi大陆 · 完整世界书（手改详细版＋核心速查）'];
+      var needsBundledRefresh = !!(rolebookVersion && savedLore && (oldConciseDefault || bundledFullNames.indexOf(savedLore.name) !== -1) && savedLore.contentVersion !== rolebookVersion);
       if (savedLore && Array.isArray(savedLore.entries) && savedLore.entries.length && !needsBundledRefresh) {
         loreEngine.setEntries(savedLore.entries, savedLore.name || '', savedLore.contentVersion || '');
       } else {

@@ -43,31 +43,41 @@ for (const id of ['nodachi--edge-type-1', 'nodachi--edge-type-2', 'nodachi--edge
 }
 assert.ok(app.includes('OPENING_WEAPON_ROLLS') && app.includes("nodachi--edge-type-1") && app.includes("katana--catun-no-1"), 'official equal-odds weapon-quality rolls are wired into new-game construction');
 
-// Bundled full rolebook: complete narrative/setting corpus from the supplied rolecard, not the old 22-line summary.
+// Bundled full rolebook: complete narrative/setting corpus from the user's manually edited ST export, not the old summary.
 const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
-assert.strictEqual(RB.length, 176);
-assert.strictEqual(RB.filter(e => e.enabled).length, 152);
-assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 2);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'rolebook-full-v2-177-recursion');
-assert.strictEqual(RB.filter(e => e.excludeRecursion).length, 147, 'rolecard exclude_recursion flags preserved');
-assert.strictEqual(RB.filter(e => e.preventRecursion).length, 155, 'rolecard prevent_recursion flags preserved');
+assert.strictEqual(RB.length, 165);
+assert.strictEqual(RB.filter(e => e.enabled).length, 144);
+assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v3-165');
+assert.strictEqual(RB.filter(e => e.excludeRecursion).length, 147, 'user export exclude_recursion flags preserved');
+assert.strictEqual(RB.filter(e => e.preventRecursion).length, 147, 'user export prevent_recursion flags preserved');
 assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === '种族数据').excludeRecursion, false);
-assert.ok(RB.reduce((s, e) => s + e.content.length, 0) > 220000, 'full rolebook text is bundled');
+assert.ok(RB.reduce((s, e) => s + e.content.length, 0) > 185000, 'user detailed rolebook text is bundled');
 const byName = c => RB.find(e => e.comment === c);
 assert.ok(byName('势力格局-三大国家（圣国）').content.length > 3000, 'full faction detail, not a one-sentence summary');
 assert.ok(byName('城市-枢纽城').content.length > 2000);
 assert.ok(byName('角色 - 奴隶阿飞').content.length > 5000);
 assert.ok(byName('废品屋角色').content.length > 5000);
 assert.ok(byName('kenshi武器和装备的数据').isHeavyRef && !byName('kenshi武器和装备的数据').enabled, '73k equipment table is included as disabled heavy reference');
-assert.strictEqual(byName('种族数据').constant, false, 'race detail is keyword-triggered so it does not starve the budget; concise race core stays always-on');
+assert.strictEqual(byName('种族数据').constant, true, 'the user-edited export keeps its full race detail always on');
+assert.strictEqual(byName('种族数据').order, 30);
+assert.strictEqual(byName('社会生活').order, 13);
+assert.strictEqual(byName('社会生活').keys.join('|'), '货币体系|开币|UC');
+assert.strictEqual(byName('势力格局-雇佣兵行会').probability, 80, 'user export probability values preserved');
+assert.ok(!byName('阿拉克').content.includes('推荐等级') && !byName('阿拉克').content.includes('危险等级'), 'user manual region-entry trimming preserved instead of regenerating from old rolecard');
+for (const region of ['阿拉克', '复仇之谷', '利维坦海岸', '绿色海岸', '南方湿地']) assert.strictEqual(byName(region).keys.join('|'), region, 'missing trigger keyword filled from the region title: ' + region);
+assert.strictEqual(RB.filter(e => e.enabled && !e.isHeavyRef && !e.constant && e.content.trim() && !e.keys.length).length, 0, 'no reachable enabled lore entry is left without trigger keys');
+assert.ok(!byName('假肢-经济型假肢') && !byName('审美叙事'), 'user removed the eleven old entries; conversion must not resurrect them');
+assert.ok(byName('物品-假肢') && byName('物品-假肢').enabled, 'remaining prosthetic item entry still present');
 assert.ok(!RB.some(e => /^MVU变量/.test(e.comment)), 'outdated rolecard technical MVU docs are excluded in favour of current schema rules');
-assert.ok(!JSON.stringify(RB).includes('信用点'));
+assert.ok(!JSON.stringify(RB).includes('信用点'), 'all credit strings replaced in bundled content and keys');
+assert.ok(RB.filter(e => JSON.stringify(e).includes('开币')).length === 26);
 assert.ok(RB.some(e => e.position === 'before_char') && RB.some(e => e.position === 'after_char'));
 assert.ok(index.indexOf('js/kenshi-lorebook-rolebook.js') > index.indexOf('js/kenshi-data.js') && index.indexOf('js/kenshi-lorebook-rolebook.js') < index.indexOf('js/app.js'));
-assert.ok(app.includes('core.concat(rolebook)') && app.includes('oldConciseDefault'));
+assert.ok(app.includes('core.concat(rolebook)') && app.includes('oldConciseDefault') && app.includes('bundledFullNames'));
 assert.ok(app.includes('queryText') && app.includes('qHits * 10000'), 'keyword hits ranked by relevance to current player input');
 assert.ok(app.includes("boolFlag('excludeRecursion', 'exclude_recursion')") && app.includes("boolFlag('preventRecursion', 'prevent_recursion')") && app.includes("boolFlag('delayUntilRecursion', 'delay_until_recursion')"), 'worldbook importer reads both normalized and ST extension recursion fields');
 assert.ok(app.includes('if (re.excludeRecursion) continue;') && app.includes('if (tryAdd(e) && !e.preventRecursion) extraText') && app.includes('!keywordHits[ki].entry.preventRecursion') && app.includes('!e.delayUntilRecursion && activatedByKeywords'), 'lore matcher honors exclude/prevent/delay recursion flags');
@@ -84,4 +94,4 @@ assert.ok(rules.includes('只有四肢部位的 value 严格低于 −max') && r
 assert.ok(!rules.includes('≤0残废') && !rules.includes('归零进入濒死/昏迷') && !rules.includes('value=0（肢体缺失/残废）时'), 'old zero-HP/disabled instructions are gone from the prompt');
 console.log('WEAPON LOOKUP + FULL ROLEBOOK TESTS PASSED!');
 console.log(' - dash/whitespace/legacy quality aliases resolve to canonical weapon records; unknown names still fail honestly');
-console.log(' - 176-entry full rolebook bundled and wired as default (152 enabled + heavy/disabled reference), prompt budget raised after one-time migration');
+console.log(' - user-edited 165-entry detailed worldbook bundled and wired as default (144 enabled + heavy/disabled reference, 信用点→开币 in content and keys), legacy default migration ready');
