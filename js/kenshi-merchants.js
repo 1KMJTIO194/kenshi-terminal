@@ -17,9 +17,9 @@
    - No restock, shoplifting, crime reporting or full merchant economy is implemented.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-trade-cultures.js'), require('./kenshi-item-meta.js'), require('./kenshi-npc-roles.js'));
-  else root.KenshiMerchants = factory(root.KenshiTradeCultures, root.KenshiItemMeta, root.KenshiNpcRoles);
-})(typeof self !== 'undefined' ? self : this, function(TradeCultures, ItemMeta, Roles) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-trade-cultures.js'), require('./kenshi-item-meta.js'), require('./kenshi-npc-roles.js'), require('./kenshi-vendor-economy.js'));
+  else root.KenshiMerchants = factory(root.KenshiTradeCultures, root.KenshiItemMeta, root.KenshiNpcRoles, root.KenshiVendorEconomy);
+})(typeof self !== 'undefined' ? self : this, function(TradeCultures, ItemMeta, Roles, VendorEconomy) {
   'use strict';
   var VERSION = 'merchants-prototype-0.2';
   var SOURCE = {
@@ -118,14 +118,16 @@
     return { '版本': 1, '类型': info.type, '开币': cash, '库存': stock };
   }
   function validProfile(raw, info) {
-    return !!(raw && typeof raw === 'object' && raw['版本'] === 1 && raw['类型'] === info.type && PROFILES[info.type] && Number.isFinite(Number(raw['开币'])) && raw['库存'] && typeof raw['库存'] === 'object' && !Array.isArray(raw['库存']));
+    return !!(raw && typeof raw === 'object' && (raw['版本'] === 1 || raw['版本'] === 2) && raw['类型'] === info.type && PROFILES[info.type] && Number.isFinite(Number(raw['开币'])) && raw['库存'] && typeof raw['库存'] === 'object' && !Array.isArray(raw['库存']));
   }
+  function isHubBar(rel,info){return info&&info.type==='bar'&&/枢纽城|The\s+Hub/i.test(String(rel&&(rel['位置']||rel['location'])||''));}
+  function buildHubBarV2(rel,info){var seed=hash(profileKey(rel,info));var rng=VendorEconomy.rng(seed);var def=PROFILES.bar,total=VendorEconomy.rollTotal(70,rng),weights=def.stock.map(function(s){return Math.max(1,(s[2]||1));}),sum=weights.reduce(function(a,b){return a+b;},0),stock={},left=total;def.stock.forEach(function(s,i){var q=i===def.stock.length-1?left:Math.floor(total*weights[i]/sum);left-=q;if(q>0)stock[s[0]]=q;});var value=0;Object.keys(stock).forEach(function(n){var r=ItemMeta?ItemMeta.resolve(rel,n):null;value+=stock[n]*Math.max(0,Number(r&&r.value)||0);});var cash=VendorEconomy.stockValueCash(value);return {'版本':2,'类型':info.type,'开币':cash,'库存':stock,'生成规则':'hub-bar-wiki-v2','队伍资金依据':'库存价值/4，3000~25000','库存基数':70,'刷新间隔小时':24};}
   /** Return a clone with this relation's `交易档案` initialized if absent/invalid. Missing merchant → ok:false. */
   function ensureMerchantProfile(state, index) {
     var next = clone(state || {}); var rel = Array.isArray(next['人际关系']) ? next['人际关系'][index] : null;
     if (!rel || typeof rel !== 'object' || !rel['姓名']) return { ok: false, code: 'no-npc', message: '当前地点找不到这名人物。' };
     var info = identifyMerchant(rel); if (!info) return { ok: false, code: 'not-merchant', message: '这名人物没有酒保、店主或商人的交易身份。' };
-    if (!validProfile(rel['交易档案'], info)) { rel['交易档案'] = buildProfile(rel, info); return { ok: true, state: next, created: true, type: info.type, info: info }; }
+    if (!validProfile(rel['交易档案'], info) || (isHubBar(rel,info) && rel['交易档案']['版本']!==2)) { rel['交易档案'] = isHubBar(rel,info) ? buildHubBarV2(rel,info) : buildProfile(rel, info); return { ok: true, state: next, created: true, type: info.type, info: info }; }
     // Keep stored stock/cash on normal calls. If AI changes the role type explicitly, rebuild as a new shop type.
     return { ok: true, state: next, created: false, type: rel['交易档案']['类型'], info: info };
   }
