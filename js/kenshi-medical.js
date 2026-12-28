@@ -68,7 +68,7 @@
       return mech;
     }
     var out = clone(next), healed = 0, worsened = 0, changed = false, parts = out['身体部位状态'] || {};
-    Object.keys(parts).forEach(function(part) { var l = parts[part]; if (!l || !l.wounds) return; var w = l.wounds;
+    Object.keys(parts).forEach(function(part) { var l = parts[part]; if (!l || !l.wounds || isMechanicalPart(out,part)) return; var w = l.wounds;
       var amount = Math.min(num(w.treated, 0), Math.max(0, num(l.max, 100) - num(l.value, 100)));
       if (amount <= 0) return;
       var P = raceHealing(race) * bedMultiplier * num(l.max, 100) / 100;
@@ -77,15 +77,15 @@
       l.value = Math.min(num(l.max, 100), Math.round((num(l.value, 100) + x) * 10000) / 10000); healed += x; changed = true;
     });
     // Blunt damage does not need bandages and recovers naturally (same P/80 rate, boosted by bed multiplier).
-    Object.keys(parts).forEach(function(part) { var l=parts[part], w=l&&l.wounds; if(!w||num(w.blunt,0)<=0)return; var amount=Math.min(num(w.blunt,0),Math.max(0,num(l.max,100)-num(l.value,100))); if(amount<=0)return; var P=raceHealing(race)*bedMultiplier*num(l.max,100)/100; var x=Math.min(amount,minutes*0.05*0.25*P); if(x<=0)return; x=Math.round(x*10000)/10000; w.blunt=Math.max(0,Math.round((num(w.blunt,0)-x)*10000)/10000); l.value=Math.min(num(l.max,100),Math.round((num(l.value,100)+x)*10000)/10000); healed+=x; changed=true; });
+    Object.keys(parts).forEach(function(part) { var l=parts[part], w=l&&l.wounds; if(!w||num(w.blunt,0)<=0||isMechanicalPart(out,part))return; var amount=Math.min(num(w.blunt,0),Math.max(0,num(l.max,100)-num(l.value,100))); if(amount<=0)return; var P=raceHealing(race)*bedMultiplier*num(l.max,100)/100; var x=Math.min(amount,minutes*0.05*0.25*P); if(x<=0)return; x=Math.round(x*10000)/10000; w.blunt=Math.max(0,Math.round((num(w.blunt,0)-x)*10000)/10000); l.value=Math.min(num(l.max,100),Math.round((num(l.value,100)+x)*10000)/10000); healed+=x; changed=true; });
     // Untreated cut deterioration (FCS-derived simplified): only once missing HP (including
     // dressed amount) exceeds20%; s=(deficit%-20)/70 clamped, x0.25 while hp+treated>0;
     // hp loss/sec=0.05*1.5*D*s*1.2, D interpolates1.7 at toughness0 to0.03 at100.
     var rootAttrs=out['属性与技能']&&out['属性与技能']['基础属性']; var toughness=rootAttrs&&rootAttrs['韧性']?Number(rootAttrs['韧性'].value):50; if(!Number.isFinite(toughness))toughness=50;
-    Object.keys(parts).forEach(function(part){var l=parts[part];if(!l||!l.wounds||!Number.isFinite(Number(l.max)))return;var w=l.wounds, untreated=num(w.cut,0)-num(w.treated,0);if(untreated<=0)return;
+    Object.keys(parts).forEach(function(part){var l=parts[part];if(!l||!l.wounds||!Number.isFinite(Number(l.max)))return;var w=l.wounds, untreated=num(w.cut,0)-num(w.treated,0);if(untreated<=0||isMechanicalPart(out,part)||(options&&options.inBed)||bedMultiplier>1)return;
       var lossPct=(num(l.max,100)-num(l.value,100)-num(w.treated,0))/num(l.max,100)*100;var s=Math.max(0,Math.min(1,(lossPct-20)/70));if(s<=0)return;if(num(l.value,0)+num(w.treated,0)>0)s*=.25;
-      var D=1.7+(.03-1.7)*Math.max(0,Math.min(100,toughness))/100;var perSec=.05*1.5*D*s*1.2;var loss=Math.min(perSec*minutes,Math.max(0,num(l.value,0)+num(l.max,100)));if(loss<=0)return;
-      loss=Math.round(loss*10000)/10000;l.value=Math.round((num(l.value,0)-loss)*10000)/10000;w.cut=Math.round((num(w.cut,0)+loss)*10000)/10000;worsened+=loss;changed=true;});
+      var D=1.7+(.03-1.7)*Math.max(0,Math.min(100,toughness))/100;var perSec=.05*1.5*D*s*1.2;var loss=perSec*minutes;if(loss<=0)return;
+      loss=Math.round(loss*10000)/10000;l.value=Math.round((num(l.value,0)-loss)*10000)/10000;w.cut=Math.round((num(w.cut,0)+loss)*10000)/10000;worsened+=loss;changed=true;if(l.value<=0)l.status='残废';if(l.value < -Math.max(1,num(l.max,100)) && ['头部','躯干','腹部'].indexOf(part)!==-1 && out['生命状态'])out['生命状态']['身体状态']='死亡';});
     Object.keys(parts).forEach(function(part){var l=parts[part],w=l&&l.wounds;if(!w||num(w.stun,0)<=0)return;var Pstun=raceHealing(race)*bedMultiplier*num(l.max,100)/100;var rec=Math.min(num(w.stun,0),minutes*0.05*0.25*Pstun);rec=Math.round(rec*10000)/10000;w.stun=Math.max(0,Math.round((num(w.stun,0)-rec)*10000)/10000);if(rec>0)changed=true;});
     if (changed) { out['医疗记录'] = Array.isArray(out['医疗记录']) ? out['医疗记录'] : []; out['医疗记录'].push({ '时间': out['角色信息']['时间'], '操作': healed>0?(worsened>0?'自然恢复/伤口恶化':'自然恢复'):'未包扎伤口恶化', '已包扎转生命':Math.round(healed * 100) / 100, '恶化损失':Math.round(worsened*100)/100, '床倍率':bedMultiplier }); out['医疗记录'] = out['医疗记录'].slice(-30); }
     return out;
@@ -113,7 +113,7 @@
   function sleepHours(state, hours, bedMultiplier, mechanicalBed) {
     var h=Number(hours); if(!Number.isFinite(h)||h<=0)return null;
     var advanced=advanceClock(state,Math.round(h*60)); if(!advanced)return null;
-    var slept=applyTimePassage(state,advanced,{bedMultiplier:Number(bedMultiplier)>0?Number(bedMultiplier):1,mechanicalBed:!!mechanicalBed}); if(slept&&typeof slept==='object'){slept.timeSettled=true; var sv=slept['生命状态']; if(sv&&sv['疲劳度']!==undefined){var fa=String(sv['疲劳度']).split('/'),cur=Number(fa[0]),mx=Number(fa[1]||100); if(Number.isFinite(cur)){if(!Number.isFinite(mx)||mx<=0)mx=100;sv['疲劳度']=Math.max(0,Math.min(mx,Math.round((cur-h*4*(Number(bedMultiplier)>0?Number(bedMultiplier):1))*10)/10)).toFixed(1)+'/'+mx.toFixed(1);}} slept=syncVitals(slept);} return slept;
+    var slept=applyTimePassage(state,advanced,{bedMultiplier:Number(bedMultiplier)>0?Number(bedMultiplier):1,mechanicalBed:!!mechanicalBed,inBed:true}); if(slept&&typeof slept==='object'){slept.timeSettled=true; var sv=slept['生命状态']; if(sv&&sv['疲劳度']!==undefined){var fa=String(sv['疲劳度']).split('/'),cur=Number(fa[0]),mx=Number(fa[1]||100); if(Number.isFinite(cur)){if(!Number.isFinite(mx)||mx<=0)mx=100;sv['疲劳度']=Math.max(0,Math.min(mx,Math.round((cur-h*4*(Number(bedMultiplier)>0?Number(bedMultiplier):1))*10)/10)).toFixed(1)+'/'+mx.toFixed(1);}} slept=syncVitals(slept);} return slept;
   }
   function formatTimeMinutes(total) {
     var d=new Date(total*60000), y=d.getUTCFullYear(), m=String(d.getUTCMonth()+1).padStart(2,'0'), day=String(d.getUTCDate()).padStart(2,'0'), hh=String(d.getUTCHours()).padStart(2,'0'), mm=String(d.getUTCMinutes()).padStart(2,'0');
