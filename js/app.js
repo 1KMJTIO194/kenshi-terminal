@@ -3965,6 +3965,7 @@
         try { await chatMgr.saveSession(chatMgr.getActive()); }
         catch (err) { showToast('商人档案初始化后写入存档失败：' + err.message, 'err'); }
       }
+      if (typeof M.refreshHubBar === 'function') { var hbRefresh = M.refreshHubBar(varMgr.getState(), index); if (hbRefresh.ok && hbRefresh.refreshed) { varMgr.setState(hbRefresh.state, false); syncLastAssistantSnapshot(hbRefresh.state); try { await chatMgr.saveSession(chatMgr.getActive()); } catch (err) {} showToast(hbRefresh.message, 'ok'); } }
       renderTradeModal();
       var modal = document.getElementById('stTradeModal');
       if (modal) modal.style.display = 'flex';
