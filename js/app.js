@@ -391,7 +391,7 @@
         }
       }
       if (!__timeSettled) { if (window.KenshiMedical && window.KenshiMedical.applyTimePassage) this.stat_data = window.KenshiMedical.applyTimePassage(previous, this.stat_data); }
-      if (!__timeSettled && window.KenshiBleeding && window.KenshiMedical && previous && previous['角色信息'] && this.stat_data['角色信息']) { var bleedPrevM=window.KenshiMedical.parseTimeMinutes(previous['角色信息']['时间']); var bleedNextM=window.KenshiMedical.parseTimeMinutes(this.stat_data['角色信息']['时间']); if(bleedPrevM!==null&&bleedNextM!==null&&bleedNextM>bleedPrevM) this.stat_data=window.KenshiBleeding.tick(this.stat_data,(bleedNextM-bleedPrevM)*60); } if(window.KenshiMedical&&window.KenshiMedical.syncVitals)this.stat_data=window.KenshiMedical.syncVitals(this.stat_data);
+      if (!__timeSettled && window.KenshiBleeding && window.KenshiMedical && previous && previous['角色信息'] && this.stat_data['角色信息']) { var bleedPrevM=window.KenshiMedical.parseTimeMinutes(previous['角色信息']['时间']); var bleedNextM=window.KenshiMedical.parseTimeMinutes(this.stat_data['角色信息']['时间']); if(bleedPrevM!==null&&bleedNextM!==null&&bleedNextM>bleedPrevM) this.stat_data=window.KenshiBleeding.tick(this.stat_data,(bleedNextM-bleedPrevM)); } if(window.KenshiMedical&&window.KenshiMedical.syncVitals)this.stat_data=window.KenshiMedical.syncVitals(this.stat_data);
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
     };
