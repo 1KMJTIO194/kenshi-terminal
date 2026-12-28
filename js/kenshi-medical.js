@@ -24,7 +24,7 @@
     return { ok:true, part:part, untreated:untreated, kit:kit };
   }
   function medicSkill(state) { var root=state&&state['属性与技能']||{}, groups=Object.keys(root); for(var i=0;i<groups.length;i++){var g=root[groups[i]];if(g&&g['战地医生']&&Number.isFinite(Number(g['战地医生'].value)))return Number(g['战地医生'].value);}return 0; }
-  function kitPool(state) { var pool=state['医疗物资']&&typeof state['医疗物资']==='object'?state['医疗物资']:null; if(!pool){pool={};state['医疗物资']=pool;} var inv=Array.isArray(state['物品栏'])?state['物品栏']:[]; KITS.forEach(function(k){if(!Number.isFinite(Number(pool[k]))){var qty=0;inv.forEach(function(it){if(typeof it==='string'){var a=splitItem(it);if(a.name===k)qty+=a.qty;}});pool[k]=qty*KIT_DUR[k];}});return pool; }
+  function kitPool(state) { var pool=state['医疗物资']&&typeof state['医疗物资']==='object'?state['医疗物资']:null; if(!pool){pool={};state['医疗物资']=pool;} var inv=Array.isArray(state['物品栏'])?state['物品栏']:[]; KITS.concat(Object.keys(REPAIR_KITS)).forEach(function(k){if(!Number.isFinite(Number(pool[k]))){var qty=0;inv.forEach(function(it){if(typeof it==='string'){var a=splitItem(it);if(a.name===k)qty+=a.qty;}});pool[k]=qty*KIT_DUR[k];}});return pool; }
   function syncKitInventory(inv,kit,pool){var max=KIT_DUR[kit],remaining=Math.max(0,Number(pool[kit])||0),count=Math.ceil(remaining/max-1e-9);for(var i=inv.length-1;i>=0;i--){if(typeof inv[i]!=='string')continue;var a=splitItem(inv[i]);if(a.name===kit){if(count>0)inv[i]=kit+':'+count;else inv.splice(i,1);return;}}}
   function bandage(state, part, preferredKit) {
     var check = canBandage(state, part, preferredKit); if (!check.ok) return check;
@@ -90,6 +90,24 @@
   }
   var SPLINTS={'夹板包':25,'夹板套件':25,'高级夹板包':50,'高级夹板套件':50};
   function applySplint(state,part,preferredKit){var limb=state&&state['身体部位状态']&&state['身体部位状态'][part];if(!limb||!limb.wounds)return {ok:false,reason:'no-limb',message:'没有这个身体部位。'};if(state['角色信息']&&state['角色信息']['种族']==='骨人')return {ok:false,reason:'skeleton',message:'骨人机械部位不使用夹板。'};var w=limb.wounds,u=Math.max(0,num(w.cut,0)-num(w.treated,0));if(u<=0)return {ok:false,reason:'nothing',message:'该部位没有需要固定的伤。'};var inv=Array.isArray(state['物品栏'])?state['物品栏']:[],kit=null,cap=0;for(var i=0;i<inv.length;i++){if(typeof inv[i]!=='string')continue;var a=splitItem(inv[i]);if(a.qty>0&&SPLINTS[a.name]&&(!preferredKit||a.name===preferredKit)){kit=a.name;cap=SPLINTS[kit];break;}}if(!kit)return {ok:false,reason:'no-kit',message:preferredKit?('行囊里没有'+preferredKit+'。'):'行囊里没有夹板包/夹板套件。'};var target=Math.min(u,1+cap);if(num(w.splint,0)>=target)return {ok:false,reason:'already',message:'该部位已有足够夹板量。'};var next=clone(state),nw=next['身体部位状态'][part].wounds,ni=next['物品栏'];for(var j=0;j<ni.length;j++){if(typeof ni[j]!=='string')continue;var b=splitItem(ni[j]);if(b.name===kit){if(b.qty>1)ni[j]=kit+':'+(b.qty-1);else ni.splice(j,1);break;}}nw.splint=Math.round(target*100)/100;var log=Array.isArray(next['医疗记录'])?next['医疗记录']:[];log.push({'时间':next['角色信息']&&next['角色信息']['时间']||'','操作':'上夹板','部位':part,'消耗':kit,'夹板量':nw.splint});next['医疗记录']=log.slice(-30);return {ok:true,state:next,part:part,kit:kit,splint:nw.splint,message:'已用「'+kit+'」为'+part+'上夹板 '+nw.splint+' 点。'};}
+  var REPAIR_KITS = { '正宗的骨架修理工具包': { quality:20, charges:100 }, '骨人修理包': { quality:50, charges:500 } };
+  Object.keys(REPAIR_KITS).forEach(function(k) { KIT_DUR[k] = REPAIR_KITS[k].charges; });
+  function roboticsSkill(state) { var root=state&&state['属性与技能']||{}, groups=Object.keys(root); for(var i=0;i<groups.length;i++){var g=root[groups[i]];if(g&&g['机器人学']&&Number.isFinite(Number(g['机器人学'].value)))return Number(g['机器人学'].value);}return 0; }
+  function isMechanicalPart(state, part) { if(state['角色信息']&&state['角色信息']['种族']==='骨人')return true; var installed=state['装备状态']&&state['装备状态']['机械假肢']; return !!(installed&&installed[part]); }
+  /** Local one-click=one-second robotic repair. The supplied wiki gives kit quality caps20/50 but no explicit per-second numeric formula; local rate mirrors the medical base 3+0.42*min(robotics,quality), without the organic self-treatment discount. */
+  function repairWithKit(state, part, preferredKit) {
+    var limb=state&&state['身体部位状态']&&state['身体部位状态'][part]; if(!limb||!limb.wounds)return {ok:false,reason:'no-limb',message:'没有这个身体部位。'};
+    if(!isMechanicalPart(state,part))return {ok:false,reason:'organic',message:'该部位不是机械部位，不能用骨人修理包；血肉伤请用急救包。'};
+    var w=limb.wounds; if(num(w.cut,0)<=0)return {ok:false,reason:'nothing',message:'该机械部位没有待修复的切割损伤。'};
+    var inv=Array.isArray(state['物品栏'])?state['物品栏']:[],kit=null; for(var i=0;i<inv.length;i++){if(typeof inv[i]!=='string')continue;var a=splitItem(inv[i]);if(a.qty>0&&REPAIR_KITS[a.name]&&(!preferredKit||a.name===preferredKit)){kit=a.name;break;}}
+    if(!kit)return {ok:false,reason:'no-kit',message:preferredKit?('行囊里没有'+preferredKit+'。'):'行囊里没有骨人修理包或正宗骨架修理工具包。'};
+    var def=REPAIR_KITS[kit],skill=Math.max(0,Math.min(100,roboticsSkill(state))),effective=Math.min(skill,def.quality),rate=3+0.42*effective,added=Math.min(num(w.cut,0),rate); if(added<=0)return {ok:false,reason:'nothing',message:'没有可修复的损伤。'};
+    var next=clone(state),nw=next['身体部位状态'][part].wounds,nl=next['身体部位状态'][part],pool=kitPool(next); var cost=Math.min(num(pool[kit],0),2.0+(0.1-2.0)*skill/100); if(cost<1e-6)return {ok:false,reason:'no-kit',message:'「'+kit+'」耐久不足，无法继续维修。'};
+    pool[kit]=Math.max(0,Math.round((num(pool[kit],0)-cost)*10000)/10000); syncKitInventory(next['物品栏'],kit,pool);
+    nw.cut=Math.max(0,Math.round((num(nw.cut,0)-added)*10000)/10000); if(nw.cut===0){nw.bleed=0;nw.stun=0;} nl.value=Math.round((num(nl.value,0)+added)*10000)/10000;
+    var log=Array.isArray(next['医疗记录'])?next['医疗记录']:[]; log.push({'时间':next['角色信息']&&next['角色信息']['时间']||'','操作':'骨人修理包维修','部位':part,'消耗':kit,'耗耐久':Math.round(cost*100)/100,'机械修复':Math.round(added*100)/100}); next['医疗记录']=log.slice(-30);
+    return {ok:true,state:next,part:part,kit:kit,repaired:added,durabilityUsed:cost,rate:rate,effectiveRobotics:effective,message:'已用「'+kit+'」维修'+part+' 1秒：恢复机械生命 '+Math.round(added*100)/100+' 点（机器人学'+skill+'，质量上限'+def.quality+'；耗耐久 '+Math.round(cost*100)/100+'）。'};
+  }
   function sleepHours(state, hours, bedMultiplier, mechanicalBed) {
     var h=Number(hours); if(!Number.isFinite(h)||h<=0)return null;
     var advanced=advanceClock(state,Math.round(h*60)); if(!advanced)return null;
@@ -110,5 +128,5 @@
     var after=applyTimePassage(before,advanced);
     return {ok:true,state:after,part:part,kit:r.kit,treatedAdded:r.treatedAdded,durabilityUsed:r.durabilityUsed,rate:r.rate,advancedMinutes:1,timeSettled:true,remainingTreated:after['身体部位状态'][part].wounds.treated,message:r.message+' 游戏时间前进1分钟（现实1秒≈游戏1分钟），并按1分钟结算自然恢复。'};
   }
-  return { VERSION:VERSION, syncVitals:syncVitals, MEDICAL_ITEMS:MEDICAL_ITEMS, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage, SPLINTS:SPLINTS,applySplint:applySplint,sleepHours:sleepHours };
+  return { VERSION:VERSION, syncVitals:syncVitals, MEDICAL_ITEMS:MEDICAL_ITEMS, REPAIR_KITS:REPAIR_KITS, roboticsSkill:roboticsSkill, isMechanicalPart:isMechanicalPart, repairWithKit:repairWithKit, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage, SPLINTS:SPLINTS,applySplint:applySplint,sleepHours:sleepHours };
 });
