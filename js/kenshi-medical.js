@@ -35,6 +35,8 @@
     var log=Array.isArray(next['医疗记录'])?next['医疗记录']:[]; log.push({ '时间': next['角色信息'] && next['角色信息']['时间'] || '', '操作':'包扎1秒', '部位':part, '消耗':check.kit, '耗耐久':Math.round(cost * 100) / 100, '已处置切割伤':Math.round(added * 100) / 100 }); next['医疗记录']=log.slice(-30);
     return { ok:true, state:next, part:part, kit:check.kit, treatedAdded:added, durabilityUsed:cost, rate:rate, message:'已用「'+check.kit+'」包扎'+part+' 1秒：处置切割伤 '+Math.round(added * 100) / 100+' 点（战地医生 '+skill+'，自疗×0.8；耗耐久 '+Math.round(cost * 100) / 100+'）。' };
   }
+  /** Recompute stored health bar from per-limb HP after every medical/time change. */
+  function syncVitals(state) { if(!state||!state['身体部位状态'])return state; var parts=state['身体部位状态'],sum=0,total=0,worst=''; Object.keys(parts).forEach(function(p){var l=parts[p];if(!l)return;var max=Math.max(1,num(l.max,100)),v=Math.max(0,Math.min(max,num(l.value,max)));sum+=v;total+=max;}); var health=total?sum/total*100:0;state['生命状态']=state['生命状态']||{};state['生命状态']['健康值']=health.toFixed(1)+'/100.0';var vit=state['生命状态'];if(vit['血容量']===undefined)vit['血容量']='100.0/100.0';return state; }
   function parseTimeMinutes(text) {
     var m = String(text || '').match(/(\d+)\s*年\s*(\d+)\s*月\s*(\d+)\s*日\s*(\d+)\s*[:：]\s*(\d+)/);
     if (!m) return null; return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])) / 60000;
@@ -86,7 +88,7 @@
   function sleepHours(state, hours, bedMultiplier, mechanicalBed) {
     var h=Number(hours); if(!Number.isFinite(h)||h<=0)return null;
     var advanced=advanceClock(state,Math.round(h*60)); if(!advanced)return null;
-    return applyTimePassage(state,advanced,{bedMultiplier:Number(bedMultiplier)>0?Number(bedMultiplier):1,mechanicalBed:!!mechanicalBed});
+    var slept=applyTimePassage(state,advanced,{bedMultiplier:Number(bedMultiplier)>0?Number(bedMultiplier):1,mechanicalBed:!!mechanicalBed}); if(slept&&typeof slept==='object')slept.timeSettled=true; return slept;
   }
   function formatTimeMinutes(total) {
     var d=new Date(total*60000), y=d.getUTCFullYear(), m=String(d.getUTCMonth()+1).padStart(2,'0'), day=String(d.getUTCDate()).padStart(2,'0'), hh=String(d.getUTCHours()).padStart(2,'0'), mm=String(d.getUTCMinutes()).padStart(2,'0');
@@ -101,7 +103,7 @@
     var r=bandage(state,part); if(!r.ok)return r;
     var before=r.state, advanced=advanceClock(before,1); if(!advanced)return {ok:false,reason:'no-time',message:'角色信息.时间格式无法识别，不能推进游戏时间。'};
     var after=applyTimePassage(before,advanced);
-    return {ok:true,state:after,part:part,kit:r.kit,treatedAdded:r.treatedAdded,durabilityUsed:r.durabilityUsed,rate:r.rate,advancedMinutes:1,remainingTreated:after['身体部位状态'][part].wounds.treated,message:r.message+' 游戏时间前进1分钟（现实1秒≈游戏1分钟），并按1分钟结算自然恢复。'};
+    return {ok:true,state:after,part:part,kit:r.kit,treatedAdded:r.treatedAdded,durabilityUsed:r.durabilityUsed,rate:r.rate,advancedMinutes:1,timeSettled:true,remainingTreated:after['身体部位状态'][part].wounds.treated,message:r.message+' 游戏时间前进1分钟（现实1秒≈游戏1分钟），并按1分钟结算自然恢复。'};
   }
-  return { VERSION:VERSION, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage, SPLINTS:SPLINTS,applySplint:applySplint,sleepHours:sleepHours };
+  return { VERSION:VERSION, syncVitals:syncVitals, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage, SPLINTS:SPLINTS,applySplint:applySplint,sleepHours:sleepHours };
 });

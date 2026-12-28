@@ -374,7 +374,7 @@
 
     this.setState = function(nextData, silent) {
       var previous = this.stat_data;
-      var next = window.Kenshi_MVUEngine.deepClone(nextData || {});
+      var next = window.Kenshi_MVUEngine.deepClone(nextData || {}); var __timeSettled = next && next.timeSettled === true; if(next) delete next.timeSettled;
       if (window.KenshiSkills) next = window.KenshiSkills.migrateState(next);
       if (window.KenshiCombat && window.KenshiCombat.ensureWoundState) next = window.KenshiCombat.ensureWoundState(next);
       if (window.KenshiCombatNpc && window.KenshiCombatNpc.ensureRelationProfiles) next = window.KenshiCombatNpc.ensureRelationProfiles(next);
@@ -390,8 +390,8 @@
           this.lastNutritionEvent = window.KenshiNutrition.applyTimePassage(previous, this.stat_data);
         }
       }
-      if (window.KenshiMedical && window.KenshiMedical.applyTimePassage) this.stat_data = window.KenshiMedical.applyTimePassage(previous, this.stat_data);
-      if (window.KenshiBleeding && window.KenshiMedical && previous && previous['角色信息'] && this.stat_data['角色信息']) { var bleedPrevM=window.KenshiMedical.parseTimeMinutes(previous['角色信息']['时间']); var bleedNextM=window.KenshiMedical.parseTimeMinutes(this.stat_data['角色信息']['时间']); if(bleedPrevM!==null&&bleedNextM!==null&&bleedNextM>bleedPrevM) this.stat_data=window.KenshiBleeding.tick(this.stat_data,(bleedNextM-bleedPrevM)*60); }
+      if (!__timeSettled) { if (window.KenshiMedical && window.KenshiMedical.applyTimePassage) this.stat_data = window.KenshiMedical.applyTimePassage(previous, this.stat_data); }
+      if (!__timeSettled && window.KenshiBleeding && window.KenshiMedical && previous && previous['角色信息'] && this.stat_data['角色信息']) { var bleedPrevM=window.KenshiMedical.parseTimeMinutes(previous['角色信息']['时间']); var bleedNextM=window.KenshiMedical.parseTimeMinutes(this.stat_data['角色信息']['时间']); if(bleedPrevM!==null&&bleedNextM!==null&&bleedNextM>bleedPrevM) this.stat_data=window.KenshiBleeding.tick(this.stat_data,(bleedNextM-bleedPrevM)*60); } if(window.KenshiMedical&&window.KenshiMedical.syncVitals)this.stat_data=window.KenshiMedical.syncVitals(this.stat_data);
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
     };
@@ -2742,7 +2742,8 @@
     if (!window.KenshiAtlas) { el.innerHTML = '<div class="panel-card battle-empty">交互地图模块未加载</div>'; return; }
     try {
       window.KenshiAtlas.mount(el, varMgr.getState(), {
-        onTravel: function(name) { ST_UI.fillAction('前往：' + name); }
+        onTravel: function(name) { ST_UI.fillAction('前往：' + name); },
+      onArrive: function(id) { if (window.ST && window.ST.ui && window.ST.ui.localArrive) window.ST.ui.localArrive(id); }
       });
     } catch (e) {
       console.warn('[Atlas]', e);
@@ -4825,6 +4826,20 @@
     var result = window.KenshiMedical.applySplint(varMgr.getState(), part);
     if (!result.ok) { showToast(result.message, 'err'); return; }
     varMgr.setState(result.state); renderCharacter(); showToast(result.message, 'ok');
+  };
+
+  window.ST.ui.localArrive = async function(placeId) {
+    if (activeBattleInProgress()) { showToast('战斗进行中，不能本地到达', 'err'); return; }
+    if (isGenerating) { showToast('AI 正在生成剧情，请稍后再本地到达', 'err'); return; }
+    var W=window.KenshiWorldData, T=window.KenshiTravel, M=window.KenshiMedical; if(!W||!T||!M){showToast('地图/旅行模块未加载','err');return;}
+    var state=varMgr.getState(), info=state&&state['角色信息'], target=W.getPlace(placeId); if(!info||!target){showToast('找不到目标地点','err');return;}
+    var fr=W.findPlaceForLocation(info['位置']); var origin=fr&&(fr.place||fr); if(!origin||origin.x===undefined){showToast('当前位置未能匹配地图坐标，无法估算到达时间','err');return;}
+    var est=T.estimate(state,origin,target); if(!est||est.realSeconds===null){showToast('无法计算到达时间','err');return;}
+    var next=M.advanceClock(state,est.gameMinutes); if(!next){showToast('角色时间格式无效，无法本地到达','err');return;}
+    next['场景状态']=next['场景状态']&&typeof next['场景状态']==='object'?next['场景状态']:{}; delete next['场景状态']['当前建筑']; next['角色信息']['位置']=target.name.zh;
+    varMgr.setState(next,false); syncLastAssistantSnapshot(next); try { await chatMgr.saveSession(chatMgr.getActive()); } catch(e){}
+    renderAll(); showToast('本地到达：'+target.name.zh+'（约'+est.meters+'米，耗时'+est.gameMinutes+'游戏分钟）','ok');
+    try { var old=document.getElementById('arrivalOverlay'); if(old)old.remove(); var ov=document.createElement('div'); ov.id='arrivalOverlay'; ov.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(5,8,10,.82);color:#e8d8a8;font-size:1.25rem;text-align:center;opacity:0;transition:opacity .35s ease;pointer-events:none;'; ov.innerHTML='<div style="padding:24px 34px;border:1px solid #8b7b4d;border-radius:12px;background:#14191bea;transform:translateY(12px);transition:transform .45s ease;"><div style="font-size:2rem;letter-spacing:.3em;">旅途</div><div style="margin-top:10px;">抵达 <b>'+String(target.name.zh).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b></div><div style="margin-top:6px;opacity:.8;">坐标直线约 '+est.meters+' 米 · 奔跑 '+est.runUnitsPerSec+' 单位/秒 · '+est.gameMinutes+' 游戏分钟</div></div>'; document.body.appendChild(ov); requestAnimationFrame(function(){ov.style.opacity='1';if(ov.firstChild)ov.firstChild.style.transform='translateY(0)';}); setTimeout(function(){ov.style.opacity='0';setTimeout(function(){if(ov.parentNode)ov.parentNode.removeChild(ov);},400);},1800); } catch(e){}
   };
 
   window.ST.ui.bandageLimb = function(part) {
