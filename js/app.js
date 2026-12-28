@@ -1974,6 +1974,7 @@
             (isSkeleton ? '<div class="form-hint" style="margin-top:5px;">骨人是机械生命：无需进食与睡眠，饱食度永不下降，疲劳度始终为 0。</div>' : '') +
             '<div class="info-row" style="margin-top:8px;"><span class="k">开币（Cats）</span><span class="v amber mono">' + esc(vitals['开币'] !== undefined ? vitals['开币'] : 0) + ' c.</span></div>' +
             '<div class="info-row"><span class="k">负重</span><span class="v mono">' + esc(vitals['负重状态'] || '--') + '</span></div>' +
+            '<div class="info-row"><span class="k">当前移动状态</span><span class="v">' + esc(info['移动状态'] || '站立') + '</span></div>' +
           '</div>' +
           '<div class="panel-card">' +
             '<div class="panel-title"><span>当前状态效果</span></div>' +
@@ -2698,7 +2699,7 @@
         '<div class="battle-stat-line">有效潜行（含装备） <b>' + esc(stealthInfo.effective) + '</b> · 有效开锁 <b>' + esc(Thievery.effectiveSkill(s, '开锁')) + '</b> · 有效偷窃 <b>' + esc(Thievery.effectiveSkill(s, '偷窃')) + '</b> · 有效暗杀 <b>' + esc(Thievery.effectiveSkill(s, '暗杀')) + '</b></div>' +
         '<div class="form-hint">潜行基础 ' + esc(stealthInfo.base) + ' × 假肢修正 ' + (stealthInfo.limbModifier >= 0 ? '+' : '') + esc(stealthInfo.limbModifier) + '% × 背包装备 ' + (stealthInfo.backpack ? esc(stealthInfo.backpack) + '（' + stealthInfo.backpackMultiplier + 'x）' : '无（1x）') + (stealthInfo.armorBonuses.length ? ' × 护甲潜行加成 ' + stealthInfo.armorBonuses.map(function(x) { return x.name + ' +' + Math.round(x.bonus * 100) + '%'; }).join('、') : '') + (stealthInfo.injuryFactor !== undefined && stealthInfo.injuryFactor < 0.9999 ? ' × 当前伤势修正 ' + Math.round(stealthInfo.injuryFactor * 1000) / 10 + '%' : '') + '。</div>' +
         '<div class="form-hint">点击 NPC 的「偷窃」/「暗杀」按钮立即掷骰：成功或失败都会改动对应关系、物品栏/状态、好感和技能 XP，不经过 AI。偷窃/暗杀的总成功率显示在按钮上。</div>' +
-        '<div class="form-hint" style="margin-top:6px;">开锁公式：90 / 2^((锁等级 − 有效开锁)/10)，最高90%，低于5%不能尝试。锁40、当前有效开锁 ' + esc(lockPreview.skill) + ' → ' + esc(lockPreview.percent) + '%。<label>试撬锁等级 <input id="locationLockLevel" type="number" min="1" max="100" value="40" style="width:56px;"></label> <button type="button" class="btn btn-outline btn-sm" onclick="ST.ui.attemptLocationLockpick()">尝试开锁</button></div>' +
+        '<div class="form-hint" style="margin-top:6px;">开锁公式：90 / 2^((锁等级 − 有效开锁)/10)，最高90%，低于5%不能尝试。锁40、当前有效开锁 ' + esc(lockPreview.skill) + ' → ' + esc(lockPreview.percent) + '%。<label>试撬锁等级 <input id="locationLockLevel" type="number" min="1" max="100" value="40" style="width:56px;"></label> <button type="button" class="btn btn-outline btn-sm" onclick="ST.ui.attemptLocationLockpick()">尝试开锁</button><button type="button" class="btn btn-outline btn-sm" onclick="ST.ui.attemptLocalStealth()">潜行</button></div>' +
       '</div>';
     }
 
@@ -2732,13 +2733,13 @@
       '</div>';
     var lootable = here.filter(function(r){ var hs=Number(r['健康']); var st=r['战斗状态']&&r['战斗状态']['状态']; var inter=r['潜行交互']&&r['潜行交互']['状态']; var hostile=/敌对|敌人|野兽|野生/.test(String(r['关系类型']||'')+' '+String(r['类型']||'')); return hostile && (hs<=0 || /昏迷|死亡/.test(String(st||'')) || inter==='昏迷'); });
     if (lootable.length) environmentPanel += '<div class="panel-title" style="margin-top:8px;"><span>倒下的敌对角色与动物 · 搜刮</span><span class="mvu-badge">填入行动</span></div><div class="location-env-actions">' + lootable.map(function(r){ var i=allRelations.indexOf(r); return '<button type="button" class="location-env-action" onclick="ST.ui.locationEnvironmentAction(\'loot\','+i+')"><b>搜刮 '+esc(r['姓名']||'未知目标')+'</b>检查并拿取可搜刮物品</button>'; }).join('') + '</div>';
-    var environmentModeHtml = localInfo + environmentPanel + thieveryPanel + '<div class="location-env-actions"><button type="button" class="location-env-action" onclick="ST.ui.locationEnvironmentAction(\'stealth\')"><b>潜行</b>尝试借助环境隐蔽行动，结算有效潜行与当前目标警觉</button></div>';
+    var environmentModeHtml = localInfo + environmentPanel + thieveryPanel;
 
     var hubPanelHtml = '';
-    if (/枢纽城|The\s+Hub/i.test(String(current)) && window.KenshiHubServices) {
+    if (W && W.findPlaceForLocation(current).place && window.KenshiHubServices) {
       var HB = window.KenshiHubServices, hbState = s, hbRoom = hbState['场景状态'] && hbState['场景状态']['当前建筑'], hbStay = hbState['场景状态'] && hbState['场景状态']['住宿'];
-      if (!hbRoom) hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>枢纽城建筑</span></div><div class="location-npc-actions">' + HB.BUILDINGS.map(function(b){return '<button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'enter\',\''+b+'\')">进入'+b+'</button>';}).join('') + '</div><div class="form-hint">可进入：酒吧、盗贼塔、小型住宅。当前状态不自动替你选择建筑。</div></div>';
-      else { hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>枢纽城 · '+esc(hbRoom)+'</span></div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'leave\')">离开建筑</button></div>' + (hbRoom==='酒吧' ? '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'露营床\')">租露营床 25/天×4</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'床\')">租床 50/天×8</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'骨人修理床\')">租骨人修理床 200/天</button></div>' : '') + (hbStay ? '<div class="form-hint">已租：'+esc(hbStay['类型'])+' · 恢复倍率×'+esc(hbStay['倍率'])+' · 到期：'+esc(window.KenshiMedical.formatTimeMinutes(hbStay['租到']))+'</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'sleep\')">睡觉1小时</button></div>' : '<div class="form-hint">尚未租用床位。</div>') + '</div>'; }
+      if (!hbRoom) hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>当前城市建筑</span></div><div class="location-npc-actions">' + HB.BUILDINGS.map(function(b){return '<button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'enter\',\''+b+'\')">进入'+b+'</button>';}).join('') + '</div><div class="form-hint">可进入：酒吧、盗贼塔、小型住宅（所有已识别的地图地点通用本地交互）。</div></div>';
+      else { hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>建筑 · '+esc(hbRoom)+'</span></div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'leave\')">离开建筑</button></div>' + (hbRoom==='酒吧' ? '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'露营床\')">租露营床 25/天×4</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'床\')">租床 50/天×8</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'骨人修理床\')">租骨人修理床 200/天</button></div>' : '') + (hbStay ? '<div class="form-hint">已租：'+esc(hbStay['类型'])+' · 恢复倍率×'+esc(hbStay['倍率'])+' · 到期：'+esc(window.KenshiMedical.formatTimeMinutes(hbStay['租到']))+'</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'sleep\')">睡觉1小时</button></div>' : '<div class="form-hint">尚未租用床位。</div>') + '</div>'; }
     }
     var tradeAdvisoryHtml = renderTradeAdvisory(s);
     el.innerHTML =
@@ -4846,6 +4847,16 @@
     varMgr.setState(result.state); renderCharacter(); showToast(result.message, 'ok');
   };
 
+  window.ST.ui.attemptLocalStealth = function() {
+    if (activeBattleInProgress()) { showToast('战斗进行中，无法潜行', 'err'); return; }
+    var Th=window.KenshiThievery, Npc=window.KenshiCombatNpc, state=varMgr.getState(); if(!Th||!Npc){showToast('潜行模块未加载','err');return;}
+    var current=state['角色信息']&&state['角色信息']['位置'], here=(Array.isArray(state['人际关系'])?state['人际关系']:[]).filter(function(r){return r&&r['姓名']&&!Npc.isAnimalRelation(r)&&npcLocationMatches(r['位置']||r['location'],current);}); if(!here.length){showToast('当前没有可用于潜行警觉检定的目标','err');return;}
+    var idx=state['人际关系'].indexOf(here[0]), rel=state['人际关系'][idx], profile=rel['战斗档案']; try{if(!profile||!Npc.validate(profile).ok)profile=Npc.profileFromRelation(rel,{relationIndex:idx,playerRace:state['角色信息']['种族']});}catch(e){showToast('目标档案无效，无法潜行检定','err');return;}
+    var info=Th.stealthChance(state,profile,rel), success=Math.random()<info.chance; var next=JSON.parse(JSON.stringify(state)); if(!next['角色信息'])next['角色信息']={}; next['角色信息']['移动状态']=success?'潜行':'站立'; var nr=next['人际关系'][idx]; if(!success){nr['潜行交互']=nr['潜行交互']&&typeof nr['潜行交互']==='object'?nr['潜行交互']:{};nr['潜行交互']['状态']='警觉';}
+    if(window.KenshiProgression){var xp=window.KenshiProgression.applyEventXp(next,'潜行',success?0.6:1.5,{});if(xp&&xp.ok)next=xp.state;}
+    varMgr.setState(next);renderAll();showToast('本地潜行检定：有效潜行 '+info.effectiveStealth+' 对 '+rel['姓名']+' 感知 '+info.targetPerception+' → '+Math.round(info.chance*100)+'% · '+(success?'成功隐蔽':'被发现，目标警觉')+'。','ok');
+  };
+
   window.ST.ui.localArrive = async function(placeId) {
     if (activeBattleInProgress()) { showToast('战斗进行中，不能本地到达', 'err'); return; }
     if (isGenerating) { showToast('AI 正在生成剧情，请稍后再本地到达', 'err'); return; }
@@ -4854,7 +4865,7 @@
     var fr=W.findPlaceForLocation(info['位置']); var origin=fr&&(fr.place||fr); if(!origin||origin.x===undefined){showToast('当前位置未能匹配地图坐标，无法估算到达时间','err');return;}
     var est=T.estimate(state,origin,target); if(!est||est.realSeconds===null){showToast('无法计算到达时间','err');return;}
     var next=M.advanceClock(state,est.gameMinutes); if(!next){showToast('角色时间格式无效，无法本地到达','err');return;}
-    next['场景状态']=next['场景状态']&&typeof next['场景状态']==='object'?next['场景状态']:{}; delete next['场景状态']['当前建筑']; next['角色信息']['位置']=target.name.zh;
+    next['场景状态']=next['场景状态']&&typeof next['场景状态']==='object'?next['场景状态']:{}; delete next['场景状态']['当前建筑']; next['角色信息']['位置']=target.name.zh; next['角色信息']['移动状态']='奔跑';
     var travelHrs=est.gameMinutes/60, hungerLoss=0, fatigueGain=0, runXp=0;
     if (state['角色信息'] && state['角色信息']['种族'] !== '骨人') { var vit=next['生命状态']=next['生命状态']||{}; function fracChange(text,delta,cap){ var a=String(text||'').split('/'),cur=Number(a[0]),mx=Number(a[1]||cap); if(!Number.isFinite(cur))cur=0; if(!Number.isFinite(mx)||mx<=0)mx=cap; return Math.max(0,Math.min(mx,Math.round((cur+delta)*10)/10)).toFixed(1)+'/'+mx.toFixed(1); } hungerLoss=travelHrs*2;fatigueGain=travelHrs*4; if(vit['饱食度']!==undefined)vit['饱食度']=fracChange(vit['饱食度'],-hungerLoss,250); if(vit['疲劳度']!==undefined)vit['疲劳度']=fracChange(vit['疲劳度'],fatigueGain,100); }
     if (window.KenshiProgression && est.gameMinutes>0) { var freedom=window.KenshiProgression.parseLoadFreedom(state['生命状态']&&state['生命状态']['负重状态']); var coeff=Math.max(0.05,travelHrs*(Number.isFinite(Number(freedom))?Number(freedom):1)); var xpres=window.KenshiProgression.applyEventXp(next,'奔跑',coeff,{}); if(xpres&&xpres.ok){ next=xpres.state; if(xpres.awards&&xpres.awards.length){runXp=xpres.awards[0].amount;} } }

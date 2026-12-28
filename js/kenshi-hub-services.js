@@ -1,6 +1,6 @@
 /* KenshiHubServices v0.1 — 枢纽城建筑/酒吧床位本地交互 */
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('./kenshi-medical.js'));else root.KenshiHubServices=factory(root.KenshiMedical);})(typeof self!=='undefined'?self:this,function(M){'use strict';var VERSION='hub-services-0.1';var BUILDINGS=['酒吧','盗贼塔','小型住宅'];var BEDS={'露营床':{price:25,multiplier:4},'床':{price:50,multiplier:8},'骨人修理床':{price:200,multiplier:8}};
-function clone(v){return JSON.parse(JSON.stringify(v));}function num(v,f){var n=Number(v);return Number.isFinite(n)?n:f;}function inHub(state){return /枢纽城|The\s+Hub/i.test(String(state&&state['角色信息']&&state['角色信息']['位置']||''));}
+function clone(v){return JSON.parse(JSON.stringify(v));}function num(v,f){var n=Number(v);return Number.isFinite(n)?n:f;}function inHub(state){return !!(state&&state['角色信息']&&String(state['角色信息']['位置']||'').trim());} 
 function enter(state,name){var out=clone(state||{});if(!inHub(out))return {ok:false,reason:'not-hub',message:'当前不在枢纽城。'};if(BUILDINGS.indexOf(name)<0)return {ok:false,reason:'building',message:'枢纽城没有可交互的该建筑。'};out['场景状态']=out['场景状态']&&typeof out['场景状态']==='object'?out['场景状态']:{};out['场景状态']['当前建筑']=name;return {ok:true,state:out,message:'已进入枢纽城 · '+name+'。'};}
 function leave(state){var out=clone(state||{});if(out['场景状态'])delete out['场景状态']['当前建筑'];return out;}
 function nowMin(state){return M.parseTimeMinutes(state&&state['角色信息']&&state['角色信息']['时间']);}
