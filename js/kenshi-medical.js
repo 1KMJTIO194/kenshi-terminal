@@ -76,6 +76,8 @@
       x = Math.round(x * 10000) / 10000; w.treated = Math.max(0, Math.round((num(w.treated, 0) - x) * 10000) / 10000); w.cut = Math.max(0, Math.round((num(w.cut, 0) - x) * 10000) / 10000);
       l.value = Math.min(num(l.max, 100), Math.round((num(l.value, 100) + x) * 10000) / 10000); healed += x; changed = true;
     });
+    // Blunt damage does not need bandages and recovers naturally (same P/80 rate, boosted by bed multiplier).
+    Object.keys(parts).forEach(function(part) { var l=parts[part], w=l&&l.wounds; if(!w||num(w.blunt,0)<=0)return; var amount=Math.min(num(w.blunt,0),Math.max(0,num(l.max,100)-num(l.value,100))); if(amount<=0)return; var P=raceHealing(race)*bedMultiplier*num(l.max,100)/100; var x=Math.min(amount,minutes*60*0.05*0.25*P); if(x<=0)return; x=Math.round(x*10000)/10000; w.blunt=Math.max(0,Math.round((num(w.blunt,0)-x)*10000)/10000); l.value=Math.min(num(l.max,100),Math.round((num(l.value,100)+x)*10000)/10000); healed+=x; changed=true; });
     // Untreated cut deterioration (FCS-derived simplified): only once missing HP (including
     // dressed amount) exceeds20%; s=(deficit%-20)/70 clamped, x0.25 while hp+treated>0;
     // hp loss/sec=0.05*1.5*D*s*1.2, D interpolates1.7 at toughness0 to0.03 at100.
@@ -111,7 +113,7 @@
   function sleepHours(state, hours, bedMultiplier, mechanicalBed) {
     var h=Number(hours); if(!Number.isFinite(h)||h<=0)return null;
     var advanced=advanceClock(state,Math.round(h*60)); if(!advanced)return null;
-    var slept=applyTimePassage(state,advanced,{bedMultiplier:Number(bedMultiplier)>0?Number(bedMultiplier):1,mechanicalBed:!!mechanicalBed}); if(slept&&typeof slept==='object')slept.timeSettled=true; return slept;
+    var slept=applyTimePassage(state,advanced,{bedMultiplier:Number(bedMultiplier)>0?Number(bedMultiplier):1,mechanicalBed:!!mechanicalBed}); if(slept&&typeof slept==='object'){slept.timeSettled=true; var sv=slept['生命状态']; if(sv&&sv['疲劳度']!==undefined){var fa=String(sv['疲劳度']).split('/'),cur=Number(fa[0]),mx=Number(fa[1]||100); if(Number.isFinite(cur)){if(!Number.isFinite(mx)||mx<=0)mx=100;sv['疲劳度']=Math.max(0,Math.min(mx,Math.round((cur-h*4*(Number(bedMultiplier)>0?Number(bedMultiplier):1))*10)/10)).toFixed(1)+'/'+mx.toFixed(1);}} slept=syncVitals(slept);} return slept;
   }
   function formatTimeMinutes(total) {
     var d=new Date(total*60000), y=d.getUTCFullYear(), m=String(d.getUTCMonth()+1).padStart(2,'0'), day=String(d.getUTCDate()).padStart(2,'0'), hh=String(d.getUTCHours()).padStart(2,'0'), mm=String(d.getUTCMinutes()).padStart(2,'0');

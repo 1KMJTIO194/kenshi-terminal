@@ -3880,7 +3880,7 @@ function syncLastAssistantSnapshot(state) {
       if (!rel || !rel['姓名'] || !Npc) { showToast('当前地点找不到这名人物', 'err'); return; }
       if (Npc.isAnimalRelation(rel)) {
         if (!Npc.isHostileAnimalRelation(rel)) { showToast('这不是敌对动物，不提供攻击行动', 'err'); return; }
-        if (Number(rel['健康']) <= 0 || Number(rel['饱食']) <= 0) { showToast(String(rel['姓名']) + '已经死亡，无法再发起攻击', 'err'); return; }
+        if (Number(rel['健康']) <= 0 || Number(rel['饱食']) <= 0) { showToast(String(rel['姓名']) + '已经死亡，无法再发起攻击', 'err'); return; } if (rel['战斗状态'] && /昏迷|死亡/.test(String(rel['战斗状态']['状态']||''))) { showToast(String(rel['姓名']) + '当前已' + rel['战斗状态']['状态'] + '，不能再次发起战斗', 'err'); return; }
         if (!window.KenshiAnimalCombat) { showToast('动物战斗模块尚未加载，请刷新页面', 'err'); return; }
         try {
           var animalDef = window.KenshiAnimalCombat.buildEnemyDef(rel, { relationIndex: index });
