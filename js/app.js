@@ -1919,7 +1919,7 @@
       var untreatedCut = Math.max(0, Number(wd.cut || 0) - Number(wd.treated || 0));
       var bandageBtn = untreatedCut > 0 && info['种族'] !== '骨人' ? ' <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px;font-size:.62rem;" onclick="ST.ui.bandageLimb(\'' + l.k + '\')">包扎</button>' : '';
       var woundLine = (Number(wd.cut) > 0 || Number(wd.blunt) > 0 || Number(wd.untyped) > 0 || Number(wd.treated) > 0 || Number(wd.stun) > 0 || Number(wd.splint) > 0)
-        ? '<div class="limb-wounds" title="已保存切割伤/钝击伤/已包扎量/晕眩/夹板。每次点击包扎推进1秒：按战地医生速度与急救包品质上限、自疗×0.8结算，并消耗对应急救包耐久；物品耐久按整件汇总。流血、恶化、愈合时间推进和原版包扎速度/耐久尚未启用" style="font-size:.62rem;line-height:1.35;color:var(--text-dim);">切 ' + esc(wd.cut || 0) + ' · 钝 ' + esc(wd.blunt || 0) + ' · 已包扎 ' + esc(wd.treated || 0) + ' · 晕眩 ' + esc(wd.stun || 0) + ' · 夹板 ' + esc(wd.splint || 0) + (Number(wd.untyped) > 0 ? ' · 旧伤未分类 ' + esc(wd.untyped) : '') + bandageBtn + '</div>' : '';
+        ? '<div class="limb-wounds" title="已保存切割伤/钝击伤/已包扎量/晕眩/夹板。每次点击=医疗治疗1秒+游戏时间前进1分钟（现实1秒≈游戏1分钟）：按战地医生速度与急救包品质上限、自疗×0.8结算，并消耗对应急救包耐久；随后按1分钟结算自然恢复。流血、恶化、愈合时间推进和原版包扎速度/耐久尚未启用" style="font-size:.62rem;line-height:1.35;color:var(--text-dim);">切 ' + esc(wd.cut || 0) + ' · 钝 ' + esc(wd.blunt || 0) + ' · 已包扎 ' + esc(wd.treated || 0) + ' · 晕眩 ' + esc(wd.stun || 0) + ' · 夹板 ' + esc(wd.splint || 0) + (Number(wd.untyped) > 0 ? ' · 旧伤未分类 ' + esc(wd.untyped) : '') + bandageBtn + '</div>' : '';
       return (
         '<div class="limb-box ' + l.cls + '">' +
           '<div class="limb-name">' + l.k + '</div>' +
@@ -4793,7 +4793,7 @@
   window.ST.ui.bandageLimb = function(part) {
     if (activeBattleInProgress()) { showToast('战斗进行中，无法包扎', 'err'); return; }
     if (!window.KenshiMedical) { showToast('医疗模块未加载', 'err'); return; }
-    var result = window.KenshiMedical.bandage(varMgr.getState(), part);
+    var result = window.KenshiMedical.bandageAndAdvance(varMgr.getState(), part);
     if (!result.ok) { showToast(result.message, 'err'); return; }
     varMgr.setState(result.state);
     renderCharacter();

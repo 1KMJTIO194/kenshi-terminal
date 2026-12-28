@@ -64,5 +64,20 @@
     if (changed) { out['医疗记录'] = Array.isArray(out['医疗记录']) ? out['医疗记录'] : []; out['医疗记录'].push({ '时间': out['角色信息']['时间'], '操作':'自然恢复', '已包扎转生命':Math.round(healed * 100) / 100 }); out['医疗记录'] = out['医疗记录'].slice(-30); }
     return out;
   }
-  return { VERSION:VERSION, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, raceHealing:raceHealing, applyTimePassage:applyTimePassage };
+  function formatTimeMinutes(total) {
+    var d=new Date(total*60000), y=d.getUTCFullYear(), m=String(d.getUTCMonth()+1).padStart(2,'0'), day=String(d.getUTCDate()).padStart(2,'0'), hh=String(d.getUTCHours()).padStart(2,'0'), mm=String(d.getUTCMinutes()).padStart(2,'0');
+    return y+'年'+(d.getUTCMonth()+1)+'月'+(d.getUTCDate())+'日 '+hh+':'+mm;
+  }
+  function advanceClock(state, minutes) {
+    var out=clone(state), text=out['角色信息']&&out['角色信息']['时间'], t=parseTimeMinutes(text); if(t===null)return null;
+    out['角色信息']['时间']=formatTimeMinutes(t+(Number.isFinite(Number(minutes))?Number(minutes):1)); return out;
+  }
+  /** One UI bandage click = one real/medical second; the corresponding game clock advances one minute. */
+  function bandageAndAdvance(state, part) {
+    var r=bandage(state,part); if(!r.ok)return r;
+    var before=r.state, advanced=advanceClock(before,1); if(!advanced)return {ok:false,reason:'no-time',message:'角色信息.时间格式无法识别，不能推进游戏时间。'};
+    var after=applyTimePassage(before,advanced);
+    return {ok:true,state:after,part:part,kit:r.kit,treatedAdded:r.treatedAdded,durabilityUsed:r.durabilityUsed,rate:r.rate,advancedMinutes:1,remainingTreated:after['身体部位状态'][part].wounds.treated,message:r.message+' 游戏时间前进1分钟（现实1秒≈游戏1分钟），并按1分钟结算自然恢复。'};
+  }
+  return { VERSION:VERSION, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage };
 });
