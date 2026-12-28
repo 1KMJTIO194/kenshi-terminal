@@ -5,6 +5,11 @@
   'use strict';
   var VERSION = 'medical-bandage-stage2-0.1';
   var KITS = ['基础急救包', '标准急救包', '高级急救包'];
+  var MEDICAL_ITEMS = {
+    '基础急救包': { charges:150, price:76, quality:5, size:'1x2', kind:'first-aid' }, '标准急救包': { charges:400, price:147, quality:40, size:'2x2', kind:'first-aid' }, '高级急救包': { charges:1000, price:265, quality:100, size:'2x3', kind:'first-aid' },
+    '夹板包': { charges:100, price:212, quality:25, size:'2x2', kind:'splint' }, '高级夹板套件': { charges:100, price:311, quality:50, size:'3x3', kind:'splint' },
+    '正宗的骨架修理工具包': { charges:100, price:1865, quality:20, size:'2x3', kind:'robotic' }, '骨人修理包': { charges:500, price:4341, quality:50, size:'2x3', kind:'robotic' }
+  };
   var KIT_CAP = { '基础急救包':5, '标准急救包':40, '高级急救包':100 };
   var KIT_DUR = { '基础急救包':150, '标准急救包':400, '高级急救包':1000 };
   function num(v, f) { var n = Number(v); return Number.isFinite(n) ? n : f; }
@@ -105,5 +110,5 @@
     var after=applyTimePassage(before,advanced);
     return {ok:true,state:after,part:part,kit:r.kit,treatedAdded:r.treatedAdded,durabilityUsed:r.durabilityUsed,rate:r.rate,advancedMinutes:1,timeSettled:true,remainingTreated:after['身体部位状态'][part].wounds.treated,message:r.message+' 游戏时间前进1分钟（现实1秒≈游戏1分钟），并按1分钟结算自然恢复。'};
   }
-  return { VERSION:VERSION, syncVitals:syncVitals, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage, SPLINTS:SPLINTS,applySplint:applySplint,sleepHours:sleepHours };
+  return { VERSION:VERSION, syncVitals:syncVitals, MEDICAL_ITEMS:MEDICAL_ITEMS, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage, SPLINTS:SPLINTS,applySplint:applySplint,sleepHours:sleepHours };
 });
