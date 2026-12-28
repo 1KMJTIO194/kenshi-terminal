@@ -376,6 +376,7 @@
       var previous = this.stat_data;
       var next = window.Kenshi_MVUEngine.deepClone(nextData || {});
       if (window.KenshiSkills) next = window.KenshiSkills.migrateState(next);
+      if (window.KenshiCombat && window.KenshiCombat.ensureWoundState) next = window.KenshiCombat.ensureWoundState(next);
       if (window.KenshiCombatNpc && window.KenshiCombatNpc.ensureRelationProfiles) next = window.KenshiCombatNpc.ensureRelationProfiles(next);
       if (window.KenshiLimbs) next = window.KenshiLimbs.ensure(next);
       ensureEquipmentContainers(next);
@@ -1913,6 +1914,9 @@
     var limbHtml = limbOrder.map(function(l) {
       var d = parseLimb(limbs[l.k], l.k, toughnessValue);
       var col = d.pct >= 75 ? 'var(--green)' : (d.pct >= 25 ? 'var(--yellow)' : (d.pct > 0 ? 'var(--red)' : '#555'));
+      var rawLimb = limbs[l.k] || {}, wd = rawLimb.wounds || {};
+      var woundLine = (Number(wd.cut) > 0 || Number(wd.blunt) > 0 || Number(wd.untyped) > 0 || Number(wd.treated) > 0 || Number(wd.stun) > 0 || Number(wd.splint) > 0)
+        ? '<div class="limb-wounds" title="当前为伤势记录阶段：已保存切割伤/钝击伤/已包扎量/晕眩/夹板；流血、恶化和愈合推进尚未启用" style="font-size:.62rem;line-height:1.35;color:var(--text-dim);">切 ' + esc(wd.cut || 0) + ' · 钝 ' + esc(wd.blunt || 0) + ' · 已包扎 ' + esc(wd.treated || 0) + ' · 晕眩 ' + esc(wd.stun || 0) + ' · 夹板 ' + esc(wd.splint || 0) + (Number(wd.untyped) > 0 ? ' · 旧伤未分类 ' + esc(wd.untyped) : '') + '</div>' : '';
       return (
         '<div class="limb-box ' + l.cls + '">' +
           '<div class="limb-name">' + l.k + '</div>' +
@@ -1921,6 +1925,7 @@
             '<div class="limb-val">' + Math.floor(d.cur) + ' / ' + Math.floor(d.max) + '</div>' +
           '</div>' +
           '<div class="limb-status" style="color:' + col + ';">' + esc(d.status) + '</div>' +
+          woundLine +
         '</div>'
       );
     }).join('');

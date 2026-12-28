@@ -74,7 +74,36 @@
     if (VITAL_PARTS.some(function(p) { return !unit.limbs[p] || unit.limbs[p].value <= vitalCollapseThreshold(toughness); })) return true;
     return ['左臂', '右臂', '左腿', '右腿'].every(function(p) { return isPartDisabled(unit, p); });
   }
-  function freshLimb(value, max, part, toughness) { return { value: value, max: max, status: getLimbStatus(value, max, part, toughness) }; }
+  function freshWounds() { return { cut: 0, blunt: 0, untyped: 0, treated: 0, stun: 0, splint: 0 }; }
+  function normalizeWounds(raw, lostFallback) {
+    var w = freshWounds(); if (raw && typeof raw === 'object') {
+      ['cut', 'blunt', 'untyped', 'treated', 'stun', 'splint'].forEach(function(k) { w[k] = Math.max(0, Math.round(num(raw[k], 0) * 100) / 100); });
+      w.treated = Math.min(w.treated, w.cut);
+    }
+    // Reconcile HP lost outside the typed ledger (legacy save or narrative edit) as untyped.
+    var missing = Math.max(0, Math.round((num(lostFallback, 0) - (w.cut + w.blunt + w.untyped)) * 100) / 100);
+    if (missing > 0) w.untyped = Math.round((w.untyped + missing) * 100) / 100;
+    return w;
+  }
+  // v0.37 stage 1: preserve wound composition alongside existing effective HP. Streaming
+  // bleed/deterioration/healing and bandage actions are not enabled yet; treated/stun/splint
+  // are durable fields ready for that stage. Old saves without wounds keep unknown lost HP
+  // as "untyped" instead of inventing cut/blunt.
+  function ensureWoundState(state) {
+    var next = clone(state || {}); if (!next['身体部位状态'] || typeof next['身体部位状态'] !== 'object') return next;
+    PART_ORDER.forEach(function(part) { var l = next['身体部位状态'][part]; if (!l || typeof l !== 'object') return; var max = Math.max(1, num(l.max, 100)), value = num(l.value, max); l.wounds = normalizeWounds(l.wounds, Math.max(0, max - value)); });
+    return next;
+  }
+  function recordWound(limb, result) {
+    if (!limb || !result) return; if (!limb.wounds) limb.wounds = freshWounds();
+    var total = Math.max(0, num(result.damage, 0)); if (!total) return;
+    var cut = Math.max(0, num(result.armorCut, 0)), blunt = Math.max(0, num(result.armorBlunt, 0));
+    if (cut + blunt <= 0) { limb.wounds.untyped = Math.round((limb.wounds.untyped + total) * 100) / 100; return; }
+    var cutPart = total * cut / (cut + blunt);
+    limb.wounds.cut = Math.round((limb.wounds.cut + cutPart) * 100) / 100;
+    limb.wounds.blunt = Math.round((limb.wounds.blunt + total - cutPart) * 100) / 100;
+  }
+  function freshLimb(value, max, part, toughness) { return { value: value, max: max, status: getLimbStatus(value, max, part, toughness), wounds: freshWounds() }; }
 
   function unitFromState(state) {
     if (!state || !state['角色信息'] || !state['身体部位状态']) throw new Error('当前没有可进入战斗的角色');
@@ -101,6 +130,7 @@
       var max = Math.max(1, num(src && src.max, fallback));
       var value = Math.min(num(src && src.value, max), max);
       limbs[part] = freshLimb(value, max, part, attrs['韧性']);
+      limbs[part].wounds = normalizeWounds(src && src.wounds, Math.max(0, max - value));
       // Character-creation missing limbs are stored as value 0 + status 残废; preserve that marker.
       if (value <= 0 && src && (src.status === '残废' || src.status === '残疾')) limbs[part].status = src.status;
     });
@@ -488,7 +518,7 @@
     var limb = defender.limbs[part];
     var before = limb.value;
     var result = damageFor(battle, attacker, defender, part, !!power);
-    limb.value = before - result.damage;
+    recordWound(limb, result); limb.value = before - result.damage;
     limb.status = getLimbStatus(limb.value, limb.max, part, defender.attributes && defender.attributes['韧性']);
     syncInjuryStats(defender);
     result.before = before; result.after = limb.value; result.afterStatus = limb.status;
@@ -546,7 +576,7 @@
       if (!hit) { logAttack(battle, attackerId, defender, part, false, chance, null, false, meta); continue; }
       var limb = defender.limbs[part], before = limb.value;
       var result = damageFor(battle, attacker, defender, part, false, coeff / 100, move.martial === true);
-      limb.value = before - result.damage;
+      recordWound(limb, result); limb.value = before - result.damage;
       limb.status = getLimbStatus(limb.value, limb.max, part, defender.attributes && defender.attributes['韧性']);
       syncInjuryStats(defender);
       result.before = before; result.after = limb.value; result.afterStatus = limb.status;
@@ -732,7 +762,7 @@
       if (!src) return;
       var max = Math.max(1, num(src.max, 100));
       var value = Math.min(Math.round(num(src.value, max)), max);
-      state['身体部位状态'][part] = { value: value, max: max, status: getLimbStatus(value, max, part, battle.player.attributes && battle.player.attributes['韧性']) };
+      state['身体部位状态'][part] = { value: value, max: max, status: getLimbStatus(value, max, part, battle.player.attributes && battle.player.attributes['韧性']), wounds: normalizeWounds(src.wounds, Math.max(0, max - value)) };
     });
     var health = healthPercent(battle.player);
     vit['健康值'] = health.toFixed(1) + '/100.0';
@@ -808,7 +838,7 @@
 
   return {
     VERSION: 'combat-prototype-0.1', PARTS: PART_ORDER.slice(), VITAL_PARTS: VITAL_PARTS.slice(),
-    getLimbStatus: getLimbStatus, vitalCollapseThreshold: vitalCollapseThreshold, isPartDisabled: isPartDisabled, isDead: isDead, isDefeated: isDefeated, unitFromState: unitFromState, unitFromEnemy: unitFromEnemy, unitFromAllyDef: unitFromAllyDef,
+    getLimbStatus: getLimbStatus, vitalCollapseThreshold: vitalCollapseThreshold, isPartDisabled: isPartDisabled, isDead: isDead, isDefeated: isDefeated, unitFromState: unitFromState, unitFromEnemy: unitFromEnemy, unitFromAllyDef: unitFromAllyDef, ensureWoundState: ensureWoundState,
     createBattle: createBattle, createBattleWithEnemyDef: createBattleWithEnemyDef, playerAction: playerAction, previewHitChance: previewHitChance, previewFleeChance: function(battle) { return Math.round(fleeChanceFor(battle) * 100); },
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
