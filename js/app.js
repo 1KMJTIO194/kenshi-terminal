@@ -813,6 +813,7 @@
           if (window.KenshiStorySummary && storySummaryEntries.length) {
             sysParts.push('# 剧情总结（本地维护的持久前情，按时间顺序编号）\n' + window.KenshiStorySummary.numbered(storySummaryEntries) + '\n这些编号条目由程序从历次主持人回复的 <sum> 自动追加，是供核对与承接前情的记录；不得增删改写此列表，也不要在正文里照抄编号。');
           }
+    if (window.KenshiLocalReceipts) { var __receiptPrompt = window.KenshiLocalReceipts.prompt(session); if (__receiptPrompt) sysParts.push(__receiptPrompt); }
           sysParts.push('# 当前状态 stat_data（实时紧凑 JSON，仅供推演与核对；不要原样输出）\n```json\n' + JSON.stringify(promptStat) + '\n```');
         } else if (block.marker === 'chatHistory') {
           flushSystem();
@@ -1719,7 +1720,8 @@
 
   // Manual state-changing actions must also refresh the latest rollback/snapshot view,
   // not only the live varMgr state and session.stat_data.
-  function syncLastAssistantSnapshot(state) {
+  function recordLocalReceipt(kind, summary, data) { try { var s=chatMgr.getActive(); if(!s||!window.KenshiLocalReceipts)return; var st=varMgr.getState(); window.KenshiLocalReceipts.record(s,{at:(st['角色信息']&&st['角色信息']['时间'])||'',kind:kind,summary:summary,data:data||{}}); chatMgr.saveSession(s).catch(function(){}); } catch(e){} }
+function syncLastAssistantSnapshot(state) {
     var s = chatMgr.getActive();
     if (!s || !Array.isArray(s.messages)) return;
     for (var i = s.messages.length - 1; i >= 0; i--) {
@@ -3214,6 +3216,7 @@
     if (stopBtn) stopBtn.style.display = 'inline-block';
 
     // Build messages before appending user turn to avoid duplication
+    var __sentReceiptIds = window.KenshiLocalReceipts ? window.KenshiLocalReceipts.ids(session) : [];
     var assembled = assembler.buildMessages(session, text, settings, currentPreset);
     if (statusEl) statusEl.textContent = '世界书命中 ' + assembled.matchedLore.entries.length + ' 条 (' + assembled.matchedLore.usedTokens + ' tok)' + (assembled.worldContext && assembled.worldContext.matched ? ' · 场景包 ' + assembled.worldContext.chars + ' 字符' : '') + ' · 正在请求 AI…';
 
@@ -3295,6 +3298,7 @@
           aiMsg.summaryIndex = summaryAppend.index;
         }
       }
+    if (window.KenshiLocalReceipts) { var __clearedReceipts=window.KenshiLocalReceipts.clearSent(session,__sentReceiptIds); if(__clearedReceipts)aiMsg.localReceiptsDelivered=__clearedReceipts; }
       aiMsg.variablesAfter = window.Kenshi_MVUEngine.deepClone(varMgr.getState());
       await chatMgr.saveSession(session);
       if (statusEl) statusEl.textContent = '本回合完成 · 世界书 ' + assembled.matchedLore.usedTokens + ' tok';
@@ -4836,7 +4840,7 @@
     if (activeBattleInProgress()) { showToast('战斗进行中，无法进行建筑交互', 'err'); return; }
     var HB=window.KenshiHubServices; if(!HB){showToast('枢纽城服务模块未加载','err');return;}
     var r=kind==='enter'?HB.enter(varMgr.getState(),arg):(kind==='leave'?{ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'}:(kind==='rent'?HB.rentBed(varMgr.getState(),arg):(kind==='sleep'?HB.sleepOneHour(varMgr.getState()):{ok:false,message:'未知操作'})));
-    if(r.state)varMgr.setState(r.state); if(kind==='sleep'&&r.ok)renderCharacter(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
+    if(r.state)varMgr.setState(r.state); if(r.ok)recordLocalReceipt('建筑.'+kind,r.message,{kind:kind,arg:arg||null}); if(kind==='sleep'&&r.ok)renderCharacter(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
   };
 
   window.ST.ui.splintLimb = function(part) {
@@ -4844,7 +4848,7 @@
     if (!window.KenshiMedical) { showToast('医疗模块未加载', 'err'); return; }
     var result = window.KenshiMedical.applySplint(varMgr.getState(), part);
     if (!result.ok) { showToast(result.message, 'err'); return; }
-    varMgr.setState(result.state); renderCharacter(); showToast(result.message, 'ok');
+    varMgr.setState(result.state); recordLocalReceipt('医疗.夹板',result.message,{part:part,kit:result.kit,splint:result.splint}); renderCharacter(); showToast(result.message, 'ok');
   };
 
   window.ST.ui.attemptLocalStealth = function() {
@@ -4854,7 +4858,7 @@
     var idx=state['人际关系'].indexOf(here[0]), rel=state['人际关系'][idx], profile=rel['战斗档案']; try{if(!profile||!Npc.validate(profile).ok)profile=Npc.profileFromRelation(rel,{relationIndex:idx,playerRace:state['角色信息']['种族']});}catch(e){showToast('目标档案无效，无法潜行检定','err');return;}
     var info=Th.stealthChance(state,profile,rel), success=Math.random()<info.chance; var next=JSON.parse(JSON.stringify(state)); if(!next['角色信息'])next['角色信息']={}; next['角色信息']['移动状态']=success?'潜行':'站立'; var nr=next['人际关系'][idx]; if(!success){nr['潜行交互']=nr['潜行交互']&&typeof nr['潜行交互']==='object'?nr['潜行交互']:{};nr['潜行交互']['状态']='警觉';}
     if(window.KenshiProgression){var xp=window.KenshiProgression.applyEventXp(next,'潜行',success?0.6:1.5,{});if(xp&&xp.ok)next=xp.state;}
-    varMgr.setState(next);renderAll();showToast('本地潜行检定：有效潜行 '+info.effectiveStealth+' 对 '+rel['姓名']+' 感知 '+info.targetPerception+' → '+Math.round(info.chance*100)+'% · '+(success?'成功隐蔽':'被发现，目标警觉')+'。','ok');
+    varMgr.setState(next); var stealthSummary='本地潜行检定：有效潜行 '+info.effectiveStealth+' 对 '+rel['姓名']+' 感知 '+info.targetPerception+' → '+Math.round(info.chance*100)+'% · '+(success?'成功隐蔽，移动状态潜行':'被发现，目标警觉，移动状态站立')+'。';recordLocalReceipt('潜行.检定',stealthSummary,{target:rel['姓名'],success:success,chance:info.chance});renderAll();showToast(stealthSummary,'ok');
   };
 
   window.ST.ui.localArrive = async function(placeId) {
@@ -4869,7 +4873,7 @@
     var travelHrs=est.gameMinutes/60, hungerLoss=0, fatigueGain=0, runXp=0;
     if (state['角色信息'] && state['角色信息']['种族'] !== '骨人') { var vit=next['生命状态']=next['生命状态']||{}; function fracChange(text,delta,cap){ var a=String(text||'').split('/'),cur=Number(a[0]),mx=Number(a[1]||cap); if(!Number.isFinite(cur))cur=0; if(!Number.isFinite(mx)||mx<=0)mx=cap; return Math.max(0,Math.min(mx,Math.round((cur+delta)*10)/10)).toFixed(1)+'/'+mx.toFixed(1); } hungerLoss=travelHrs*2;fatigueGain=travelHrs*4; if(vit['饱食度']!==undefined)vit['饱食度']=fracChange(vit['饱食度'],-hungerLoss,250); if(vit['疲劳度']!==undefined)vit['疲劳度']=fracChange(vit['疲劳度'],fatigueGain,100); }
     if (window.KenshiProgression && est.gameMinutes>0) { var freedom=window.KenshiProgression.parseLoadFreedom(state['生命状态']&&state['生命状态']['负重状态']); var coeff=Math.max(0.05,travelHrs*(Number.isFinite(Number(freedom))?Number(freedom):1)); var xpres=window.KenshiProgression.applyEventXp(next,'奔跑',coeff,{}); if(xpres&&xpres.ok){ next=xpres.state; if(xpres.awards&&xpres.awards.length){runXp=xpres.awards[0].amount;} } }
-    varMgr.setState(next,false); syncLastAssistantSnapshot(next); try { await chatMgr.saveSession(chatMgr.getActive()); } catch(e){}
+    var arriveSummary='本地到达'+target.name.zh+'：直线约'+est.meters+'米，奔跑'+est.runUnitsPerSec+'单位/秒，耗时'+est.gameMinutes+'游戏分钟；饱食-'+Math.round(hungerLoss*10)/10+'，疲劳+'+Math.round(fatigueGain*10)/10+'，奔跑经验+'+Math.round(runXp*10)/10+'；已按统一管线结算时间、伤势与流血。';recordLocalReceipt('旅行.本地到达',arriveSummary,{place:target.name.zh,meters:est.meters,minutes:est.gameMinutes,hungerLoss:hungerLoss,fatigueGain:fatigueGain,runXp:runXp});varMgr.setState(next,false); syncLastAssistantSnapshot(next); try { await chatMgr.saveSession(chatMgr.getActive()); } catch(e){}
     renderAll(); showToast('本地到达：'+target.name.zh+'（约'+est.meters+'米，耗时'+est.gameMinutes+'游戏分钟；饱食-'+(Math.round(hungerLoss*10)/10)+'，疲劳+'+(Math.round(fatigueGain*10)/10)+'，奔跑经验+'+(Math.round(runXp*10)/10)+'）','ok');
     try { var old=document.getElementById('arrivalOverlay'); if(old)old.remove(); var ov=document.createElement('div'); ov.id='arrivalOverlay'; ov.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(5,8,10,.82);color:#e8d8a8;font-size:1.25rem;text-align:center;opacity:0;transition:opacity .35s ease;pointer-events:none;'; ov.innerHTML='<div style="padding:24px 34px;border:1px solid #8b7b4d;border-radius:12px;background:#14191bea;transform:translateY(12px);transition:transform .45s ease;"><div style="font-size:2rem;letter-spacing:.3em;">旅途</div><div style="margin-top:10px;">抵达 <b>'+String(target.name.zh).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b></div><div style="margin-top:6px;opacity:.8;">坐标直线约 '+est.meters+' 米 · 奔跑 '+est.runUnitsPerSec+' 单位/秒 · '+est.gameMinutes+' 游戏分钟 · 饱食-'+(Math.round(hungerLoss*10)/10)+' · 疲劳+'+(Math.round(fatigueGain*10)/10)+' · 奔跑XP+'+(Math.round(runXp*10)/10)+'</div></div>'; document.body.appendChild(ov); requestAnimationFrame(function(){ov.style.opacity='1';if(ov.firstChild)ov.firstChild.style.transform='translateY(0)';}); setTimeout(function(){ov.style.opacity='0';setTimeout(function(){if(ov.parentNode)ov.parentNode.removeChild(ov);},400);},1800); } catch(e){}
   };
@@ -4879,7 +4883,7 @@
     if (!window.KenshiMedical) { showToast('医疗模块未加载', 'err'); return; }
     var meta = window.KenshiMedical.MEDICAL_ITEMS && window.KenshiMedical.MEDICAL_ITEMS[itemName]; var result = meta && meta.kind === 'splint' ? window.KenshiMedical.applySplint(varMgr.getState(), part, itemName) : (meta && meta.kind === 'robotic' ? window.KenshiMedical.repairWithKit(varMgr.getState(), part, itemName) : window.KenshiMedical.bandageAndAdvance(varMgr.getState(), part, itemName));
     if (!result.ok) { showToast(result.message, 'err'); return; }
-    varMgr.setState(result.state); renderCharacter(); renderInventory(); showToast(result.message, 'ok');
+    varMgr.setState(result.state); recordLocalReceipt('医疗.'+(meta&&meta.kind==='robotic'?'骨人修理包':meta&&meta.kind==='splint'?'夹板':'包扎'),result.message,{item:itemName,part:part,repaired:result.repaired,durabilityUsed:result.durabilityUsed,treatedAdded:result.treatedAdded}); renderCharacter(); renderInventory(); showToast(result.message, 'ok');
   };
 
   window.ST.ui.bandageLimb = function(part) {
@@ -4887,7 +4891,7 @@
     if (!window.KenshiMedical) { showToast('医疗模块未加载', 'err'); return; }
     var result = window.KenshiMedical.bandageAndAdvance(varMgr.getState(), part);
     if (!result.ok) { showToast(result.message, 'err'); return; }
-    varMgr.setState(result.state);
+    varMgr.setState(result.state); recordLocalReceipt('医疗.包扎',result.message,{part:part,kit:result.kit,treatedAdded:result.treatedAdded,durabilityUsed:result.durabilityUsed});
     renderCharacter();
     showToast(result.message, 'ok');
   };
