@@ -24,5 +24,34 @@
     var log=Array.isArray(next['医疗记录'])?next['医疗记录']:[]; log.push({ '时间': next['角色信息'] && next['角色信息']['时间'] || '', '操作':'包扎', '部位':part, '消耗':check.kit, '已处置切割伤':check.untreated }); next['医疗记录']=log.slice(-30);
     return { ok:true, state:next, part:part, kit:check.kit, treatedAdded:check.untreated, message:'已用「'+check.kit+'」包扎'+part+'：处置切割伤 '+check.untreated+' 点（消耗1件）。' };
   }
-  return { VERSION:VERSION, KITS:KITS, splitItem:splitItem, canBandage:canBandage, bandage:bandage };
+  function parseTimeMinutes(text) {
+    var m = String(text || '').match(/(\d+)\s*年\s*(\d+)\s*月\s*(\d+)\s*日\s*(\d+)\s*[:：]\s*(\d+)/);
+    if (!m) return null; return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])) / 60000;
+  }
+  function raceHealing(race) {
+    var r = String(race || '绿原之子'); if (r === '焦土之子') return 1.1; if (r === '沙克族') return 0.8;
+    if (/^蜂巢族/.test(r)) return 1.0; return 1.0;
+  }
+  /** Ground-level natural healing of previously treated cut damage only. Formula from
+   *  kenshi.zone (FCS-derived): P=raceHeal×bed×maxHP/100; treated→HP each second
+   *  =0.05×0.25×P. bed factor is 1 here; no beds/tick yet. No unbandaged cut or blunt heals. */
+  function applyTimePassage(previous, next) {
+    var ptime = parseTimeMinutes(previous && previous['角色信息'] && previous['角色信息']['时间']);
+    var ntime = parseTimeMinutes(next && next['角色信息'] && next['角色信息']['时间']);
+    if (ptime === null || ntime === null) return next;
+    var minutes = ntime - ptime; if (!(minutes > 0)) return next;
+    var race = next['角色信息'] && next['角色信息']['种族']; if (race === '骨人') return next;
+    var out = clone(next), healed = 0, changed = false, parts = out['身体部位状态'] || {};
+    Object.keys(parts).forEach(function(part) { var l = parts[part]; if (!l || !l.wounds) return; var w = l.wounds;
+      var amount = Math.min(num(w.treated, 0), Math.max(0, num(l.max, 100) - num(l.value, 100)));
+      if (amount <= 0) return;
+      var P = raceHealing(race) * num(l.max, 100) / 100;
+      var canHeal = minutes * 60 * 0.05 * 0.25 * P; var x = Math.min(amount, canHeal); if (x <= 0) return;
+      x = Math.round(x * 10000) / 10000; w.treated = Math.max(0, Math.round((num(w.treated, 0) - x) * 10000) / 10000); w.cut = Math.max(0, Math.round((num(w.cut, 0) - x) * 10000) / 10000);
+      l.value = Math.min(num(l.max, 100), Math.round((num(l.value, 100) + x) * 10000) / 10000); healed += x; changed = true;
+    });
+    if (changed) { out['医疗记录'] = Array.isArray(out['医疗记录']) ? out['医疗记录'] : []; out['医疗记录'].push({ '时间': out['角色信息']['时间'], '操作':'自然恢复', '已包扎转生命':Math.round(healed * 100) / 100 }); out['医疗记录'] = out['医疗记录'].slice(-30); }
+    return out;
+  }
+  return { VERSION:VERSION, KITS:KITS, splitItem:splitItem, canBandage:canBandage, bandage:bandage, parseTimeMinutes:parseTimeMinutes, raceHealing:raceHealing, applyTimePassage:applyTimePassage };
 });

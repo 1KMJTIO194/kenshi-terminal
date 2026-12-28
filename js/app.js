@@ -390,6 +390,7 @@
           this.lastNutritionEvent = window.KenshiNutrition.applyTimePassage(previous, this.stat_data);
         }
       }
+      if (window.KenshiMedical && window.KenshiMedical.applyTimePassage) this.stat_data = window.KenshiMedical.applyTimePassage(previous, this.stat_data);
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
     };
