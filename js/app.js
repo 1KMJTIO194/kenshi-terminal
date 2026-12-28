@@ -2247,6 +2247,12 @@
               var medLimbs = medRace === '骨人' ? [] : Object.keys(medState['身体部位状态'] || {}).filter(function(part){ var w = medState['身体部位状态'][part].wounds || {}; return Number(w.cut || 0) > Number(w.treated || 0); });
               cardTitle = '本地使用 '+it.name+'：质量'+medMeta.quality+'，每次点击=1秒包扎+1分钟游戏时间';
               actionHtml = '<div class="inv-equip-actions">' + (medRace === '骨人' ? '<small>骨人不能用血肉急救包</small>' : (medLimbs.length ? medLimbs.map(function(part){ return '<button type="button" class="inv-equip-btn" onclick="event.stopPropagation();ST.ui.useMedicalItem(\'' + escJsStr(it.name) + '\',\'' + part + '\')">使用 · '+part+'</button>'; }).join('') : '<small>没有未包扎切割伤</small>')) + '</div>';
+            } else if (window.KenshiMedical && window.KenshiMedical.MEDICAL_ITEMS && window.KenshiMedical.MEDICAL_ITEMS[it.name] && window.KenshiMedical.MEDICAL_ITEMS[it.name].kind === 'splint') {
+              var spMeta = window.KenshiMedical.MEDICAL_ITEMS[it.name];
+              var spState = varMgr.getState(), spRace = spState['角色信息'] && spState['角色信息']['种族'];
+              var spLimbs = spRace === '骨人' ? [] : Object.keys(spState['身体部位状态'] || {}).filter(function(part){ var w = spState['身体部位状态'][part].wounds || {}; var untreated = Number(w.cut || 0) - Number(w.treated || 0); return untreated > 0 && Number(w.splint || 0) < Math.min(untreated, 1 + spMeta.quality); });
+              cardTitle = '本地使用 '+it.name+'：回复/固定上限为质量+1='+(1+spMeta.quality)+'，不恢复生命';
+              actionHtml = '<div class="inv-equip-actions">' + (spRace === '骨人' ? '<small>骨人机械部位不使用夹板</small>' : (spLimbs.length ? spLimbs.map(function(part){ return '<button type="button" class="inv-equip-btn" onclick="event.stopPropagation();ST.ui.useMedicalItem(\'' + escJsStr(it.name) + '\',\'' + part + '\')">上夹板 · '+part+'</button>'; }).join('') : '<small>没有需要夹板的部位</small>')) + '</div>';
             } else {
             cardAttrs = ' onclick="window.ST.ui.fillAction(\'检查或使用物品：' + escJsStr(it.name) + '\')"';
           }
@@ -4851,7 +4857,7 @@
   window.ST.ui.useMedicalItem = function(itemName, part) {
     if (activeBattleInProgress()) { showToast('战斗进行中，无法使用医疗物品', 'err'); return; }
     if (!window.KenshiMedical) { showToast('医疗模块未加载', 'err'); return; }
-    var result = window.KenshiMedical.bandageAndAdvance(varMgr.getState(), part, itemName);
+    var meta = window.KenshiMedical.MEDICAL_ITEMS && window.KenshiMedical.MEDICAL_ITEMS[itemName]; var result = meta && meta.kind === 'splint' ? window.KenshiMedical.applySplint(varMgr.getState(), part, itemName) : window.KenshiMedical.bandageAndAdvance(varMgr.getState(), part, itemName);
     if (!result.ok) { showToast(result.message, 'err'); return; }
     varMgr.setState(result.state); renderCharacter(); renderInventory(); showToast(result.message, 'ok');
   };
