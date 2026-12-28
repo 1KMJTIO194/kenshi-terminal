@@ -2011,7 +2011,8 @@
       var continuous = lv + xp / 100;
       var pct = Math.max(0, Math.min(100, xp));
       var cumulative = window.KenshiSkills ? window.KenshiSkills.cumulativeAmount(continuous) : 0;
-      var skillTitle = lv >= 100 ? '满级 100' : ('当前技能值 ' + continuous.toFixed(2) + '；本级进度 ' + pct.toFixed(1) + '%；官方累积量 X=' + cumulative.toFixed(2) + '；获得量乘 ((101 − 当前技能值) / 101)²');
+      var skillFormulaNote = window.KenshiSkillFormulas && window.KenshiSkillFormulas.describe ? window.KenshiSkillFormulas.describe(varMgr.getState(), name) : '';
+      var skillTitle = (lv >= 100 ? '满级 100' : ('当前技能值 ' + continuous.toFixed(2) + '；本级进度 ' + pct.toFixed(1) + '%；官方累积量 X=' + cumulative.toFixed(2) + '；获得量乘 ((101 − 当前技能值) / 101)²')) + (skillFormulaNote ? '；' + skillFormulaNote : '');
       return (
         '<div class="skill-item" title="点击生成练习指令" onclick="window.ST.ui.fillAction(\'尝试通过实际行动锻炼「' + escJsStr(name) + '」技能\')">' +
           '<span class="skill-name">' + esc(name) + '</span>' +
