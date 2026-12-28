@@ -68,13 +68,25 @@
     if(!Number.isInteger(def.relationIndex)||def.relationIndex<0)errors.push('缺少关系索引');return{ok:errors.length===0,errors:errors};
   }
   /** Build a temporary engine-compatible opponent for a hostile animal. Does not mutate/write a humanoid profile. */
+  var AGE_STAGES = { '幼崽': 0.4, '青年': 0.7, '成年': 1.0, '长者': 1.1 };
+  /** Age multiplies effective animal attributes/skills; missing age keeps adult baseline×1.0. */
+  function ageProfile(rel) {
+    var explicit = clean([rel['年龄阶段'], rel['年龄']].filter(Boolean).join(' '));
+    var text = explicit || clean(rel['描述'] || '');
+    if (/长者|老年|elder/i.test(text)) return { stage: '长者', multiplier: AGE_STAGES['长者'] };
+    if (/幼崽|幼年|幼体|小狗|小兽|pup|baby/i.test(text)) return { stage: '幼崽', multiplier: AGE_STAGES['幼崽'] };
+    if (/青年|亚成体|juvenile|adolescent/i.test(text)) return { stage: '青年', multiplier: AGE_STAGES['青年'] };
+    if (/成年|成体|adult/i.test(text)) return { stage: '成年', multiplier: AGE_STAGES['成年'] };
+    return { stage: '未注明（按成年基准）', multiplier: 1 };
+  }
   function buildEnemyDef(rel, options){
     options=options||{};if(!rel||typeof rel!=='object'||!clean(rel['姓名']))throw new Error('缺少动物遭遇记录');
     var species=resolveSpecies(rel),idx=Number.isInteger(options.relationIndex)?options.relationIndex:null;if(idx===null||idx<0)throw new Error('缺少动物关系索引');
     var hunger=clamp(num(rel['饱食'],250),0,250),health=clamp(num(rel['健康'],100),0,100);if(hunger<=0||health<=0)throw new Error('这只动物已经死亡，无法开战');
     var attrs={};Object.keys(species.attributes).forEach(function(k){attrs[k]=species.attributes[k];});var skills={};Object.keys(species.skills).forEach(function(k){skills[k]=species.skills[k];});
+var age=ageProfile(rel);if(age.multiplier!==1){Object.keys(attrs).forEach(function(k){attrs[k]=Math.round(attrs[k]*age.multiplier*100)/100;});Object.keys(skills).forEach(function(k){skills[k]=Math.round(skills[k]*age.multiplier*100)/100;});} 
     var def={ id:'animal-rel-'+idx+'-'+species.id,animal:true,speciesId:species.id,speciesLabel:species.label,relationIndex:idx,name:clean(rel['姓名']),title:'敌对野兽 · '+species.label,race:species.label,threat:species.threat||2,difficultyLabel:species.threat>=3?'高难':(species.threat===2?'有挑战':'入门'),weapon:'赤手空拳',animalWeapon:species.naturalWeapon,animalWeaponMaker:species.naturalWeaponMaker,armors:[],attributes:attrs,skills:skills,limbHp:species.limbHp.slice(),partLabels:Object.assign({},LIMB_LABELS),health:health,hunger:hunger,ai:{aim:'random',heavyChance:0.15},description:clean(rel['描述']),generated:false,generatedBy:'animal-combat',profileSource:species.sourceId?'worldbook-animal-stats':(species.sourceWikiRevision?'wiki-animal-stats':'local-estimated-beast'),sourceWorldbookIds:species.sourceId?[species.sourceId]:[],sourceWikiRevision:species.sourceWikiRevision||null,notes:species.notes };
-    var v=validateEnemyDef(def);if(!v.ok)throw new Error(v.errors.join('；'));return def;
+    def.ageStage=age.stage;def.ageMultiplier=age.multiplier; var v=validateEnemyDef(def);if(!v.ok)throw new Error(v.errors.join('；'));return def;
   }
   return {VERSION:VERSION,SPECIES:SPECIES,FALLBACK:FALLBACK,LIMB_LABELS:LIMB_LABELS,resolveSpecies:resolveSpecies,buildEnemyDef:buildEnemyDef,validateEnemyDef:validateEnemyDef};
 });
