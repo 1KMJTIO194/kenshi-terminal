@@ -2241,7 +2241,13 @@
           } else if (eqInfo.kind === 'backpack') {
             cardTitle = '可装备背包：点击后装备到装备槽位的背包槽';
             actionHtml = '<div class="inv-equip-actions"><button type="button" class="inv-equip-btn armor-btn" onclick="ST.ui.equipBackpackFromInventory(\'' + escJsStr(it.name) + '\')">装备 · 背包</button></div>';
-          } else {
+          } else if (window.KenshiMedical && window.KenshiMedical.MEDICAL_ITEMS && window.KenshiMedical.MEDICAL_ITEMS[it.name] && window.KenshiMedical.MEDICAL_ITEMS[it.name].kind === 'first-aid') {
+              var medMeta = window.KenshiMedical.MEDICAL_ITEMS[it.name];
+              var medState = varMgr.getState(), medRace = medState['角色信息'] && medState['角色信息']['种族'];
+              var medLimbs = medRace === '骨人' ? [] : Object.keys(medState['身体部位状态'] || {}).filter(function(part){ var w = medState['身体部位状态'][part].wounds || {}; return Number(w.cut || 0) > Number(w.treated || 0); });
+              cardTitle = '本地使用 '+it.name+'：质量'+medMeta.quality+'，每次点击=1秒包扎+1分钟游戏时间';
+              actionHtml = '<div class="inv-equip-actions">' + (medRace === '骨人' ? '<small>骨人不能用血肉急救包</small>' : (medLimbs.length ? medLimbs.map(function(part){ return '<button type="button" class="inv-equip-btn" onclick="event.stopPropagation();ST.ui.useMedicalItem(\'' + escJsStr(it.name) + '\',\'' + part + '\')">使用 · '+part+'</button>'; }).join('') : '<small>没有未包扎切割伤</small>')) + '</div>';
+            } else {
             cardAttrs = ' onclick="window.ST.ui.fillAction(\'检查或使用物品：' + escJsStr(it.name) + '\')"';
           }
           slotsHtml += '<div class="inv-slot' + (eqInfo.kind === 'misc' ? '' : ' equippable') + '" title="' + esc(cardTitle) + '"' + cardAttrs + '>' +
@@ -4840,6 +4846,14 @@
     varMgr.setState(next,false); syncLastAssistantSnapshot(next); try { await chatMgr.saveSession(chatMgr.getActive()); } catch(e){}
     renderAll(); showToast('本地到达：'+target.name.zh+'（约'+est.meters+'米，耗时'+est.gameMinutes+'游戏分钟）','ok');
     try { var old=document.getElementById('arrivalOverlay'); if(old)old.remove(); var ov=document.createElement('div'); ov.id='arrivalOverlay'; ov.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(5,8,10,.82);color:#e8d8a8;font-size:1.25rem;text-align:center;opacity:0;transition:opacity .35s ease;pointer-events:none;'; ov.innerHTML='<div style="padding:24px 34px;border:1px solid #8b7b4d;border-radius:12px;background:#14191bea;transform:translateY(12px);transition:transform .45s ease;"><div style="font-size:2rem;letter-spacing:.3em;">旅途</div><div style="margin-top:10px;">抵达 <b>'+String(target.name.zh).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</b></div><div style="margin-top:6px;opacity:.8;">坐标直线约 '+est.meters+' 米 · 奔跑 '+est.runUnitsPerSec+' 单位/秒 · '+est.gameMinutes+' 游戏分钟</div></div>'; document.body.appendChild(ov); requestAnimationFrame(function(){ov.style.opacity='1';if(ov.firstChild)ov.firstChild.style.transform='translateY(0)';}); setTimeout(function(){ov.style.opacity='0';setTimeout(function(){if(ov.parentNode)ov.parentNode.removeChild(ov);},400);},1800); } catch(e){}
+  };
+
+  window.ST.ui.useMedicalItem = function(itemName, part) {
+    if (activeBattleInProgress()) { showToast('战斗进行中，无法使用医疗物品', 'err'); return; }
+    if (!window.KenshiMedical) { showToast('医疗模块未加载', 'err'); return; }
+    var result = window.KenshiMedical.bandageAndAdvance(varMgr.getState(), part, itemName);
+    if (!result.ok) { showToast(result.message, 'err'); return; }
+    varMgr.setState(result.state); renderCharacter(); renderInventory(); showToast(result.message, 'ok');
   };
 
   window.ST.ui.bandageLimb = function(part) {

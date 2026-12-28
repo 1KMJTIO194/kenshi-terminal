@@ -15,19 +15,19 @@
   function num(v, f) { var n = Number(v); return Number.isFinite(n) ? n : f; }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
   function splitItem(text) { var s = String(text || ''), i = s.lastIndexOf(':'), qty = i < 0 ? 1 : parseInt(s.slice(i + 1), 10); return { name: i < 0 ? s : s.slice(0, i), qty: Number.isFinite(qty) && qty > 0 ? qty : 0 }; }
-  function canBandage(state, part) {
+  function canBandage(state, part, preferredKit) {
     if (!state || state['角色信息'] && state['角色信息']['种族'] === '骨人') return { ok:false, reason:'skeleton', message:'骨人的机械部位不能用血肉急救包包扎，需要骨人修理包/修理床。' };
     var limb = state && state['身体部位状态'] && state['身体部位状态'][part]; if (!limb) return { ok:false, reason:'no-limb', message:'没有这个身体部位。' };
     var w = limb.wounds || {}; var untreated = Math.max(0, num(w.cut, 0) - num(w.treated, 0)); if (!untreated) return { ok:false, reason:'nothing', message:'该部位没有未包扎的切割伤。' };
-    var inv = Array.isArray(state['物品栏']) ? state['物品栏'] : []; var kit = null; for (var i=0;i<KITS.length&&!kit;i++) if (inv.some(function(x){ var a=splitItem(typeof x==='string'?x:(x&&x.name)); return a.name===KITS[i]&&a.qty>0; })) kit=KITS[i];
+    var inv = Array.isArray(state['物品栏']) ? state['物品栏'] : []; var kit = null; if(preferredKit&&KITS.indexOf(preferredKit)>=0&&inv.some(function(x){var a=splitItem(typeof x==='string'?x:(x&&x.name));return a.name===preferredKit&&a.qty>0;}))kit=preferredKit; for (var i=0;i<KITS.length&&!kit;i++) if (inv.some(function(x){ var a=splitItem(typeof x==='string'?x:(x&&x.name)); return a.name===KITS[i]&&a.qty>0; })) kit=KITS[i];
     if (!kit) return { ok:false, reason:'no-kit', message:'行囊里没有可用的血肉急救包（基础/标准/高级）；骨人修理包不能包扎血肉。' };
     return { ok:true, part:part, untreated:untreated, kit:kit };
   }
   function medicSkill(state) { var root=state&&state['属性与技能']||{}, groups=Object.keys(root); for(var i=0;i<groups.length;i++){var g=root[groups[i]];if(g&&g['战地医生']&&Number.isFinite(Number(g['战地医生'].value)))return Number(g['战地医生'].value);}return 0; }
   function kitPool(state) { var pool=state['医疗物资']&&typeof state['医疗物资']==='object'?state['医疗物资']:null; if(!pool){pool={};state['医疗物资']=pool;} var inv=Array.isArray(state['物品栏'])?state['物品栏']:[]; KITS.forEach(function(k){if(!Number.isFinite(Number(pool[k]))){var qty=0;inv.forEach(function(it){if(typeof it==='string'){var a=splitItem(it);if(a.name===k)qty+=a.qty;}});pool[k]=qty*KIT_DUR[k];}});return pool; }
   function syncKitInventory(inv,kit,pool){var max=KIT_DUR[kit],remaining=Math.max(0,Number(pool[kit])||0),count=Math.ceil(remaining/max-1e-9);for(var i=inv.length-1;i>=0;i--){if(typeof inv[i]!=='string')continue;var a=splitItem(inv[i]);if(a.name===kit){if(count>0)inv[i]=kit+':'+count;else inv.splice(i,1);return;}}}
-  function bandage(state, part) {
-    var check = canBandage(state, part); if (!check.ok) return check;
+  function bandage(state, part, preferredKit) {
+    var check = canBandage(state, part, preferredKit); if (!check.ok) return check;
     var next = clone(state), limb = next['身体部位状态'][part], w = limb.wounds, inv = next['物品栏'];
     var skill = Math.max(0, Math.min(100, medicSkill(next))), effective = Math.min(skill, KIT_CAP[check.kit]);
     var rate = (3 + 0.42 * effective) * 0.8; // player is treating themselves: self-heal factor 0.8
@@ -104,8 +104,8 @@
     out['角色信息']['时间']=formatTimeMinutes(t+(Number.isFinite(Number(minutes))?Number(minutes):1)); return out;
   }
   /** One UI bandage click = one real/medical second; the corresponding game clock advances one minute. */
-  function bandageAndAdvance(state, part) {
-    var r=bandage(state,part); if(!r.ok)return r;
+  function bandageAndAdvance(state, part, preferredKit) {
+    var r=bandage(state,part,preferredKit); if(!r.ok)return r;
     var before=r.state, advanced=advanceClock(before,1); if(!advanced)return {ok:false,reason:'no-time',message:'角色信息.时间格式无法识别，不能推进游戏时间。'};
     var after=applyTimePassage(before,advanced);
     return {ok:true,state:after,part:part,kit:r.kit,treatedAdded:r.treatedAdded,durabilityUsed:r.durabilityUsed,rate:r.rate,advancedMinutes:1,timeSettled:true,remainingTreated:after['身体部位状态'][part].wounds.treated,message:r.message+' 游戏时间前进1分钟（现实1秒≈游戏1分钟），并按1分钟结算自然恢复。'};
