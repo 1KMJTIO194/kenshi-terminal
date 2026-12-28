@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 164);
 assert.strictEqual(RB.filter(e => e.enabled).length, 143);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v7-164-removed-armor-code');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v8-164-medical-aligned');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -63,7 +63,7 @@ assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 170165, 'remaining detailed rolebook text is preserved after removing only the obsolete armor-code entry');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 170415, 'remaining detailed rolebook text is preserved after removing only the obsolete armor-code entry');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -91,7 +91,7 @@ assert.ok(ninjaTower.content.includes('黑市/忍者商店') && ninjaTower.conte
 assert.ok(!ninjaTower.content.includes('均享受50%的惊人折扣') && !ninjaTower.content.includes('高效、最安全的销赃渠道') && !ninjaTower.content.includes('绝对的中立和安全区域'));
 assert.ok(ninjaTower.content.includes('尚未接入本地结算') && ninjaTower.content.includes('训练箱、暗杀训练假人、免费床位'));
 const botShop = byName('建筑-机器人技术车间');
-assert.ok(botShop.content.includes('骨人修理包、高级急救包、钢锯、铁板、高级夹板包') && botShop.content.includes('没有赃物标记或来源检查'));
+assert.ok(botShop.content.includes('骨人修理包、高级急救包、钢锯、铁板、高级夹板套件') && botShop.content.includes('没有赃物标记或来源检查'));
 assert.ok(!botShop.content.includes('通常为 25,000左右') && !botShop.content.includes('他会收购任何来源的赃物'));
 const ninjaFaction = byName('势力格局-忍者');
 assert.ok(ninjaFaction.content.includes('当前本地原型把身份明确为忍者商人、黑市商人或销赃贩子') && ninjaFaction.content.includes('没有“略高于官方市场”或关系亲密度优惠规则'));
