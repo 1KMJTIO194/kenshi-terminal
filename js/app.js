@@ -2691,8 +2691,12 @@
         ['track', '搜索踪迹', '寻找足迹、血迹、遗落物或敌对生物接近的线索'],
         ['forage', '搜寻物资', '寻找可拾取物资、食物、水源或可用材料'],
         ['hide', '隐蔽观察', '寻找掩体，暗中观察附近人物、敌人和动物'],
-        ['rest', '短暂休整', '在相对安全处歇息，留意时间、饥饿与周围变化']
+        ['rest', '短暂休整', '在相对安全处歇息，留意时间、饥饿与周围变化'],
       ];
+    if (facts && facts.place) envActions.push(['cityAsk','城市消息','在城镇里观察人群、打听消息、寻找调停人或可招募者']);
+    var envFace = String(current) + ' ' + (s['场景状态'] && s['场景状态']['当前建筑'] || '');
+    if (/商店|武器店|护甲店|杂货|市场|军械库|面包店/.test(envFace)) envActions.push(['shopBrowse','查看商铺','比较货架、价格、品质与店主库存，再决定是否交易']);
+    if (/酒吧|酒馆|旅店/.test(envFace)) envActions.push(['barTalk','酒吧打听','听酒客与佣兵谈论行情、传闻、招募和附近危险']);
       environmentPanel = '<div class="panel-card location-env-card"><div class="panel-title"><span>环境互动 · 观察与探索</span><span class="mvu-badge">交给 AI 叙述</span></div>' +
         '<div class="form-hint">这里处理环境、追踪、搜索和休整；点击后把行动填入剧情输入框，由 AI 根据当前位置、时间、饥饿和世界书继续叙述，不会伪走数值。</div>' +
         '<div class="location-env-actions">' + envActions.map(function(a) {
@@ -2702,13 +2706,15 @@
       '</div>';
     }
 
-    var peopleModeHtml = thieveryPanel +
+    var peopleModeHtml = 
       '<div class="map-grid">' +
         '<div class="panel-card map-main-card"><div class="panel-title"><span>当前位置 NPC</span><span class="mvu-badge ok">由 MVU · 人际关系生成</span></div>' + hereHtml + '</div>' +
         '<div class="panel-card"><div class="panel-title"><span>已知行踪</span></div><div class="map-trace-list">' + elsewhereHtml + '</div>' +
           '<div class="form-hint" style="margin-top:10px;">地图会随 <code>角色信息.位置</code> 与 <code>人际关系[*].位置</code> 的 MVU 更新实时刷新。</div></div>' +
       '</div>';
-    var environmentModeHtml = localInfo + environmentPanel;
+    var lootable = here.filter(function(r){ var hs=Number(r['健康']); var st=r['战斗状态']&&r['战斗状态']['状态']; var inter=r['潜行交互']&&r['潜行交互']['状态']; var hostile=/敌对|敌人|野兽|野生/.test(String(r['关系类型']||'')+' '+String(r['类型']||'')); return hostile && (hs<=0 || /昏迷|死亡/.test(String(st||'')) || inter==='昏迷'); });
+    if (lootable.length) environmentPanel += '<div class="panel-title" style="margin-top:8px;"><span>倒下的敌对角色与动物 · 搜刮</span><span class="mvu-badge">填入行动</span></div><div class="location-env-actions">' + lootable.map(function(r){ var i=allRelations.indexOf(r); return '<button type="button" class="location-env-action" onclick="ST.ui.locationEnvironmentAction(\'loot\','+i+')"><b>搜刮 '+esc(r['姓名']||'未知目标')+'</b>检查并拿取可搜刮物品</button>'; }).join('') + '</div>';
+    var environmentModeHtml = localInfo + environmentPanel + thieveryPanel + '<div class="location-env-actions"><button type="button" class="location-env-action" onclick="ST.ui.locationEnvironmentAction(\'stealth\')"><b>潜行</b>尝试借助环境隐蔽行动，结算有效潜行与当前目标警觉</button></div>';
 
     var hubPanelHtml = '';
     if (/枢纽城|The\s+Hub/i.test(String(current)) && window.KenshiHubServices) {
@@ -3481,7 +3487,7 @@
     rememberNpcDetailState: function(detailsEl) {
       rememberNpcDetailState(detailsEl);
     },
-    locationEnvironmentAction: function(kind) {
+    locationEnvironmentAction: function(kind, index) {
       if (isGenerating) { showToast('AI 正在生成剧情，请稍后再尝试环境互动', 'err'); return; }
       if (activeBattleInProgress()) { showToast('战斗进行中，不能进行环境互动', 'err'); return; }
       var envTexts = {
@@ -3489,10 +3495,15 @@
         track: '搜索当前地点周围的踪迹：留意足迹、血迹、遗落物、气味和可疑动静，判断是否有敌人或动物靠近。',
         forage: '在附近搜寻可拾取的物资、食物、水源或可用材料，并留意是否惊动附近的生物。',
         hide: '利用周围地形寻找掩体并隐蔽观察，留意附近人物、敌人和动物的动向。',
-        rest: '在附近找一处相对安全的位置短暂歇息，留意时间、饥饿、体力与周围环境的变化。'
+        rest: '在附近找一处相对安全的位置短暂歇息，留意时间、饥饿、体力与周围环境的变化。',
+      cityAsk: '在当前城镇里观察人群并打听消息、行情、可招募者、调停人与附近危险。',
+      shopBrowse: '查看当前商铺的货架、价格、品质与店主库存，比较后再决定是否交易。',
+      barTalk: '在酒吧向酒保、酒客和佣兵打听传闻、行情、可招募者及附近危险。',
+      stealth: '在当前环境中尝试潜行：结合有效潜行、光线、掩体与附近人物的警觉来决定结果。'
       };
-      if (!envTexts[kind]) return;
-      this.fillAction(envTexts[kind]);
+    if (kind === 'loot') { var rel = Array.isArray(varMgr.getState()['人际关系']) ? varMgr.getState()['人际关系'][index] : null; if (!rel) { showToast('目标已不在当前记录中','err'); return; } var down = Number(rel['健康']) <= 0 || /昏迷|死亡/.test(String(rel['战斗状态'] && rel['战斗状态']['状态'] || '')) || (rel['潜行交互'] && rel['潜行交互']['状态'] === '昏迷'); if (!down) { showToast('目标仍然清醒，不能当作倒地目标搜刮','err'); return; } this.fillAction('搜刮倒地的' + String(rel['姓名'] || '目标') + '：检查并拿取可搜刮的物品，留意他是否还有气息。'); return; }
+    if (!envTexts[kind]) return;
+    this.fillAction(envTexts[kind]);
     },
     installLimb: async function(slot, itemName) {
       return commitEquipmentChange(function(st) { return installLimbInState(st, slot, itemName); });

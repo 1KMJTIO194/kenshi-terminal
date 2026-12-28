@@ -218,6 +218,13 @@
         limbs[part].status = getLimbStatus(limbs[part].value, limbs[part].max, part, attrs['韧性']);
       });
     }
+    // Persisted per-limb state wins over the legacy averaged health fallback above.
+    if (def.limbStates && typeof def.limbStates === 'object') PART_ORDER.forEach(function(part) {
+      var saved = def.limbStates[part]; if (!saved) return;
+      var max = Math.max(1, num(saved.max, limbs[part].max)), value = num(saved.value, limbs[part].value);
+      limbs[part].max = max; limbs[part].value = value; limbs[part].status = getLimbStatus(value, max, part, attrs['韧性']);
+      if (saved.wounds) limbs[part].wounds = normalizeWounds(saved.wounds, Math.max(0, max - value));
+    });
     var enemyUnit = {
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
@@ -802,19 +809,15 @@
         };
       }
     }
-    // v0.33: hostile-animal local encounters write the species/limbs result back to the
-    // temporary relation (still no humanoid战斗档案). Non-animal generated trials are untouched.
-    if (battle.enemyDef && battle.enemyDef.animal === true && Number.isInteger(battle.enemyDef.relationIndex) && Array.isArray(state['人际关系'])) {
+    // v0.57: persist every enemy limb for humans and animals, not just the averaged health.
+    if (battle.enemyDef && Number.isInteger(battle.enemyDef.relationIndex) && Array.isArray(state['人际关系'])) {
       var victim = state['人际关系'][battle.enemyDef.relationIndex];
       if (victim && typeof victim === 'object' && victim['姓名'] === battle.enemy.name) {
-        var enemyPercent = Math.max(0, Math.round(healthPercent(battle.enemy) * 10) / 10);
-        victim['健康'] = battle.status === 'victory' && battle.lethal ? 0 : enemyPercent;
-        victim['战斗状态'] = {
-          '健康值': enemyPercent.toFixed(1) + '%',
-          '状态': battle.enemy.defeated ? (battle.lethal ? '死亡' : '昏迷') : '作战中',
-          '最近试炼': resultLabel(battle.status),
-          '部位': PART_ORDER.map(function(p) { var l = battle.enemy.limbs[p]; return displayPart(battle.enemy, p) + ' ' + Math.round(l.value) + '/' + l.max; }).join('；')
-        };
+        var enemyPercent = Math.max(0, Math.round(healthPercent(battle.enemy) * 10) / 10), partStates = {};
+        PART_ORDER.forEach(function(p) { var l = battle.enemy.limbs[p]; partStates[p] = { value: Math.round(num(l.value, 0) * 10) / 10, max: Math.max(1, num(l.max, 100)), status: l.status, wounds: normalizeWounds(l.wounds, Math.max(0, l.max - l.value)) }; });
+        victim['健康'] = battle.enemy.defeated && battle.lethal ? 0 : enemyPercent;
+        victim['战斗状态'] = { '健康值': enemyPercent.toFixed(1) + '%', '状态': battle.enemy.defeated ? (battle.lethal ? '死亡' : '昏迷') : '作战中', '最近试炼': resultLabel(battle.status), '部位': PART_ORDER.map(function(p) { var l = battle.enemy.limbs[p]; return displayPart(battle.enemy, p) + ' ' + Math.round(l.value) + '/' + l.max; }).join('；'), '部位生命': partStates };
+        if (battle.enemyDef.animal !== true && victim['战斗档案'] && typeof victim['战斗档案'] === 'object') victim['战斗档案'].limbStates = partStates;
       }
     }
     return state;
