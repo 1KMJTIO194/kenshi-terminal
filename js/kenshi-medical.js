@@ -46,23 +46,37 @@
   /** Ground-level natural healing of previously treated cut damage only. Formula from
    *  kenshi.zone (FCS-derived): P=raceHeal×bed×maxHP/100; treated→HP each second
    *  =0.05×0.25×P. bed factor is 1 here; no beds/tick yet. No unbandaged cut or blunt heals. */
-  function applyTimePassage(previous, next) {
+  function applyTimePassage(previous, next, options) {
     var ptime = parseTimeMinutes(previous && previous['角色信息'] && previous['角色信息']['时间']);
     var ntime = parseTimeMinutes(next && next['角色信息'] && next['角色信息']['时间']);
     if (ptime === null || ntime === null) return next;
     var minutes = ntime - ptime; if (!(minutes > 0)) return next;
     var race = next['角色信息'] && next['角色信息']['种族']; if (race === '骨人') return next;
-    var out = clone(next), healed = 0, changed = false, parts = out['身体部位状态'] || {};
+    var bedMultiplier = options && Number(options.bedMultiplier) > 0 ? Number(options.bedMultiplier) : 1;
+    var out = clone(next), healed = 0, worsened = 0, changed = false, parts = out['身体部位状态'] || {};
     Object.keys(parts).forEach(function(part) { var l = parts[part]; if (!l || !l.wounds) return; var w = l.wounds;
       var amount = Math.min(num(w.treated, 0), Math.max(0, num(l.max, 100) - num(l.value, 100)));
       if (amount <= 0) return;
-      var P = raceHealing(race) * num(l.max, 100) / 100;
+      var P = raceHealing(race) * bedMultiplier * num(l.max, 100) / 100;
       var canHeal = minutes * 60 * 0.05 * 0.25 * P; var x = Math.min(amount, canHeal); if (x <= 0) return;
       x = Math.round(x * 10000) / 10000; w.treated = Math.max(0, Math.round((num(w.treated, 0) - x) * 10000) / 10000); w.cut = Math.max(0, Math.round((num(w.cut, 0) - x) * 10000) / 10000);
       l.value = Math.min(num(l.max, 100), Math.round((num(l.value, 100) + x) * 10000) / 10000); healed += x; changed = true;
     });
-    if (changed) { out['医疗记录'] = Array.isArray(out['医疗记录']) ? out['医疗记录'] : []; out['医疗记录'].push({ '时间': out['角色信息']['时间'], '操作':'自然恢复', '已包扎转生命':Math.round(healed * 100) / 100 }); out['医疗记录'] = out['医疗记录'].slice(-30); }
+    // Untreated cut deterioration (FCS-derived simplified): only once missing HP (including
+    // dressed amount) exceeds20%; s=(deficit%-20)/70 clamped, x0.25 while hp+treated>0;
+    // hp loss/sec=0.05*1.5*D*s*1.2, D interpolates1.7 at toughness0 to0.03 at100.
+    var rootAttrs=out['属性与技能']&&out['属性与技能']['基础属性']; var toughness=rootAttrs&&rootAttrs['韧性']?Number(rootAttrs['韧性'].value):50; if(!Number.isFinite(toughness))toughness=50;
+    Object.keys(parts).forEach(function(part){var l=parts[part];if(!l||!l.wounds||!Number.isFinite(Number(l.max)))return;var w=l.wounds, untreated=num(w.cut,0)-num(w.treated,0);if(untreated<=0)return;
+      var lossPct=(num(l.max,100)-num(l.value,100)-num(w.treated,0))/num(l.max,100)*100;var s=Math.max(0,Math.min(1,(lossPct-20)/70));if(s<=0)return;if(num(l.value,0)+num(w.treated,0)>0)s*=.25;
+      var D=1.7+(.03-1.7)*Math.max(0,Math.min(100,toughness))/100;var perSec=.05*1.5*D*s*1.2;var loss=Math.min(perSec*minutes*60,Math.max(0,num(l.value,0)+num(l.max,100)));if(loss<=0)return;
+      loss=Math.round(loss*10000)/10000;l.value=Math.round((num(l.value,0)-loss)*10000)/10000;w.cut=Math.round((num(w.cut,0)+loss)*10000)/10000;worsened+=loss;changed=true;});
+    if (changed) { out['医疗记录'] = Array.isArray(out['医疗记录']) ? out['医疗记录'] : []; out['医疗记录'].push({ '时间': out['角色信息']['时间'], '操作': healed>0?(worsened>0?'自然恢复/伤口恶化':'自然恢复'):'未包扎伤口恶化', '已包扎转生命':Math.round(healed * 100) / 100, '恶化损失':Math.round(worsened*100)/100, '床倍率':bedMultiplier }); out['医疗记录'] = out['医疗记录'].slice(-30); }
     return out;
+  }
+  function sleepHours(state, hours, bedMultiplier) {
+    var h=Number(hours); if(!Number.isFinite(h)||h<=0)return null;
+    var advanced=advanceClock(state,Math.round(h*60)); if(!advanced)return null;
+    return applyTimePassage(state,advanced,{bedMultiplier:Number(bedMultiplier)>0?Number(bedMultiplier):1});
   }
   function formatTimeMinutes(total) {
     var d=new Date(total*60000), y=d.getUTCFullYear(), m=String(d.getUTCMonth()+1).padStart(2,'0'), day=String(d.getUTCDate()).padStart(2,'0'), hh=String(d.getUTCHours()).padStart(2,'0'), mm=String(d.getUTCMinutes()).padStart(2,'0');
@@ -79,5 +93,5 @@
     var after=applyTimePassage(before,advanced);
     return {ok:true,state:after,part:part,kit:r.kit,treatedAdded:r.treatedAdded,durabilityUsed:r.durabilityUsed,rate:r.rate,advancedMinutes:1,remainingTreated:after['身体部位状态'][part].wounds.treated,message:r.message+' 游戏时间前进1分钟（现实1秒≈游戏1分钟），并按1分钟结算自然恢复。'};
   }
-  return { VERSION:VERSION, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage };
+  return { VERSION:VERSION, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage, sleepHours:sleepHours };
 });
