@@ -5,6 +5,8 @@
   'use strict';
   var VERSION = 'medical-bandage-stage2-0.1';
   var KITS = ['基础急救包', '标准急救包', '高级急救包'];
+  var KIT_CAP = { '基础急救包':5, '标准急救包':40, '高级急救包':100 };
+  var KIT_DUR = { '基础急救包':150, '标准急救包':400, '高级急救包':1000 };
   function num(v, f) { var n = Number(v); return Number.isFinite(n) ? n : f; }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
   function splitItem(text) { var s = String(text || ''), i = s.lastIndexOf(':'), qty = i < 0 ? 1 : parseInt(s.slice(i + 1), 10); return { name: i < 0 ? s : s.slice(0, i), qty: Number.isFinite(qty) && qty > 0 ? qty : 0 }; }
@@ -16,13 +18,22 @@
     if (!kit) return { ok:false, reason:'no-kit', message:'行囊里没有可用的血肉急救包（基础/标准/高级）；骨人修理包不能包扎血肉。' };
     return { ok:true, part:part, untreated:untreated, kit:kit };
   }
+  function medicSkill(state) { var root=state&&state['属性与技能']||{}, groups=Object.keys(root); for(var i=0;i<groups.length;i++){var g=root[groups[i]];if(g&&g['战地医生']&&Number.isFinite(Number(g['战地医生'].value)))return Number(g['战地医生'].value);}return 0; }
+  function kitPool(state) { var pool=state['医疗物资']&&typeof state['医疗物资']==='object'?state['医疗物资']:null; if(!pool){pool={};state['医疗物资']=pool;} var inv=Array.isArray(state['物品栏'])?state['物品栏']:[]; KITS.forEach(function(k){if(!Number.isFinite(Number(pool[k]))){var qty=0;inv.forEach(function(it){if(typeof it==='string'){var a=splitItem(it);if(a.name===k)qty+=a.qty;}});pool[k]=qty*KIT_DUR[k];}});return pool; }
+  function syncKitInventory(inv,kit,pool){var max=KIT_DUR[kit],remaining=Math.max(0,Number(pool[kit])||0),count=Math.ceil(remaining/max-1e-9);for(var i=inv.length-1;i>=0;i--){if(typeof inv[i]!=='string')continue;var a=splitItem(inv[i]);if(a.name===kit){if(count>0)inv[i]=kit+':'+count;else inv.splice(i,1);return;}}}
   function bandage(state, part) {
     var check = canBandage(state, part); if (!check.ok) return check;
-    var next = clone(state), limb = next['身体部位状态'][part], w = limb.wounds, inv = next['物品栏']; var removed=false;
-    for (var i=0;i<inv.length&&!removed;i++) { if (typeof inv[i]!=='string') continue; var a=splitItem(inv[i]); if (a.name===check.kit) { if(a.qty>1) inv[i]=a.name+':'+(a.qty-1); else inv.splice(i,1); removed=true; } }
-    w.treated = Math.round(num(w.cut,0)*100)/100;
-    var log=Array.isArray(next['医疗记录'])?next['医疗记录']:[]; log.push({ '时间': next['角色信息'] && next['角色信息']['时间'] || '', '操作':'包扎', '部位':part, '消耗':check.kit, '已处置切割伤':check.untreated }); next['医疗记录']=log.slice(-30);
-    return { ok:true, state:next, part:part, kit:check.kit, treatedAdded:check.untreated, message:'已用「'+check.kit+'」包扎'+part+'：处置切割伤 '+check.untreated+' 点（消耗1件）。' };
+    var next = clone(state), limb = next['身体部位状态'][part], w = limb.wounds, inv = next['物品栏'];
+    var skill = Math.max(0, Math.min(100, medicSkill(next))), effective = Math.min(skill, KIT_CAP[check.kit]);
+    var rate = (3 + 0.42 * effective) * 0.8; // player is treating themselves: self-heal factor 0.8
+    var added = Math.min(check.untreated, Math.round(rate * 10000) / 10000);
+    var cost = Math.min(num(kitPool(next)[check.kit],0), 2.0 + (0.1 - 2.0) * skill / 100);
+    if (cost < 1e-6) return { ok:false, reason:'no-kit', message:'「'+check.kit+'」耐久不足，无法继续包扎。' };
+    kitPool(next)[check.kit] = Math.max(0, Math.round((num(next['医疗物资'][check.kit],0) - cost) * 10000) / 10000);
+    syncKitInventory(inv, check.kit, next['医疗物资']);
+    w.treated = Math.round((num(w.treated,0) + added) * 10000) / 10000;
+    var log=Array.isArray(next['医疗记录'])?next['医疗记录']:[]; log.push({ '时间': next['角色信息'] && next['角色信息']['时间'] || '', '操作':'包扎1秒', '部位':part, '消耗':check.kit, '耗耐久':Math.round(cost * 100) / 100, '已处置切割伤':Math.round(added * 100) / 100 }); next['医疗记录']=log.slice(-30);
+    return { ok:true, state:next, part:part, kit:check.kit, treatedAdded:added, durabilityUsed:cost, rate:rate, message:'已用「'+check.kit+'」包扎'+part+' 1秒：处置切割伤 '+Math.round(added * 100) / 100+' 点（战地医生 '+skill+'，自疗×0.8；耗耐久 '+Math.round(cost * 100) / 100+'）。' };
   }
   function parseTimeMinutes(text) {
     var m = String(text || '').match(/(\d+)\s*年\s*(\d+)\s*月\s*(\d+)\s*日\s*(\d+)\s*[:：]\s*(\d+)/);
@@ -53,5 +64,5 @@
     if (changed) { out['医疗记录'] = Array.isArray(out['医疗记录']) ? out['医疗记录'] : []; out['医疗记录'].push({ '时间': out['角色信息']['时间'], '操作':'自然恢复', '已包扎转生命':Math.round(healed * 100) / 100 }); out['医疗记录'] = out['医疗记录'].slice(-30); }
     return out;
   }
-  return { VERSION:VERSION, KITS:KITS, splitItem:splitItem, canBandage:canBandage, bandage:bandage, parseTimeMinutes:parseTimeMinutes, raceHealing:raceHealing, applyTimePassage:applyTimePassage };
+  return { VERSION:VERSION, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, raceHealing:raceHealing, applyTimePassage:applyTimePassage };
 });
