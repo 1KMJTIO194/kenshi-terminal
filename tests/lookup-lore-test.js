@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 164);
 assert.strictEqual(RB.filter(e => e.enabled).length, 143);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v8-164-medical-aligned');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v9-slave-afei-keywords');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -107,7 +107,7 @@ for (const [town, exp] of Object.entries({ '泥镇':[75,false], '鲨鱼村':[75,
 assert.ok(hempbook.includes('西南覆盖的帝国（城镇价，控制派系仍为奴隶商人）') && hempbook.includes('城镇自己的价格文化优先'), 'hemp lore now explains town-price override for Eye/Slave Market');
 assert.ok(byName('势力格局-三大国家（圣国）').content.length > 3000, 'full faction detail, not a one-sentence summary');
 assert.ok(byName('城市-枢纽城').content.length > 2000);
-assert.ok(byName('角色 - 奴隶阿飞').content.length > 5000);
+assert.ok(byName('角色 - 奴隶阿飞').content.length > 5000);const afei=byName('角色 - 奴隶阿飞');for(const bad of ['枢纽城','联合城','斯昆城'])assert.ok(!afei.keys.includes(bad)&&!(afei.secondaryKeys||[]).includes(bad),'阿飞条目移除城市触发词 '+bad);assert.deepStrictEqual(Array.from(afei.keys),['奴隶阿飞','阿飞','飞哥瑜伽会所']);
 assert.ok(byName('废品屋角色').content.length > 5000);
 assert.ok(byName('kenshi武器和装备的数据').isHeavyRef && !byName('kenshi武器和装备的数据').enabled, '73k equipment table is included as disabled heavy reference');
 const coreSummary = W.window.KENSHI_LOREBOOK_ENTRIES.find(e => e.comment === '种族核心设定（摘要）');
