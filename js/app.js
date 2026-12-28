@@ -2620,7 +2620,7 @@
       '</div>';
       if (isAnimal) {
         interactButtons = '<div class="location-npc-actions">' +
-          (hostileAnimal ? '<button type="button" class="location-act-btn attack" title="直接进入本地动物遭遇战：世界书物种属性/肢体生命 + 本地徒手公式；不写入人形战斗档案" onclick="ST.ui.attackLocationNpc(' + realIndex + ')">攻击</button>' : '') +
+          (hostileAnimal ? '<button type="button" class="location-act-btn attack" title="直接进入本地动物遭遇战：世界书物种属性/肢体生命 + 本地天生武器公式；不写入人形战斗档案" onclick="ST.ui.attackLocationNpc(' + realIndex + ')">攻击</button>' : '') +
           '<button type="button" class="location-act-btn" onclick="ST.ui.locationNpcAction(' + realIndex + ', \'observe\')">观察</button>' +
         '</div>';
       }
@@ -2660,7 +2660,7 @@
       var factionHtml = factions.length ? factions.slice(0, 9).map(function(f) { return '<span class="location-faction-chip">' + esc(f.zh || f.en) + (f.roam ? ' · 流动' : '') + '</span>'; }).join('') + (factions.length > 9 ? '<span class="location-more">等 ' + factions.length + ' 个势力</span>' : '') : '<span class="location-more">暂无该区域的派系记录</span>';
       var animals = rg && rg.animals && rg.animals.length ? '<div class="location-world-line"><span>常见生物</span>' + rg.animals.map(function(a) { return '<i>' + esc(a) + '</i>'; }).join('') + '</div>' : '';
       var near = (facts.nearby || []).map(function(n) {
-        return '<button type="button" class="location-near-btn" onclick="ST.ui.worldTravel(\'' + escJsStr(n.place.name.zh) + '\')"><b>' + esc(n.place.name.zh) + '</b><small>' + esc(W.categoryOfType(n.place.type).label) + (n.direction ? ' · ' + esc(n.direction) + ' · 直线 ' + esc(n.distance) :'') + '</small></button>';
+        return '<button type="button" class="location-near-btn" onclick="ST.ui.worldTravel(\'' + escJsStr(n.place.name.zh) + '\')"><b>' + esc(n.place.name.zh) + '</b><small>' + esc(W.categoryOfType(n.place.type).label) + (n.direction ? ' · ' + esc(n.direction) + ' · 坐标距离 ' + esc(n.distance) + (function(){ if(!window.KenshiTravel||!n.place)return '';var te=window.KenshiTravel.estimate(s,n.place);return ' · 约'+esc(te.meters)+'米 · 按当前奔跑'+esc(te.runSkill)+'：'+esc(te.runUnitsPerSec)+'单位/秒（'+esc(te.metersPerSec)+'米/秒）· 直线约'+esc(te.gameMinutes)+'游戏分钟';})() :'') + '</small></button>';
       }).join('');
       localInfo = '<div class="panel-card location-world-card">' +
         '<div class="panel-title"><span>当地情报 · 在线地图数据</span><span class="mvu-badge ok">' + esc(W.SOURCE.gameVersion ? '地图快照 ' + W.SOURCE.gameVersion : '只读快照') + '</span></div>' +
@@ -2897,7 +2897,7 @@
     var weaponLegacy = !generatedWeapon && weapon.requestedName && weapon.requestedName !== weapon.name ? weapon.requestedName : '';
     var armorLabel = isAnimalUnit ? '无外部护甲（天然躯体）' : (unit.armorNames && unit.armorNames.length ? unit.armorNames.map(function(n) { var a = D.getArmor(n); return a ? zhArmor(a) : zhEquipment(n); }).join('、') : '无');
     var weaponSkillName = unit.weaponSkillName || ((!weapon.slug || weapon.id === 'unarmed') ? '武术' : (window.KenshiSkills ? window.KenshiSkills.weaponSkillForSlug(weapon.slug) : ''));
-    var weaponSkillValue = weaponSkillName ? (weaponSkillName === '武术' ? unit.skills['武术'] : unit.skills['武器技能']) : null;
+    var weaponSkillValue = weaponSkillName ? (weaponSkillName === '武术' ? unit.skills['武术'] : ((isAnimalUnit || weaponSkillName === '近战攻击') ? unit.skills['近战攻击'] : unit.skills['武器技能'])) : null;
     var limbs = C.PARTS.map(function(part) {
       var limb = unit.limbs[part];
       var pct = limb.max > 0 ? Math.max(0, Math.min(100, limb.value / limb.max * 100)) : 0;
@@ -2912,10 +2912,10 @@
     var badges = '';
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
     var gearHtml = isAnimalUnit
-      ? '<div class="battle-gear"><div><span>天生武器</span><b>' + esc(weaponLabel) + '（本地徒手公式）</b></div><div><span>武器制造者</span><b>' + esc(unit.animalWeaponMaker || '未知') + '</b></div></div><div class="battle-armor"><span>天然躯体</span>' + esc(armorLabel) + '</div>'
+      ? '<div class="battle-gear"><div><span>天生武器</span><b>' + esc(weaponLabel) + '（本地天生武器公式）</b></div><div><span>武器制造者</span><b>' + esc(unit.animalWeaponMaker || '未知') + '</b></div></div><div class="battle-armor"><span>天然躯体</span>' + esc(armorLabel) + '</div>'
       : '<div class="battle-gear"><div><span>' + (generatedWeapon ? '武器 · 物品资料' : '武器 · 在线图鉴') + '</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div><div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + '</div>';
     var weaponSkillLine = isAnimalUnit ? '当前攻击技能' : '当前武器技能';
-    var weaponSkillNote = isAnimalUnit ? '本地以武术公式模拟动物爪牙攻击' : '按武器种类生效，用于伤害与武器经验';
+    var weaponSkillNote = isAnimalUnit ? '动物天生武器近战攻击；不读取武术技能' : '按武器种类生效，用于伤害与武器经验';
     return '<div class="battle-unit ' + side + (unit.defeated ? ' defeated' : '') + '">' +
       '<div class="battle-unit-head"><div><div class="battle-unit-name">' + esc(unit.name) + '</div><div class="battle-unit-sub">' + esc(unit.race) + (unit.title ? ' · ' + esc(unit.title) : '') + '</div></div><div class="battle-unit-flags">' + badges + '</div></div>' +
       '<div class="battle-health"><span>综合生命状态</span><div class="battle-health-track"><div class="battle-health-fill" style="width:' + Math.max(0, Math.min(100, hp)).toFixed(1) + '%;"></div><b>' + hp.toFixed(0) + '%</b></div></div>' +

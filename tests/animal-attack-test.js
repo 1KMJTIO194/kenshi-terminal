@@ -53,11 +53,11 @@ const ps={角色信息:{姓名:'测试者',种族:'绿原之子'},身体部位�
 let battle=C.createBattleWithEnemyDef(ps,dogDef,{seed:42});
 assert.strictEqual(battle.status,'active');assert.strictEqual(battle.enemy.animal,true);assert.strictEqual(battle.enemy.race,'骨犬');
 assert.deepStrictEqual(C.PARTS.map(p=>battle.enemy.limbs[p].max),[150,150,150,150,150,150,150]);
-assert.strictEqual(battle.enemy.weaponRecord.id,'unarmed');assert.strictEqual(battle.enemy.weaponSkillName,'武术');assert.ok(battle.enemy.skills['武术']>19&&battle.enemy.skills['武术']<=20,'base武术20 is adjusted by current hunger180');
+assert.strictEqual(battle.enemy.weaponRecord.id,'unarmed');assert.strictEqual(battle.enemy.weaponSkillName,'近战攻击');assert.ok(battle.enemy.skills['武术']>19&&battle.enemy.skills['武术']<=20,'base武术20 is adjusted by current hunger180');
 // Original behavior: animals do not dodge. Their defence uses Melee Defence, not Dodge.
-let beastDefenceDetail=C.hitChanceDetails(battle,'player','enemy',{aim:'random'});assert.strictEqual(beastDefenceDetail.defenderUnarmed,true);assert.strictEqual(beastDefenceDetail.defenderDodges,false);assert.strictEqual(beastDefenceDetail.defenseSkill,'近战防御');assert.strictEqual(beastDefenceDetail.defenseValue,battle.enemy.skills['近战防御']);
+let beastDefenceDetail=C.hitChanceDetails(battle,'player','enemy',{aim:'random'});assert.strictEqual(beastDefenceDetail.defenderUnarmed,true);assert.strictEqual(beastDefenceDetail.defenderDodges,false);assert.strictEqual(beastDefenceDetail.defenseSkill,'无防守');assert.strictEqual(beastDefenceDetail.defenseValue,0);assert.strictEqual(beastDefenceDetail.defenderBlocks,false);assert.strictEqual(beastDefenceDetail.blockChance,0,'animal never blocks or dodges');
 const turned=C.playerAction(battle,'attack','左臂');assert.strictEqual(turned.roundsPlayed,1);assert.ok(turned.log.some(e=>e.text.includes('骨犬的左前肢')),'player log uses animal part label');assert.ok(turned.log.some(e=>e.text.includes('骨犬扑咬「狗型武器」')),'animal turn uses its wiki natural-weapon type without human weapon');
-let playerHitsVsAnimal=turned.log.filter(e=>e.actor==='player');assert.ok(playerHitsVsAnimal.length&&playerHitsVsAnimal.every(e=>e.text.includes('近战防御')&&!e.text.includes('躲闪')),'animal defender never routes to dodge; player strike logs use Melee Defence only');
+let playerHitsVsAnimal=turned.log.filter(e=>e.actor==='player');assert.ok(playerHitsVsAnimal.length&&playerHitsVsAnimal.every(e=>e.text.includes('无防守')&&!e.text.includes('躲闪')&&!e.text.includes('被近战防御格挡')),'animal defender has no dodge or block route');let animalStrike=turned.log.filter(e=>e.actor==='enemy');assert.ok(animalStrike.length&&animalStrike.every(e=>!e.text.includes('武术')&&e.attackSkill==='近战攻击'),'animal attack never routes through Martial Arts'); 
 assert.ok(C.formatReport(turned).includes('骨犬（骨犬）')&&C.formatReport(turned).includes('左前肢'));
 const ended=clone(battle);ended.status='victory';ended.lethal=true;ended.lethalTarget='enemy';ended.enemy.defeated=true;ended.enemy.limbs['头部'].value=-151;ended.roundsPlayed=3;
 let endedState=C.applyOutcomeToState(ps,ended);let deadAnimal=endedState['人际关系'][0];
@@ -70,7 +70,7 @@ assert.ok(app.includes("hostileAnimal ? '<button type=\"button\" class=\"locatio
 assert.ok(app.includes('var animalDef = window.KenshiAnimalCombat.buildEnemyDef(rel, { relationIndex: index });')&&app.includes('await launchBattleFromDef(animalDef, undefined, buildSelectedAllyDef());'));
 assert.ok(!app.includes('已填入对' + "' + beastName")&&!app.includes('发送后由主持人按物种、当前健康与饱食以剧情结算'));
 assert.ok(html.indexOf('js/kenshi-animal-combat.js')>html.indexOf('js/kenshi-merchants.js')&&html.indexOf('js/kenshi-animal-combat.js')<html.indexOf('js/app.js'));
-assert.ok(app.includes('天生武器')&&app.includes('本地以武术公式模拟动物爪牙攻击')&&app.includes('var displayAim = function(k)'));
+assert.ok(app.includes('天生武器')&&app.includes('动物天生武器近战攻击；不读取武术技能')&&app.includes('var displayAim = function(k)'));
 assert.ok(html.includes('js/kenshi-animal-combat.js'));
 
 (async()=>{
@@ -93,7 +93,7 @@ assert.ok(html.includes('js/kenshi-animal-combat.js'));
   input.value='原文字';await w.ST.ui.attackLocationNpc(0);
   assert.strictEqual(d.getElementById('view-battle').classList.contains('active'),true,'clicking骨犬 directly enters local battle page');assert.strictEqual(input.value,'原文字','animal battle does not fill narrative input');
   let battleText=d.getElementById('battleContent').textContent.replace(/\s+/g,' ');let enemyCard=d.querySelector('#battleContent .battle-unit.enemy');assert.ok(enemyCard,'enemy animal card exists');let enemyText=enemyCard.textContent.replace(/\s+/g,' ');
-  assert.ok(battleText.includes('ROUND 1')&&battleText.includes('骨犬')&&enemyText.includes('天生武器')&&enemyText.includes('狗型武器（本地徒手公式）')&&enemyText.includes('武器制造者')&&enemyText.includes('古人')&&enemyText.includes('左前肢')&&enemyText.includes('左后肢')&&battleText.includes('当前攻击技能：武术 19.7'),'battle page renders species-specific limbs/natural weapon: '+battleText.slice(0,500));
+  assert.ok(battleText.includes('ROUND 1')&&battleText.includes('骨犬')&&enemyText.includes('天生武器')&&enemyText.includes('狗型武器（本地天生武器公式）')&&enemyText.includes('武器制造者')&&enemyText.includes('古人')&&enemyText.includes('左前肢')&&enemyText.includes('左后肢')&&battleText.includes('当前攻击技能：近战攻击 19.7')&&battleText.includes('不读取武术技能'),'battle page renders species-specific limbs/natural weapon: '+battleText.slice(0,500));
   assert.ok(!enemyText.includes('武器 · 在线图鉴')&&!enemyText.includes('护甲 · 在线图鉴'),'animal enemy card does not show equipment lookup');
   assert.strictEqual(w.ST.varMgr.getState()['人际关系'][0]['战斗档案'],undefined,'clicking animal attack does not fabricate persistent humanoid combat档案');
   await w.ST.ui.combatAction('attack');let afterText=d.getElementById('battleContent').textContent.replace(/\s+/g,' ');assert.ok(afterText.includes('扑咬')||afterText.includes('左前肢')||afterText.includes('ROUND 2')||afterText.includes('胜利')||afterText.includes('战败'),'combatAction processes a local animal turn');assert.strictEqual(errs.length,0,'no runtime errors: '+errs.join('|'));

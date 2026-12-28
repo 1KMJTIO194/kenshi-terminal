@@ -221,7 +221,7 @@
     var enemyUnit = {
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
-      description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), weaponSkillName: enemyWeaponSkill || '武术', armorNames: (def.armors || []).slice(),
+      description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), weaponSkillName: def.animal === true ? '近战攻击' : (enemyWeaponSkill || '武术'), armorNames: (def.armors || []).slice(),
       attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {}), weaponRecord: enemyWeaponRecord,
       animal: def.animal === true, animalWeapon: def.animalWeapon || '', animalWeaponMaker: def.animalWeaponMaker || '', partLabels: def.partLabels && typeof def.partLabels === 'object' ? clone(def.partLabels) : null, loadPercent: num(def.loadPercent, 0)
     };
@@ -317,14 +317,16 @@
     var attacker = battle[attackerId], defender = battle[defenderId];
     if (!attacker || !defender) return { chance: 0, blockChance: 1, attackSkill: null, defenseSkill: null, attackValue: 0, defenseValue: 0, attackerUnarmed: false, defenderUnarmed: false };
     var attackerUnarmed = isUnarmedUnit(attacker), defenderUnarmed = isUnarmedUnit(defender);
-    var defenderDodges = defenderUnarmed && defender.animal !== true;
-    var attackSkillName = attackerUnarmed ? '武术' : '近战攻击';
-    var defenseSkillName = defenderDodges ? '闪避' : '近战防御';
-    var aSkill = num(attacker.skills[attackSkillName], 1), dSkill = num(defender.skills[defenseSkillName], 1);
-    var blockChance = dSkill >= aSkill
+    var animalDefender = defender.animal === true, animalAttacker = attacker.animal === true;
+    var defenderDodges = defenderUnarmed && !animalDefender;
+    var defenderBlocks = !animalDefender;
+    var attackSkillName = animalAttacker ? '近战攻击' : (attackerUnarmed ? '武术' : '近战攻击');
+    var defenseSkillName = defenderBlocks ? (defenderDodges ? '闪避' : '近战防御') : null;
+    var aSkill = num(attacker.skills[attackSkillName], 1), dSkill = defenderBlocks ? num(defender.skills[defenseSkillName], 1) : 0;
+    var blockChance = animalDefender ? 0 : (dSkill >= aSkill
       ? TUNING.defenseBaseBlock + (dSkill - aSkill) * TUNING.defenseAdvantagePerLevel
-      : TUNING.defenseBaseBlock - (aSkill - dSkill) * TUNING.defenseDisadvantagePerLevel;
-    blockChance = clamp(blockChance, TUNING.minBlockChance, TUNING.maxBlockChance);
+      : TUNING.defenseBaseBlock - (aSkill - dSkill) * TUNING.defenseDisadvantagePerLevel);
+    blockChance = animalDefender ? 0 : clamp(blockChance, TUNING.minBlockChance, TUNING.maxBlockChance);
     var chance = 1 - blockChance;
     var weapon = weaponRecordOf(attacker);
     var defenderWeapon = weaponRecordOf(defender);
@@ -336,9 +338,9 @@
     if (options.power) chance -= TUNING.powerHitPenalty;
     return {
       chance: clamp(chance, TUNING.minBlockChance, TUNING.maxBlockChance), blockChance: blockChance,
-      attackSkill: attackSkillName, defenseSkill: defenderDodges ? '躲闪' : '近战防御',
-      attackValue: aSkill, defenseValue: dSkill, attackerUnarmed: attackerUnarmed, defenderUnarmed: defenderUnarmed, defenderDodges: defenderDodges,
-      attackSkillLabel: attackerUnarmed ? '武术' : '近战攻击', defenseSkillLabel: defenderDodges ? '躲闪' : '近战防御'
+      attackSkill: attackSkillName, defenseSkill: animalDefender ? '无防守' : (defenderDodges ? '躲闪' : '近战防御'),
+      attackValue: aSkill, defenseValue: dSkill, attackerUnarmed: attackerUnarmed, defenderUnarmed: defenderUnarmed, defenderDodges: defenderDodges, defenderBlocks: defenderBlocks, animalAttacker: animalAttacker, animalDefender: animalDefender,
+      attackSkillLabel: animalAttacker ? '近战攻击（天生武器）' : (attackerUnarmed ? '武术' : '近战攻击'), defenseSkillLabel: animalDefender ? '无（动物不闪避、不格挡）' : (defenderDodges ? '躲闪' : '近战防御')
     };
   }
 
@@ -381,6 +383,10 @@
     var weaponSkill = num(attacker.skills['武器技能'], num(attacker.skills['近战攻击'], 1));
     var cut = Math.max(0, num(weapon.cut, 0)), blunt = Math.max(0, num(weapon.blunt, 0));
     if (weapon.id === 'unarmed' || !weapon.slug || weapon.missing) {
+      if (attacker.animal === true) {
+        var natural = TUNING.damageBase + num(weapon.damage, 0.3) * TUNING.damageScale + num(attacker.skills['近战攻击'], 1) * TUNING.damageSkill + strength * TUNING.damageStrength;
+        return { cut: 0, blunt: natural, raw: natural, main: '钝击（动物天生武器本地原型，不读武术）' };
+      }
       // Martial arts uses distinct move coefficients; keep the prototype estimate for unarmed combat.
       var unarmed = TUNING.damageBase + num(weapon.damage, 0.3) * TUNING.damageScale + num(attacker.skills['武术'], 1) * TUNING.damageSkill + strength * TUNING.damageStrength;
       return { cut: 0, blunt: unarmed, raw: unarmed, main: '钝击（徒手原型）' };
@@ -478,25 +484,26 @@
     var targetLabel = defender.id === 'player' ? '你的' + part : defender.name + '的' + displayPart(defender, part);
     var weapon = weaponRecordOf(attacker);
     var weaponLabel = animalAttacker ? (attacker.animalWeapon || '爪牙') : ((Locale && Locale.weaponName ? Locale.weaponName(weapon) : weapon.name) || attacker.weaponName);
-    var attackSkillName = isUnarmedUnit(attacker) ? '武术' : '近战攻击';
-    var defenderDodges = isUnarmedUnit(defender) && defender.animal !== true;
-    var defenseSkillName = defenderDodges ? '躲闪' : '近战防御';
+    var attackSkillName = animalAttacker ? '近战攻击' : (isUnarmedUnit(attacker) ? '武术' : '近战攻击');
+    var animalDefender = defender.animal === true;
+    var defenderDodges = isUnarmedUnit(defender) && !animalDefender;
+    var defenseSkillName = animalDefender ? '无防守' : (defenderDodges ? '躲闪' : '近战防御');
     var defenseSkillKey = defenderDodges ? '闪避' : '近战防御';
     var attackSkillValue = num(attacker.skills[attackSkillName], 1);
-    var defenseSkillValue = num(defender.skills[defenseSkillKey], 1);
+    var defenseSkillValue = animalDefender ? 0 : num(defender.skills[defenseSkillKey], 1);
     var skillRoute = attackSkillName + ' ' + (Math.round(attackSkillValue * 100) / 100) + ' 对 ' + defenseSkillName + ' ' + (Math.round(defenseSkillValue * 100) / 100);
     var moveMeta = moveInfo && moveInfo.name ? moveInfo : null;
     var moveLead = actorLabel + (moveMeta && !animalAttacker ? '使出「' + moveMeta.name + '」' + (moveMeta.strikeCount > 1 ? '第' + moveMeta.strikeIndex + '/' + moveMeta.strikeCount + '段' : '') + '，' : '');
     var extraMove = moveMeta ? { moveName: moveMeta.name, strikeIndex: moveMeta.strikeIndex, strikeCount: moveMeta.strikeCount, moveCoefficient: moveMeta.coefficient } : {};
     var verb = animalAttacker ? (power ? '猛扑重击' : '扑咬') : (power ? '蓄力重击' : '挥动');
     if (!hit) {
-      var defenseWord = defenseSkillName === '躲闪' ? '被躲闪' : '被近战防御格挡';
+      var defenseWord = animalDefender ? '未命中（动物不会闪避或格挡；仅受瞄准、武器等攻击修正影响）' : (defenseSkillName === '躲闪' ? '被躲闪' : '被近战防御格挡');
       addLog(battle, actorId, power ? 'power' : 'attack', moveLead + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：' + defenseWord + '（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '）。', Object.assign({ part: part, hit: false, blocked: true, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, attacker: actorId, defender: defender.id }, extraMove));
       return;
     }
     var before = result.before, after = result.after, status = result.afterStatus;
-    var damageSkillName = attacker.weaponSkillName || (isUnarmedUnit(attacker) ? '武术' : '武器技能');
-    var damageSkillValue = isUnarmedUnit(attacker) ? num(attacker.skills['武术'], 1) : num(attacker.skills['武器技能'], num(attacker.skills['近战攻击'], 1));
+    var damageSkillName = animalAttacker ? '近战攻击（天生武器）' : (attacker.weaponSkillName || (isUnarmedUnit(attacker) ? '武术' : '武器技能'));
+    var damageSkillValue = animalAttacker ? num(attacker.skills['近战攻击'], 1) : (isUnarmedUnit(attacker) ? num(attacker.skills['武术'], 1) : num(attacker.skills['武器技能'], num(attacker.skills['近战攻击'], 1)));
     var breakdown = '〔伤害拆分：初始 ' + round1(result.raw) + '（切割 ' + round1(result.rawCut) + ' + 钝击 ' + round1(result.rawBlunt) + '，主伤害 ' + result.main + '）→ 护甲后 切割 ' + round1(result.armorCut) + ' + 钝击 ' + round1(result.armorBlunt) + '（其中护甲转化钝击 ' + round1(result.extraStun) + '）→ 韧性 ×' + round1(result.toughnessFactor) + ' · 全局 ×' + result.globalMultiplier + ' → ' + result.damage + '〕 · 本次伤害使用武器技能：' + damageSkillName + ' ' + (Math.round(damageSkillValue * 100) / 100) + '（伤害计算读取该技能）';
     addLog(battle, actorId, power ? 'power' : 'attack', moveLead + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '），造成 ' + result.damage + ' 点伤害。' + displayPart(defender, part) + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, Object.assign({ part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id }, extraMove));
   }

@@ -66,7 +66,7 @@ assert.strictEqual(bareDetail.attackSkill, '近战攻击');
 
 // Source-level contract: correct skill routing and final docs/tuning exist.
 const src = require('fs').readFileSync(path.join(root, 'js', 'kenshi-combat.js'), 'utf8');
-assert.ok(src.includes("var attackSkillName = attackerUnarmed ? '武术' : '近战攻击'") && src.includes('var defenderDodges = defenderUnarmed && defender.animal !== true;') && src.includes("var defenseSkillName = defenderDodges ? '闪避' : '近战防御';"));
+assert.ok(src.includes("var attackSkillName = animalAttacker ? '近战攻击' : (attackerUnarmed ? '武术' : '近战攻击');") && src.includes("var defenderDodges = defenderUnarmed && !animalDefender;") && src.includes("var defenderBlocks = !animalDefender;") && src.includes('blockChance = animalDefender ? 0 : clamp(blockChance'));
 assert.ok(src.includes('defenseBaseBlock: 0.70') && src.includes('defenseAdvantagePerLevel: 0.012') && src.includes('defenseDisadvantagePerLevel: 0.015'));
 assert.ok(!src.includes('guardChance') && !src.includes('guarding') && !src.includes('counterReady'), 'defense stance/counter action is removed');
 console.log('HIT / DEFENSE SKILL ROUTING TESTS PASSED!');
