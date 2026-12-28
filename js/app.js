@@ -2709,6 +2709,12 @@
       '</div>';
     var environmentModeHtml = localInfo + environmentPanel;
 
+    var hubPanelHtml = '';
+    if (/枢纽城|The\s+Hub/i.test(String(current)) && window.KenshiHubServices) {
+      var HB = window.KenshiHubServices, hbState = s, hbRoom = hbState['场景状态'] && hbState['场景状态']['当前建筑'], hbStay = hbState['场景状态'] && hbState['场景状态']['住宿'];
+      if (!hbRoom) hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>枢纽城建筑</span></div><div class="location-npc-actions">' + HB.BUILDINGS.map(function(b){return '<button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'enter\',\''+b+'\')">进入'+b+'</button>';}).join('') + '</div><div class="form-hint">可进入：酒吧、盗贼塔、小型住宅。当前状态不自动替你选择建筑。</div></div>';
+      else { hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>枢纽城 · '+esc(hbRoom)+'</span></div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'leave\')">离开建筑</button></div>' + (hbRoom==='酒吧' ? '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'露营床\')">租露营床 25/天×4</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'床\')">租床 50/天×8</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'骨人修理床\')">租骨人修理床 200/天</button></div>' : '') + (hbStay ? '<div class="form-hint">已租：'+esc(hbStay['类型'])+' · 恢复倍率×'+esc(hbStay['倍率'])+' · 到期：'+esc(window.KenshiMedical.formatTimeMinutes(hbStay['租到']))+'</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'sleep\')">睡觉1小时</button></div>' : '<div class="form-hint">尚未租用床位。</div>') + '</div>'; }
+    }
     var tradeAdvisoryHtml = renderTradeAdvisory(s);
     el.innerHTML =
       '<div class="map-hero">' +
@@ -2719,7 +2725,7 @@
           '<div class="map-weather-line">' + esc(settingLine) + '</div>' +
           '<div class="map-metrics"><span><b>' + here.length + '</b> 当前位置NPC</span><span><b>' + located.length + '</b> 已记录位置</span><span><b>' + unknown + '</b> 位置未明</span></div>' +
         '</div>' +
-      '</div>' + tradeAdvisoryHtml +
+      '</div>' + hubPanelHtml + tradeAdvisoryHtml +
       (showingEnvironment ? environmentModeHtml : peopleModeHtml);
   }
 
@@ -4791,6 +4797,13 @@
       ensureContainers: ensureEquipmentContainers,
       migrateLegacyArmorSlots: migrateLegacyArmorSlots
     }
+  };
+
+  window.ST.ui.hubService = function(kind, arg) {
+    if (activeBattleInProgress()) { showToast('战斗进行中，无法进行建筑交互', 'err'); return; }
+    var HB=window.KenshiHubServices; if(!HB){showToast('枢纽城服务模块未加载','err');return;}
+    var r=kind==='enter'?HB.enter(varMgr.getState(),arg):(kind==='leave'?{ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'}:(kind==='rent'?HB.rentBed(varMgr.getState(),arg):(kind==='sleep'?HB.sleepOneHour(varMgr.getState()):{ok:false,message:'未知操作'})));
+    if(r.state)varMgr.setState(r.state); if(kind==='sleep'&&r.ok)renderCharacter(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
   };
 
   window.ST.ui.splintLimb = function(part) {
