@@ -54,7 +54,7 @@ let un=clone(s);un['装备状态']['武器']['主武器']='赤手空拳';un['装
 // Polearm has three selectable moves; all resolve to the same long-polearm skill.
 let sp=clone(s);sp['装备状态']['武器']['主武器']='重型长柄刀 · 开顿废品大师1';sp['装备状态']['武器']['当前使用']='重型长柄刀 · 开顿废品大师1';setSkill(sp,'长柄刀',20);let bp=C.createBattle(sp,'hungry_bandit',{seed:3});assert.strictEqual(bp.player.weaponSkillName,'长柄刀');for(const mn of ['左砍','重挥','重下劈']){let rr=C.playerAction(bp,'move:'+mn,'躯干');let me=rr.log.filter(e=>e.actor==='player');assert.ok(me.length>=1&&me.every(e=>e.moveName===mn),'polearm move accepted: '+mn);}
 assert.deepStrictEqual(WM.moveNames('长柄刀'),['左砍','重挥','重下劈']);assert.strictEqual(WM.forSkill('武士刀').moves.find(m=>m.name==='向下二连斩').rangeBonus,10);assert.strictEqual(WM.forSkill('武士刀').moves.find(m=>m.name==='向下二连斩').maxTargets,1);
-assert.ok(C.playerAction.toString().includes('resolveMoveAttack')||C.playerAction.length>=2);assert.ok(require('fs').readFileSync(path.join(root,'js','kenshi-combat.js'),'utf8').includes('damageFor(battle, attacker, defender, part, false, coeff / 100)'));
+assert.ok(C.playerAction.toString().includes('resolveMoveAttack')||C.playerAction.length>=2);assert.ok(require('fs').readFileSync(path.join(root,'js','kenshi-combat.js'),'utf8').includes('damageFor(battle, attacker, defender, part, false, coeff / 100, move.martial === true)'));
 let xp=Progression.applyBattleXP(s,dbl);assert.ok(xp.ok&&xp.awards.length>0,'double-strike logs feed XP progression');assert.ok(xp.summary.includes('武士刀'),'both strike records award the weapon skill');
 
 // Enemy/ally AI can choose the additional official moves too, while old two-move categories keep legacy balance.

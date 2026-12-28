@@ -120,6 +120,48 @@
   function armorName(id) { var a = Data.getArmor(id); if (!a) throw new Error('NPC 护甲不在在线数据库：' + id); return Locale ? Locale.armorName(a) : a.name; }
   function jitter(rng, n, amount) { return Math.max(1, Math.round(n + (amount ? rng.int(-amount, amount) : 0))); }
 
+  // v0.36 canonical town staff. The Hub's black-market bar is a Ninja Trader (忍者商人)
+  // town-resident template, not a Holy Nation Outlaw or a random tier-1 archetype.
+  // See the user-provided 部分酒吧信息.txt: Barman stats/gear and 黑市酒吧 (Bar blackmarket).
+  var HUB_BARTENDER_TEMPLATE = 'hub-blackmarket-bar-bartender-v1';
+  var HUB_BAR_FACTION = '忍者商人';
+  function isHubBarBartender(relation) {
+    if (!relation || typeof relation !== 'object') return false;
+    var place = String(relation['位置'] || relation['location'] || '');
+    var role = Roles.getRole(relation);
+    return /枢纽城|The\s+Hub/i.test(place) && !!(role && role.id === 'bartender');
+  }
+
+  /** Rebuild the Hub bartender from the published barman stat ranges and canonical gear. */
+  function profileFromHubBartender(relation, index) {
+    var seed = normalizeSeed(HUB_BARTENDER_TEMPLATE + '|' + clip(relation['姓名'] || '', 30));
+    var rng = rngFor(seed);
+    function roll(base) { return Math.max(1, Math.min(100, base + rng.int(-5, 5))); }
+    var attrs = { '力量': roll(20), '敏捷': roll(20), '韧性': roll(1), '感知': roll(1), '智力': 3, '魅力': 3 };
+    var baseSkills = {
+      '近战攻击': roll(20), '近战防御': roll(20), '躲闪': roll(1), '武术': roll(1),
+      '武士刀': roll(20), '军刀': roll(20), '砍刀': roll(20), '重型武器': roll(20), '钝器': roll(20), '长柄刀': roll(1),
+      '炮塔': roll(1), '十字弩': roll(1), '精准射击': roll(1), '潜行': roll(1), '开锁': roll(1), '偷窃': roll(1), '暗杀': 1,
+      '奔跑': roll(20), '游泳': roll(1), '战地医生': roll(5), '工程师': roll(1), '机器人学': roll(1), '科学': 1,
+      '武器工匠': roll(1), '盔甲工匠': roll(1), '十字弩工匠': 1, '劳动': 1, '耕作': 1, '烹饪': 1
+    };
+    // 护甲品质[赝品]，5%概率[标准]；裤子固定破布紧身短裤。No weapon is listed on the barman table.
+    var armorQuality = rng.next() < 0.05 ? 'standard' : 'shoddy';
+    var armors = [armorName('traders-leathers--' + armorQuality), armorName('halfpants-ragged')];
+    var weaponId = '赤手空拳', weapon = weaponName(weaponId);
+    var skills = completeSkills(baseSkills, attrs, 'hub-bartender', weaponId);
+    var def = {
+      id: 'npc-' + seed.toString(36), name: clip(relation['姓名'], 30), title: '忍者商人酒保', race: '绿原之子',
+      threat: 1, difficultyLabel: TIER_LABEL[1], weapon: weapon, armors: armors, attributes: attrs, skills: skills,
+      ai: { aim: 'random', heavyChance: 0.05 }, profileVersion: 2,
+      description: '枢纽城黑市酒吧的驻店酒保，隶属忍者商人。属性、装备与护甲品质由本地城镇驻员模板校准。',
+      generated: false, generatedBy: 'relation-profile', relationIndex: index, generatorSeed: seed,
+      stationedTemplate: HUB_BARTENDER_TEMPLATE, templateTitle: '忍者商人酒保', profileSource: 'wiki-hub-bar-staff'
+    };
+    var check = validate(def); if (!check.ok) throw new Error('枢纽城酒保模板无效：' + check.errors.join('；'));
+    return def;
+  }
+
   function generate(options) {
     options = options || {};
     var seed = normalizeSeed(options.seed);
@@ -317,6 +359,10 @@
     var text = name + ' ' + desc;
     var tier = (/老兵|精锐|队长|赏金猎人|剑士|战士|能力约\s*20|20\s*[~～-]\s*25/.test(text)) ? 2 : 1;
     var seed = options.seed !== undefined ? normalizeSeed(options.seed) : normalizeSeed('profile:' + name + '|' + relType + '|' + clip(desc, 120));
+    if (isHubBarBartender(relation)) {
+      var canonical = profileFromHubBartender(relation, index); canonical.name = name || canonical.name;
+      applyRelationVitals(canonical, relation); return canonical;
+    }
     // New NPCs only (stored legacy profiles returned above are never rebuilt): prefer an explicit
     // validated NPC原型, else a conservative name/role keyword. Never infer from narrative prose.
     var templateMatch = Templates ? Templates.resolve(relation) : { template: null, via: 'none' };
@@ -364,10 +410,17 @@
       ensureRelationVitals(r);
       if (isAnimalRelation(r)) { ensureRelationGender(r, ''); return; }
       Roles.ensureRelationRole(r);
+      var hubBartender = isHubBarBartender(r);
+      if (hubBartender) {
+        r['派系'] = HUB_BAR_FACTION; r['所属派系'] = HUB_BAR_FACTION;
+        var keptCanonical = r['战斗档案'] && upgradeProfile(r['战斗档案']);
+        if (!keptCanonical || !validate(keptCanonical).ok || keptCanonical.stationedTemplate !== HUB_BARTENDER_TEMPLATE) r['战斗档案'] = profileFromHubBartender(r, i);
+      }
       var upgraded = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
       var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
       else { classifyProfileSource(upgraded, r); r['战斗档案'] = upgraded; r['战斗档案'].relationIndex = i; r['战斗档案'].generated = false; }
+      if (hubBartender && r['战斗档案']) applyRelationVitals(r['战斗档案'], r);
       ensureRelationGender(r, r['战斗档案'] && r['战斗档案'].race);
       if (r['战斗档案']) r['战斗档案'].gender = r['性别'];
     });

@@ -54,7 +54,10 @@ let battle=C.createBattleWithEnemyDef(ps,dogDef,{seed:42});
 assert.strictEqual(battle.status,'active');assert.strictEqual(battle.enemy.animal,true);assert.strictEqual(battle.enemy.race,'骨犬');
 assert.deepStrictEqual(C.PARTS.map(p=>battle.enemy.limbs[p].max),[150,150,150,150,150,150,150]);
 assert.strictEqual(battle.enemy.weaponRecord.id,'unarmed');assert.strictEqual(battle.enemy.weaponSkillName,'武术');assert.ok(battle.enemy.skills['武术']>19&&battle.enemy.skills['武术']<=20,'base武术20 is adjusted by current hunger180');
+// Original behavior: animals do not dodge. Their defence uses Melee Defence, not Dodge.
+let beastDefenceDetail=C.hitChanceDetails(battle,'player','enemy',{aim:'random'});assert.strictEqual(beastDefenceDetail.defenderUnarmed,true);assert.strictEqual(beastDefenceDetail.defenderDodges,false);assert.strictEqual(beastDefenceDetail.defenseSkill,'近战防御');assert.strictEqual(beastDefenceDetail.defenseValue,battle.enemy.skills['近战防御']);
 const turned=C.playerAction(battle,'attack','左臂');assert.strictEqual(turned.roundsPlayed,1);assert.ok(turned.log.some(e=>e.text.includes('骨犬的左前肢')),'player log uses animal part label');assert.ok(turned.log.some(e=>e.text.includes('骨犬扑咬「狗型武器」')),'animal turn uses its wiki natural-weapon type without human weapon');
+let playerHitsVsAnimal=turned.log.filter(e=>e.actor==='player');assert.ok(playerHitsVsAnimal.length&&playerHitsVsAnimal.every(e=>e.text.includes('近战防御')&&!e.text.includes('躲闪')),'animal defender never routes to dodge; player strike logs use Melee Defence only');
 assert.ok(C.formatReport(turned).includes('骨犬（骨犬）')&&C.formatReport(turned).includes('左前肢'));
 const ended=clone(battle);ended.status='victory';ended.lethal=true;ended.lethalTarget='enemy';ended.enemy.defeated=true;ended.enemy.limbs['头部'].value=-151;ended.roundsPlayed=3;
 let endedState=C.applyOutcomeToState(ps,ended);let deadAnimal=endedState['人际关系'][0];

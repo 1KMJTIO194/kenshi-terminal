@@ -51,7 +51,7 @@ const before = JSON.stringify([oldRel,oldPatron]);
 const migrated = N.ensureRelationProfiles({角色信息:{种族:'绿原之子'},人际关系:[clone(oldRel),clone(oldPatron)]});
 assert.strictEqual(JSON.stringify([oldRel,oldPatron]), before, 'ensureRelationProfiles does not mutate input relations');
 assert.strictEqual(migrated['人际关系'][0]['类型'],'bartender');
-assert.strictEqual(migrated['人际关系'][0]['派系'],'未知');
+assert.strictEqual(migrated['人际关系'][0]['派系'],'忍者商人','v0.36: Hub bar staff canonical faction, not model-authored unknown');
 assert.strictEqual(migrated['人际关系'][1]['类型'],'tavern_patron');
 assert.strictEqual(migrated['人际关系'][1]['派系'],'未知');
 assert.strictEqual(M.identifyMerchant(migrated['人际关系'][0]).type,'bar','bartender old record still converges to bar shop');
@@ -62,7 +62,7 @@ const patEns=N.ensureRelationProfiles(patronState);const patRel=patEns['人际�
 const unchangedCats=patEns['生命状态']['开币'];const merchantTry=M.ensureMerchantProfile(patEns,0);assert.strictEqual(merchantTry.ok,false);assert.strictEqual(merchantTry.code,'not-merchant');assert.strictEqual(patEns['生命状态']['开币'],unchangedCats);assert.strictEqual(M.identifyMerchant(patRel),null,'a stale交易档案 cannot grant trade to a known non-merchant type');
 
 // Faction/type existing values survive; missing faction falls back honestly, template types drive combat profiles.
-const declared={姓名:'灰疤',关系类型:'陌生人',派系:'无派系',类型:'bartender',好感度:0,描述:'酒保',位置:'枢纽城',健康:100,饱食:250};
+const declared={姓名:'灰疤',关系类型:'陌生人',派系:'无派系',类型:'bartender',好感度:0,描述:'酒保',位置:'赫夫特城',健康:100,饱食:250};
 let d=N.ensureRelationProfiles({角色信息:{种族:'绿原之子'},人际关系:[declared]});let dr=d['人际关系'][0];
 assert.strictEqual(dr['派系'],'无派系');assert.strictEqual(dr['类型'],'bartender');assert.strictEqual(M.identifyMerchant(dr).type,'bar');
 assert.strictEqual(dr['战斗档案'].templateId,undefined,'bartender is not a combat template');assert.strictEqual(dr['战斗档案'].profileSource,'local-estimated');

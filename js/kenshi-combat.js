@@ -287,8 +287,9 @@
     var attacker = battle[attackerId], defender = battle[defenderId];
     if (!attacker || !defender) return { chance: 0, blockChance: 1, attackSkill: null, defenseSkill: null, attackValue: 0, defenseValue: 0, attackerUnarmed: false, defenderUnarmed: false };
     var attackerUnarmed = isUnarmedUnit(attacker), defenderUnarmed = isUnarmedUnit(defender);
+    var defenderDodges = defenderUnarmed && defender.animal !== true;
     var attackSkillName = attackerUnarmed ? '武术' : '近战攻击';
-    var defenseSkillName = defenderUnarmed ? '闪避' : '近战防御';
+    var defenseSkillName = defenderDodges ? '闪避' : '近战防御';
     var aSkill = num(attacker.skills[attackSkillName], 1), dSkill = num(defender.skills[defenseSkillName], 1);
     var blockChance = dSkill >= aSkill
       ? TUNING.defenseBaseBlock + (dSkill - aSkill) * TUNING.defenseAdvantagePerLevel
@@ -305,9 +306,9 @@
     if (options.power) chance -= TUNING.powerHitPenalty;
     return {
       chance: clamp(chance, TUNING.minBlockChance, TUNING.maxBlockChance), blockChance: blockChance,
-      attackSkill: attackSkillName, defenseSkill: defenderUnarmed ? '躲闪' : '近战防御',
-      attackValue: aSkill, defenseValue: dSkill, attackerUnarmed: attackerUnarmed, defenderUnarmed: defenderUnarmed,
-      attackSkillLabel: attackerUnarmed ? '武术' : '近战攻击', defenseSkillLabel: defenderUnarmed ? '躲闪' : '近战防御'
+      attackSkill: attackSkillName, defenseSkill: defenderDodges ? '躲闪' : '近战防御',
+      attackValue: aSkill, defenseValue: dSkill, attackerUnarmed: attackerUnarmed, defenderUnarmed: defenderUnarmed, defenderDodges: defenderDodges,
+      attackSkillLabel: attackerUnarmed ? '武术' : '近战攻击', defenseSkillLabel: defenderDodges ? '躲闪' : '近战防御'
     };
   }
 
@@ -392,10 +393,29 @@
 
   function damageResistanceFor(toughness) { return clamp(-0.65 + TUNING.toughnessResistSlope * num(toughness, 1), -0.65, 0.65); }
 
-  function damageFor(battle, attacker, defender, part, power, damageScale) {
+  /**
+   * v0.36 official Martial Arts base damage from the user-provided source (武器技能.txt 317–325):
+   *   base = (0.25 + 0.0075*martial) * (0.8*toughness + strength + 10)
+   *   cut  = base * 3/500 * martial ; blunt = base - cut
+   * Non-skeleton attackers only deal 60% vs a skeleton target; prosthetic limbs do not
+   * change it. The later move damage percentage is applied by damageFor's damageScale.
+   */
+  function rawMartialDamageParts(attacker, defender) {
+    var martial = Math.max(0, num(attacker.skills && attacker.skills['武术'], 1));
+    var strength = num(attacker.attributes && attacker.attributes['力量'], 1);
+    var toughness = num(attacker.attributes && attacker.attributes['韧性'], 1);
+    var base = (0.25 + 0.0075 * martial) * (0.8 * toughness + strength + 10);
+    var cut = martial >= 500 / 3 ? base : base * 3 / 500 * martial;
+    cut = clamp(cut, 0, base); var blunt = Math.max(0, base - cut);
+    var mechanicalPenalty = attacker.race !== '骨人' && defender && defender.race === '骨人' ? 0.6 : 1;
+    return { cut: cut * mechanicalPenalty, blunt: blunt * mechanicalPenalty, raw: base * mechanicalPenalty, main: '武术（独立基础公式）', martial: true, baseBeforePenalty: base, mechanicalPenalty: mechanicalPenalty };
+  }
+
+  function damageFor(battle, attacker, defender, part, power, damageScale, martialMove) {
     var weapon = weaponRecordOf(attacker);
     var shares = weaponShares(weapon);
-    var parts = rawDamageParts(attacker, weapon);
+    var useOfficialMartial = !!(martialMove && attacker.animal !== true);
+    var parts = useOfficialMartial ? rawMartialDamageParts(attacker, defender) : rawDamageParts(attacker, weapon);
     var multiplier = 1;
     if (power) multiplier *= TUNING.powerMultiplier;
     if (damageScale !== undefined && damageScale !== null && Number.isFinite(Number(damageScale))) multiplier *= Number(damageScale);
@@ -405,12 +425,16 @@
     var toughness = num(defender.attributes['韧性'], 1);
     var damageResistance = damageResistanceFor(toughness);
     var toughnessFactor = 1 - damageResistance;
-    var damage = (afterArmor.cut + afterArmor.blunt) * toughnessFactor * TUNING.globalDamageMultiplier;
+    // Source: the FCS global damage multiplier does not affect Martial Arts. Its own
+    // formula already includes strength/toughness/martial skill. Other local stages
+    // (variance, armour, target toughness resistance) remain this prototype's pipeline.
+    var globalMultiplier = useOfficialMartial ? 1 : TUNING.globalDamageMultiplier;
+    var damage = (afterArmor.cut + afterArmor.blunt) * toughnessFactor * globalMultiplier;
     damage = Math.max(1, Math.round(damage));
     return {
       damage: damage, raw: rawCut + rawBlunt, rawCut: rawCut, rawBlunt: rawBlunt,
       armorCut: afterArmor.cut, armorBlunt: afterArmor.blunt, extraStun: afterArmor.extraStun,
-      toughnessFactor: toughnessFactor, damageResistance: damageResistance, globalMultiplier: TUNING.globalDamageMultiplier,
+      toughnessFactor: toughnessFactor, damageResistance: damageResistance, globalMultiplier: globalMultiplier,
       mitigation: 1 - (afterArmor.cut + afterArmor.blunt) / Math.max(0.0001, rawCut + rawBlunt), shares: shares, weapon: weapon, main: parts.main
     };
   }
@@ -425,8 +449,9 @@
     var weapon = weaponRecordOf(attacker);
     var weaponLabel = animalAttacker ? (attacker.animalWeapon || '爪牙') : ((Locale && Locale.weaponName ? Locale.weaponName(weapon) : weapon.name) || attacker.weaponName);
     var attackSkillName = isUnarmedUnit(attacker) ? '武术' : '近战攻击';
-    var defenseSkillName = isUnarmedUnit(defender) ? '躲闪' : '近战防御';
-    var defenseSkillKey = isUnarmedUnit(defender) ? '闪避' : '近战防御';
+    var defenderDodges = isUnarmedUnit(defender) && defender.animal !== true;
+    var defenseSkillName = defenderDodges ? '躲闪' : '近战防御';
+    var defenseSkillKey = defenderDodges ? '闪避' : '近战防御';
     var attackSkillValue = num(attacker.skills[attackSkillName], 1);
     var defenseSkillValue = num(defender.skills[defenseSkillKey], 1);
     var skillRoute = attackSkillName + ' ' + (Math.round(attackSkillValue * 100) / 100) + ' 对 ' + defenseSkillName + ' ' + (Math.round(defenseSkillValue * 100) / 100);
@@ -520,7 +545,7 @@
       var meta = { name: move.name, strikeIndex: si + 1, strikeCount: strikes.length, coefficient: coeff };
       if (!hit) { logAttack(battle, attackerId, defender, part, false, chance, null, false, meta); continue; }
       var limb = defender.limbs[part], before = limb.value;
-      var result = damageFor(battle, attacker, defender, part, false, coeff / 100);
+      var result = damageFor(battle, attacker, defender, part, false, coeff / 100, move.martial === true);
       limb.value = before - result.damage;
       limb.status = getLimbStatus(limb.value, limb.max, part, defender.attributes && defender.attributes['韧性']);
       syncInjuryStats(defender);
@@ -787,7 +812,7 @@
     createBattle: createBattle, createBattleWithEnemyDef: createBattleWithEnemyDef, playerAction: playerAction, previewHitChance: previewHitChance, previewFleeChance: function(battle) { return Math.round(fleeChanceFor(battle) * 100); },
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
-    rawDamageParts: rawDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor, weaponRecordOf: weaponRecordOf,
+    rawDamageParts: rawDamageParts, rawMartialDamageParts: rawMartialDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor, weaponRecordOf: weaponRecordOf,
     hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit, martialMovesForUnit: martialMovesForUnit
   };
 });

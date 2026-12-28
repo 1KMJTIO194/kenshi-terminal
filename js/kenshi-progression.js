@@ -139,7 +139,9 @@
     var enemyWeapon = enemy ? (enemy.weaponRecord || Data.getWeapon(enemy.weaponName)) : null;
     var enemyUnarmed = enemy ? isUnarmed(enemy, enemyWeapon) : false;
     var enemyOffense = enemyUnarmed ? asUnitSkill(battle, 'enemy', '武术') : asUnitSkill(battle, 'enemy', '近战攻击');
-    var enemyDefense = enemyUnarmed ? asUnitSkill(battle, 'enemy', '武术') : asUnitSkill(battle, 'enemy', '近战防御');
+    // Original rule: animals never dodge; Martial Arts XP vs an animal compares against
+    // its Melee Defence. Humanoid unarmed opponents still use their Martial Arts skill.
+    var enemyDefense = enemy && enemy.animal === true ? asUnitSkill(battle, 'enemy', '近战防御') : (enemyUnarmed ? asUnitSkill(battle, 'enemy', '武术') : asUnitSkill(battle, 'enemy', '近战防御'));
     var playerDefense = unarmed ? asUnitSkill(battle, 'player', '闪避') : asUnitSkill(battle, 'player', '近战防御');
     var playerAttack = unarmed ? asUnitSkill(battle, 'player', '武术') : asUnitSkill(battle, 'player', '近战攻击');
     var cut = num(weapon.cut, 0), pierce = num(weapon.pierce, 0), blunt = num(weapon.blunt, 0);
