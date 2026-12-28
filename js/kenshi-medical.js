@@ -51,8 +51,15 @@
     var ntime = parseTimeMinutes(next && next['角色信息'] && next['角色信息']['时间']);
     if (ptime === null || ntime === null) return next;
     var minutes = ntime - ptime; if (!(minutes > 0)) return next;
-    var race = next['角色信息'] && next['角色信息']['种族']; if (race === '骨人') return next;
     var bedMultiplier = options && Number(options.bedMultiplier) > 0 ? Number(options.bedMultiplier) : 1;
+    var race = next['角色信息'] && next['角色信息']['种族'];
+    if (race === '骨人') {
+      if (!(options && options.mechanicalBed)) return next;
+      var repaired = 0, mech = clone(next), msecs = minutes * 60;
+      Object.keys(mech['身体部位状态'] || {}).forEach(function(part) { var l = mech['身体部位状态'][part], w = l && l.wounds; if (!w) return; var amount = Math.min(num(w.cut, 0), Math.max(0, num(l.max, 100) - num(l.value, 100))); if (amount <= 0) return; var Pm = 2 * bedMultiplier * num(l.max, 100) / 100; var x = Math.min(amount, msecs * 0.05 * 0.25 * Pm * 250); if (x <= 0) return; x = Math.round(x * 10000) / 10000; w.cut = Math.max(0, Math.round((num(w.cut, 0) - x) * 10000) / 10000); l.value = Math.round((num(l.value, 100) + x) * 10000) / 10000; if (w.cut === 0) { w.bleed = 0; w.stun = 0; } repaired += x; });
+      if (repaired > 0) { mech['医疗记录'] = Array.isArray(mech['医疗记录']) ? mech['医疗记录'] : []; mech['医疗记录'].push({ '时间': mech['角色信息']['时间'], '操作': '骨人修理床维修', '机械修复': Math.round(repaired * 100) / 100, '床倍率': bedMultiplier }); mech['医疗记录'] = mech['医疗记录'].slice(-30); }
+      return mech;
+    }
     var out = clone(next), healed = 0, worsened = 0, changed = false, parts = out['身体部位状态'] || {};
     Object.keys(parts).forEach(function(part) { var l = parts[part]; if (!l || !l.wounds) return; var w = l.wounds;
       var amount = Math.min(num(w.treated, 0), Math.max(0, num(l.max, 100) - num(l.value, 100)));
@@ -76,10 +83,10 @@
   }
   var SPLINTS={'夹板包':25,'夹板套件':25,'高级夹板包':50,'高级夹板套件':50};
   function applySplint(state,part){var limb=state&&state['身体部位状态']&&state['身体部位状态'][part];if(!limb||!limb.wounds)return {ok:false,reason:'no-limb',message:'没有这个身体部位。'};if(state['角色信息']&&state['角色信息']['种族']==='骨人')return {ok:false,reason:'skeleton',message:'骨人机械部位不使用夹板。'};var w=limb.wounds,u=Math.max(0,num(w.cut,0)-num(w.treated,0));if(u<=0)return {ok:false,reason:'nothing',message:'该部位没有需要固定的伤。'};var inv=Array.isArray(state['物品栏'])?state['物品栏']:[],kit=null,cap=0;for(var i=0;i<inv.length;i++){if(typeof inv[i]!=='string')continue;var a=splitItem(inv[i]);if(a.qty>0&&SPLINTS[a.name]){kit=a.name;cap=SPLINTS[kit];break;}}if(!kit)return {ok:false,reason:'no-kit',message:'行囊里没有夹板包/夹板套件。'};var next=clone(state),nw=next['身体部位状态'][part].wounds,eff=Math.min(medicSkill(next),cap),target=Math.min(u,1+eff);if(num(nw.splint,0)>=target)return {ok:false,reason:'already',message:'该部位已有足够夹板量。'};var ni=next['物品栏'];for(var j=0;j<ni.length;j++){if(typeof ni[j]!=='string')continue;var b=splitItem(ni[j]);if(b.name===kit){if(b.qty>1)ni[j]=kit+':'+(b.qty-1);else ni.splice(j,1);break;}}nw.splint=Math.round(target*100)/100;var log=Array.isArray(next['医疗记录'])?next['医疗记录']:[];log.push({'时间':next['角色信息']&&next['角色信息']['时间']||'','操作':'上夹板','部位':part,'消耗':kit,'夹板量':nw.splint});next['医疗记录']=log.slice(-30);return {ok:true,state:next,part:part,kit:kit,splint:nw.splint,message:'已用「'+kit+'」为'+part+'上夹板 '+nw.splint+' 点。'};}
-  function sleepHours(state, hours, bedMultiplier) {
+  function sleepHours(state, hours, bedMultiplier, mechanicalBed) {
     var h=Number(hours); if(!Number.isFinite(h)||h<=0)return null;
     var advanced=advanceClock(state,Math.round(h*60)); if(!advanced)return null;
-    return applyTimePassage(state,advanced,{bedMultiplier:Number(bedMultiplier)>0?Number(bedMultiplier):1});
+    return applyTimePassage(state,advanced,{bedMultiplier:Number(bedMultiplier)>0?Number(bedMultiplier):1,mechanicalBed:!!mechanicalBed});
   }
   function formatTimeMinutes(total) {
     var d=new Date(total*60000), y=d.getUTCFullYear(), m=String(d.getUTCMonth()+1).padStart(2,'0'), day=String(d.getUTCDate()).padStart(2,'0'), hh=String(d.getUTCHours()).padStart(2,'0'), mm=String(d.getUTCMinutes()).padStart(2,'0');
