@@ -391,6 +391,7 @@
         }
       }
       if (window.KenshiMedical && window.KenshiMedical.applyTimePassage) this.stat_data = window.KenshiMedical.applyTimePassage(previous, this.stat_data);
+      if (window.KenshiBleeding && window.KenshiMedical && previous && previous['角色信息'] && this.stat_data['角色信息']) { var bleedPrevM=window.KenshiMedical.parseTimeMinutes(previous['角色信息']['时间']); var bleedNextM=window.KenshiMedical.parseTimeMinutes(this.stat_data['角色信息']['时间']); if(bleedPrevM!==null&&bleedNextM!==null&&bleedNextM>bleedPrevM) this.stat_data=window.KenshiBleeding.tick(this.stat_data,(bleedNextM-bleedPrevM)*60); }
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
     };
@@ -1966,6 +1967,7 @@
           '<div class="panel-card">' +
             '<div class="panel-title"><span>生命体征</span><span class="mono" style="font-size:0.78rem;color:var(--green);">' + esc(vitals['身体状态'] || '正常') + '</span></div>' +
             '<div class="bar-row"><span class="bar-label">健康</span><div class="bar-track"><div class="bar-fill hp" style="width:' + hp.pct + '%"></div><div class="bar-text">' + esc(hp.txt) + '</div></div></div>' +
+            '<div class="info-row"><span class="k">血容量</span><span class="v mono">' + esc(vitals['血容量'] || '100.0/100.0') + '</span></div>' +
             '<div class="bar-row"><span class="bar-label">饱食</span><div class="bar-track"><div class="bar-fill hunger" style="width:' + hunger.pct + '%"></div><div class="bar-text">' + esc(isSkeleton ? '无需进食（骨人不会饥饿）' : hunger.txt) + '</div></div></div>' +
             (isSkeleton ? '' : '<div class="info-row"><span class="k">营养状态</span><span class="v" style="color:' + (nutritionState === '正常' ? 'var(--green)' : (nutritionState === '营养不良' || nutritionState === '严重营养不良' ? 'var(--yellow)' : 'var(--red)')) + ';">' + esc(nutritionState) + '</span></div>') +
             '<div class="bar-row"><span class="bar-label">疲劳</span><div class="bar-track"><div class="bar-fill fatigue" style="width:' + fatigue.pct + '%"></div><div class="bar-text">' + esc(isSkeleton ? '不会疲劳（骨人）' : fatigue.txt) + '</div></div></div>' +
