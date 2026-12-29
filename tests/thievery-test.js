@@ -118,7 +118,15 @@ assert.ok(Math.abs(T.saleChance(chanceState) - 24.2) < 1e-9, 'sell stolen goods:
 assert.strictEqual(T.lockpickInfo(chanceState, 40).percent, 11.25);
 assert.ok(Math.abs(T.lockpickInfo(chanceState, 50).percent - 5.625) < 1e-6, 'lock50 vs skill10 = 90/2^4 = 5.625%');
 const defenseProfile = { attributes: { '韧性': 1 }, skills: { '暗杀': 1, '偷窃': 10, '潜行': 10, '近战防御': 10 } };
-assert.strictEqual(T.targetDefense(defenseProfile), 5, 'target defense uses half of thievery/stealth/defense');
+assert.strictEqual(T.targetDefense(defenseProfile), 1, 'target defense uses only toughness/assassination; stealth/thievery/melee defense are not inputs');
+const stealthDecoy = { attributes: { '韧性': 4 }, skills: { '暗杀': 2, '偷窃': 2, '潜行': 100, '近战防御': 2 } };
+assert.strictEqual(T.targetDefense(stealthDecoy), 4, 'high target stealth does not lower assassination chance');
+const toughTarget = { attributes: { '韧性': 12 }, skills: { '暗杀': 3, '偷窃': 20, '近战防御': 20 } };
+assert.strictEqual(T.targetDefense(toughTarget), 12, 'target toughness is used when it is the higher of the two skills');
+const assassinTarget = { attributes: { '韧性': 3 }, skills: { '暗杀': 25, '偷窃': 1, '近战防御': 1 } };
+assert.strictEqual(T.targetDefense(assassinTarget), 25, 'target assassination is used when it is the higher of the two skills');
+const distractingSkills = { attributes: { '韧性': 4 }, skills: { '暗杀': 2, '偷窃': 100, '潜行': 100, '近战防御': 100 } };
+assert.strictEqual(T.targetDefense(distractingSkills), 4, 'other target skills do not lower assassination chance');
 const flatProfile = { attributes: { '韧性': 5 }, skills: { '暗杀': 4, '偷窃': 4, '潜行': 4, '近战防御': 4 } };
 assert.strictEqual(T.targetDefense(flatProfile), 5);
 let ac = T.assassinationChance(chanceState, flatProfile, null);

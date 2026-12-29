@@ -10,8 +10,8 @@
        delta = assassin - targetDefense
        B = delta >= 0 ? 30 : 15
        chance = clamp((delta + B) / (2B), 0, 1)
-     targetDefense = max(toughness, assassination, 0.5*thievery, 0.5*stealth,
-                         0.5*melee defense).
+     targetDefense = max(toughness, assassination). Per the supplied Toughness
+     rules, only the target's higher of Toughness and Assassination is used.
    - Thievery sale success = 20 + 0.42 * thievery % (pure helper sellChance).
    - No numeric formula is public for per-item pickpocketing or stealth detection.
      Those two probabilities are therefore explicit local prototype rules below,
@@ -154,9 +154,9 @@
   function targetDefense(profile, hunger) {
     var a = profile && profile.attributes || {}, s = profile && profile.skills || {};
     function adjusted(name, raw) { return (Nutrition && hunger !== undefined && hunger !== null && hunger !== '') ? raw * Nutrition.penaltyFactor(name, Number(hunger)) : raw; }
-    return Math.max(adjusted('韧性', num(a['韧性'], 1)), adjusted('暗杀', num(s['暗杀'], 1)), adjusted('偷窃', num(s['偷窃'], 1)) * 0.5, adjusted('潜行', num(s['潜行'], 1)) * 0.5, adjusted('近战防御', num(s['近战防御'], 1)) * 0.5);
+    return Math.max(adjusted('韧性', num(a['韧性'], 1)), adjusted('暗杀', num(s['暗杀'], 1)));
   }
-  /** Documented assassination formula, including the 2x tough/assassination defensive weighting. */
+  /** Assassination formula: target defense is the higher of target toughness and assassination. */
   function assassinationChance(state, profile, relation) {
     var skill = effectiveSkill(state, '暗杀'), defense = targetDefense(profile, relation && relation['饱食']), delta = skill - defense;
     var B = delta >= 0 ? 30 : 15;

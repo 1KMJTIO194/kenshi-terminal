@@ -334,7 +334,8 @@
     var m = Math.max(1, Number(max) || 100), v = Number(cur) || 0;
     if (part === '头部' || part === '躯干' || part === '腹部') {
       if (v < -m) return '死亡';
-      if (v <= -(10 + 0.75 * Math.max(0, Math.min(100, Number(toughness) || 50)))) return '昏迷';
+      var t = Number(toughness); if (!Number.isFinite(t)) t = 50;
+      if (v <= -(10 + 0.75 * Math.max(0, Math.min(100, t)))) return '昏迷';
     } else if (part) {
       if (v < -m) return '残废';
     } else if (v < -m) return '残废';
