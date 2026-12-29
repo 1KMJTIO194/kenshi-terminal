@@ -60,7 +60,8 @@ assert.ok(html.includes('data-view="battle"') && html.includes('id="view-battle"
 assert.ok(html.indexOf('js/kenshi-combat-data.js') < html.indexOf('js/kenshi-combat.js') && html.indexOf('js/kenshi-combat.js') < html.indexOf('js/app.js'));
 assert.ok(html.includes('js/kenshi-combat-npc.js') && html.indexOf('js/kenshi-combat-npc.js') < html.indexOf('js/app.js'));
 assert.ok(html.includes('js/kenshi-combat-npc-ai.js') && html.indexOf('js/kenshi-combat-npc-ai.js') < html.indexOf('js/app.js'));
-assert.ok(appSrc.includes('startPrototypeBattle: async function') && appSrc.includes('combatAction: async function') && appSrc.includes('applyOutcomeToState') && appSrc.includes("'battles'"));
+assert.ok(!appSrc.includes('startPrototypeBattle') && !appSrc.includes('选择试炼对手') && !appSrc.includes('battle-enemy-grid'), 'retired preset-opponent selector is removed from battle lobby UI and handlers');
+assert.ok(appSrc.includes('combatAction: async function') && appSrc.includes('applyOutcomeToState') && appSrc.includes("'battles'"));
 assert.ok(appSrc.includes('BATTLE_STATS_KEY') && appSrc.includes('recordBattleStats') && appSrc.includes('renderBattleStatsPanel') && appSrc.includes('clearBattleStats'));
 assert.ok(appSrc.includes('generateNpcCandidate: function') && appSrc.includes('startGeneratedBattle: async function') && appSrc.includes('rematchBattle: async function') && appSrc.includes('renderGeneratedNpcPanel'));
 assert.ok(appSrc.includes('generateAiNpc: async function') && appSrc.includes('renderAiNpcControls') && appSrc.includes('KenshiCombatNpcAi.buildMessages') && appSrc.includes('KenshiCombatNpcAi.parseResponse'));

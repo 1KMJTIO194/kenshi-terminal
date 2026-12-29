@@ -2962,21 +2962,11 @@ function syncLastAssistantSnapshot(state) {
     if (!session) return '<div class="panel-card battle-empty"><h3>还没有可以参战的角色</h3><p>先在标题页选择「新的游戏」创建角色，或「读取存档」继续已有冒险，再回到试炼场。</p></div>';
     var unit;
     try { unit = C.unitFromState(varMgr.getState()); } catch (e) { return '<div class="panel-card battle-empty"><h3>无法读取角色状态</h3><p>' + esc(e.message) + '</p></div>'; }
-    var opponents = D.ENEMIES.map(function(e) {
-      var w = D.getWeapon(e.weapon);
-      var stars = ''; for (var i = 0; i < 3; i++) stars += i < e.threat ? '★' : '☆';
-      return '<button type="button" class="battle-enemy-card threat-' + esc(e.threat) + '" onclick="ST.ui.startPrototypeBattle(\'' + escJsStr(e.id) + '\')">' +
-        '<div class="bec-top"><span class="bec-threat">' + stars + '</span><span class="bec-diff">' + esc(e.difficultyLabel) + '</span></div>' +
-        '<div class="bec-name">' + esc(e.name) + '</div><div class="bec-race">' + esc(e.race) + ' · ' + esc(zhWeapon(w)) + '</div>' +
-        '<div class="bec-desc">' + esc(e.description) + '</div>' +
-        '<div class="bec-go">进入试炼 →</div></button>';
-    }).join('');
     return '<div class="battle-intro panel-card"><div class="battle-kicker">COMBAT LAB // PROTOTYPE 0.1</div><h3>试炼场 · 1v1 回合制</h3>' +
       '<p>你选择行动与瞄准部位，本地规则引擎结算命中、伤害、护甲、部位破坏与胜负。AI 不参与战斗判定；战斗结束后结果会写回当前 MVU 存档，并留下一条战斗记录供后续剧情参考。</p>' +
-      '<p class="battle-warning">原型对手为本地预设，尚不是 AI 生成 NPC。战斗会真实影响当前存档的伤势，建议先导出一份存档备份。</p>' +
+      '<p class="battle-warning">原型对手由下方本地 NPC 生成器生成（可选用 AI 辅助创作姓名与氛围），数值与装备仍由本地校验。战斗会真实影响当前存档的伤势，建议先导出一份存档备份。</p>' +
       '<p class="battle-source">装备数据快照：<a href="' + esc(D.SOURCE.repo) + '" target="_blank" rel="noopener">Kenshi Wiki（mattresspad/kenshi-wiki，MIT）</a> commit ' + esc(String(D.SOURCE.commit).slice(0, 7)) + '（游戏 1.0.68 变体表，武器 ' + esc(Object.keys(D.WEAPONS).length) + ' 条 / 护甲 ' + esc(Object.keys(D.ARMORS).length) + ' 条）。机制参考其 Weapons/Damage、Weapons/Modifiers、Resistances 与 Game Starts；本地仍是简化原型模型。</p></div>' +
-      '<div class="battle-lobby-grid"><div class="panel-card"><div class="panel-title"><span>你的角色</span><span class="mvu-badge ok">由当前 MVU 快照生成</span></div>' + renderBattleUnitCard(unit, 'player', null) + '</div>' +
-      '<div class="panel-card"><div class="panel-title"><span>选择试炼对手</span><span class="mvu-badge">1v1 / 2v1</span></div><div class="battle-enemy-grid">' + opponents + '</div></div></div>' +
+      '<div class="battle-lobby-grid"><div class="panel-card"><div class="panel-title"><span>你的角色</span><span class="mvu-badge ok">由当前 MVU 快照生成</span></div>' + renderBattleUnitCard(unit, 'player', null) + '</div></div>' +
       renderGeneratedNpcPanel() +
       renderCompanionSelector() +
       renderBattleStatsPanel();
@@ -3327,13 +3317,6 @@ function syncLastAssistantSnapshot(state) {
       if (!combatRuntime.battle || combatRuntime.battle.status !== 'active') return;
       combatRuntime.aim = aim || 'random';
       renderBattle();
-    },
-    startPrototypeBattle: async function(enemyId, seed) {
-      if (isGenerating) { showToast('AI 正在生成剧情，请稍后再进入试炼场', 'err'); return; }
-      if (activeBattleInProgress()) { showToast('当前已有一场进行中的战斗', 'err'); window.switchView('battle'); return; }
-      var def = window.KenshiCombatData.getEnemy(enemyId);
-      if (!def) { showToast('未知的对手：' + enemyId, 'err'); return; }
-      await launchBattleFromDef(def, seed, buildSelectedAllyDef());
     },
     generateNpcCandidate: function(tier, seed) {
       if (activeBattleInProgress()) { showToast('战斗进行中，不能生成新对手', 'err'); return; }

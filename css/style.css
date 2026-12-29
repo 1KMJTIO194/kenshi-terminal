@@ -964,12 +964,7 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-warning { color: var(--yellow) !important; font-size: .77rem !important; margin-top: 4px; }
 .battle-source { color: var(--text-dim) !important; font-size: .7rem !important; margin-top: 5px; }
 .battle-source a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-.battle-lobby-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 14px; align-items: start; margin-top: 14px; }
-.battle-enemy-grid { display: flex; flex-direction: column; gap: 9px; }
-.battle-enemy-card { appearance: none; display: block; width: 100%; text-align: left; padding: 11px 13px; cursor: pointer; color: var(--text); font-family: var(--font); background: linear-gradient(110deg, var(--bg-card), var(--bg-panel)); border: 1px solid var(--border); border-left: 3px solid var(--rust); border-radius: var(--radius-sm); transition: all .16s; }
-.battle-enemy-card:hover { border-color: var(--accent); background: var(--bg-card-hover); transform: translateX(3px); }
-.battle-enemy-card.threat-2 { border-left-color: var(--yellow); }
-.battle-enemy-card.threat-3 { border-left-color: var(--red); }
+.battle-lobby-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 14px; }
 .bec-top { display: flex; justify-content: space-between; align-items: center; gap: 7px; }
 .bec-threat { color: var(--accent); font-size: .8rem; letter-spacing: .08em; }
 .bec-diff { font-family: var(--mono); color: var(--text-dim); font-size: .64rem; border: 1px solid var(--border); padding: 0 5px; border-radius: 2px; }
@@ -1315,7 +1310,6 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
   .equip-slots-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 980px) {
-  .battle-lobby-grid { grid-template-columns: 1fr; }
   .battle-field { grid-template-columns: 1fr; }
   .battle-vs { padding: 1px 0; }
   .battle-action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
