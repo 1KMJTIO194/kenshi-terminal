@@ -394,6 +394,11 @@ body {
 }
 .limb-status { margin-top: 3px; font-size: 0.72rem; font-family: var(--mono); }
 .limb-wounds { font-size: 0.62rem; line-height: 1.35; color: var(--text-dim); overflow-wrap: anywhere; }
+.untreated-cut-row { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 0.58rem; line-height: 1.25; color: var(--red); }
+.untreated-cut-label { flex: none; white-space: nowrap; }
+.untreated-cut-track { flex: 1; min-width: 16px; height: 5px; background: #0e0c0b; border: 1px solid #3a322c; overflow: hidden; }
+.untreated-cut-fill { height: 100%; background: var(--red); }
+.untreated-cut-value { flex: none; font-family: var(--mono); }
 
 /* 技能条 */
 .skill-item {
@@ -1016,7 +1021,9 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .bl-value { color: var(--text); font-family: var(--mono); text-align: right; font-size: .67rem; grid-column: 2; grid-row: 1; }
 .bl-state { color: var(--green); font-size: .65rem; min-width: 28px; text-align: right; grid-column: 3; grid-row: 1; }
 .bl-track { grid-column: 1 / -1; grid-row: 2; height: 3px; background: #17130f; overflow: hidden; border-radius: 1px; position: relative; }
-.bl-wounds { grid-column: 1 / -1; grid-row: 3; font-size: .6rem; line-height: 1.4; color: var(--text-dim); overflow-wrap: anywhere; }
+.bl-bleed { grid-column: 1 / -1; margin-top: 0; }
+.bl-wounds { grid-column: 1 / -1; font-size: .6rem; line-height: 1.4; color: var(--text-dim); overflow-wrap: anywhere; }
+.bl-bleed + .bl-wounds { grid-row: 4; }
 .bl-fill { height: 100%; background: var(--green); }
 .battle-limb.hurt .bl-state { color: var(--yellow); }
 .battle-limb.critical .bl-state { color: var(--red); }

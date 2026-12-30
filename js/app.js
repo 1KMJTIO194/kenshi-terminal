@@ -1353,7 +1353,7 @@
   /** Stable two-decimal display for wound tooltips (avoids long IEEE float tails). */
   function round2Text(value) { return (Math.round((Number(value) || 0) * 100) / 100).toFixed(2); }
   /** Text-only wound ledger for the status page and battle cards. Cut damage is shown as
-   *  total (untreated / treated) so the numbers stay readable without any injury bar. */
+   *  total (untreated / treated) alongside the isolated red untreated-cut bar. */
   function woundLedgerText(wounds, compact) {
     var w = wounds || {};
     var cut = Math.max(0, Number(w.cut) || 0);
@@ -1371,6 +1371,26 @@
     if (splint > 0 || !compact) parts.push('夹板 ' + round2Text(splint));
     if (untyped > 0) parts.push('旧伤未分类 ' + round2Text(untyped));
     return parts.join(' · ');
+  }
+  /** Isolated red bar for untreated cut damage only. It is separate from the current-health bar
+   *  and never includes treated cut, blunt or untyped damage; the multi-color injury composition
+   *  bar stays removed. Width is the untreated amount as a share of this part's max health. */
+  function untreatedCutBarHtml(max, wounds, extraClass) {
+    var m = Number(max);
+    if (!(m > 0)) return '';
+    var w = wounds || {};
+    var cut = Math.max(0, Number(w.cut) || 0);
+    var treated = Math.min(cut, Math.max(0, Number(w.treated) || 0));
+    var untreated = Math.max(0, cut - treated);
+    if (!(untreated > 0.0001)) return '';
+    var percent = untreated / m * 100;
+    var width = Math.min(100, percent);
+    var title = '未包扎切割伤 ' + round2Text(untreated) + '（占最大生命 ' + percent.toFixed(2) + '%' + (percent > 100 ? '，红条按满格显示' : '') + '）；红色条只表示未包扎切割伤，不是当前生命。';
+    return '<div class="untreated-cut-row' + (extraClass ? ' ' + extraClass : '') + '" title="' + esc(title) + '">' +
+      '<span class="untreated-cut-label">未包扎切伤</span>' +
+      '<div class="untreated-cut-track"><div class="untreated-cut-fill" style="width:' + width.toFixed(2) + '%;"></div></div>' +
+      '<span class="untreated-cut-value">' + round2Text(untreated) + '</span>' +
+    '</div>';
   }
   function isStateLimbDisabled(state, slot) {
     var raw = state && state['身体部位状态'] && state['身体部位状态'][slot];
@@ -2093,6 +2113,7 @@ function syncLastAssistantSnapshot(state) {
             '<div class="limb-fill' + (isSkeleton ? ' mechanical-race' : '') + '" style="width:' + d.pct + '%;"></div>' +
             '<div class="limb-val">' + Math.floor(d.cur) + ' / ' + Math.floor(d.max) + '</div>' +
           '</div>' +
+          untreatedCutBarHtml(d.max, wd) +
           '<div class="limb-status" style="color:' + col + ';">' + esc(d.status) + '</div>' +
           woundLine +
         '</div>'
@@ -3142,7 +3163,7 @@ function syncLastAssistantSnapshot(state) {
       var tone = C.isPartDisabled(unit, part) ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
       var woundText = woundLedgerText(limb.wounds, true);
       var woundHtml = woundText ? '<div class="bl-wounds" title="伤口文字明细：切伤含未包扎与已包扎量；钝伤、晕眩、夹板与旧伤仅在有数值时显示">' + woundText + '</div>' : '';
-      return '<div class="battle-limb ' + tone + (isSkeletonUnit ? ' mechanical-race' : '') + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track" title="当前生命 ' + esc(round2Text(limb.value)) + ' / ' + esc(round2Text(limb.max)) + '"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div>' + woundHtml + '<span class="bl-state">' + esc(limb.status) + '</span></div>';
+      return '<div class="battle-limb ' + tone + (isSkeletonUnit ? ' mechanical-race' : '') + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track" title="当前生命 ' + esc(round2Text(limb.value)) + ' / ' + esc(round2Text(limb.max)) + '"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div>' + untreatedCutBarHtml(limb.max, limb.wounds, 'bl-bleed') + woundHtml + '<span class="bl-state">' + esc(limb.status) + '</span></div>';
     }).join('');
     var collapseLine = C.vitalCollapseThreshold(unit.attributes['韧性']);
     var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';
