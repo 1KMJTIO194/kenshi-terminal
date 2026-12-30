@@ -14,6 +14,8 @@
   --green: #5ca85e;
   --yellow: #d9a738;
   --red: #c94638;
+  --blue: #58a6d6;
+  --blue-deep: #2f6d93;
   --text: #dfd2be;
   --text-secondary: #a89984;
   --text-dim: #74695a;
@@ -343,6 +345,7 @@ body {
 }
 .bar-fill { height: 100%; transition: width 0.25s ease; }
 .bar-fill.hp { background: linear-gradient(90deg, #3c7d3e, #5ca85e); }
+.bar-fill.hp.mechanical-race { background: linear-gradient(90deg, var(--blue-deep), var(--blue)); }
 .bar-fill.hunger { background: linear-gradient(90deg, #9f7922, #d9a738); }
 .bar-fill.fatigue { background: linear-gradient(90deg, #8e3026, #c94638); }
 .bar-text {
@@ -373,7 +376,8 @@ body {
 .limb-box.head { grid-column: span 2; width: 62%; margin: 0 auto; }
 .limb-name { font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 4px; }
 .limb-track { height: 16px; background: #0e0c0b; border: 1px solid #3a322c; position: relative; overflow: hidden; }
-.limb-fill { height: 100%; transition: width 0.2s ease; }
+.limb-fill { height: 100%; background: var(--green); transition: width 0.2s ease; }
+.limb-fill.mechanical-race { background: var(--blue); }
 .wound-track { height: 7px; margin-top: 3px; background: #0e0c0b; border: 1px solid #3a322c; position: relative; overflow: hidden; }
 .cut-seg { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .cut-seg.cut-treated { background: var(--yellow); }
@@ -388,7 +392,7 @@ body {
 .limb-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; margin-top: 8px; color: var(--text-dim); font-size: 0.66rem; line-height: 1.55; }
 .limb-legend > span { display: inline-flex; align-items: center; gap: 4px; }
 .limb-legend .swatch { display: inline-block; width: 10px; height: 10px; border: 1px solid rgba(255,255,255,.18); }
-.limb-legend .swatch-health { background: linear-gradient(90deg, var(--green) 0 33%, var(--yellow) 33% 66%, var(--red) 66%); }
+.limb-legend .swatch-health { background: linear-gradient(90deg, var(--green) 0 50%, var(--blue) 50% 100%); }
 .limb-legend .swatch-untreated-cut { background: var(--red); }
 .limb-legend .swatch-treated-cut { background: var(--yellow); }
 .limb-legend .swatch-blunt { background: #a9794f; }
@@ -1015,7 +1019,7 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-health > span { font-size: .68rem; color: var(--text-dim); white-space: nowrap; }
 .battle-health-track { position: relative; flex: 1; height: 15px; overflow: hidden; background: #14110e; border: 1px solid var(--border-dim); border-radius: 2px; }
 .battle-health-fill { height: 100%; background: linear-gradient(90deg, #557149, #89a85e); opacity: .7; }
-.battle-unit.enemy .battle-health-fill { background: linear-gradient(90deg, #7d4234, #b35b4e); }
+.battle-health-fill.mechanical-race { background: linear-gradient(90deg, var(--blue-deep), var(--blue)); }
 .battle-health-track b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: .67rem; color: #f1e7d4; text-shadow: 0 1px 2px #000; }
 .battle-limb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 11px; margin-top: 9px; }
 .battle-limb { display: grid; grid-template-columns: 46px 1fr auto; column-gap: 4px; row-gap: 2px; align-items: center; padding: 3px 0; border-bottom: 1px dotted var(--border-dim); font-size: .71rem; }
@@ -1026,9 +1030,8 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-limb .wound-track { grid-column: 1 / -1; grid-row: 3; height: 3px; margin-top: 0; border: 0; border-radius: 1px; background: #17130f; }
 .bl-fill { height: 100%; background: var(--green); }
 .battle-limb.hurt .bl-state { color: var(--yellow); }
-.battle-limb.hurt .bl-fill { background: var(--yellow); }
 .battle-limb.critical .bl-state { color: var(--red); }
-.battle-limb.critical .bl-fill { background: var(--red); }
+.battle-limb.mechanical-race .bl-fill { background: var(--blue); }
 .battle-limb.broken .bl-state { color: #8f8578; }
 .battle-limb.broken .bl-name, .battle-limb.broken .bl-value { color: #8f8578; text-decoration: line-through; }
 .battle-gear { display: grid; grid-template-columns: 1.5fr .75fr .85fr .6fr; gap: 5px; margin-top: 8px; }

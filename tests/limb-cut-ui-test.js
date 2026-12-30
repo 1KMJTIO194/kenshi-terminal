@@ -45,6 +45,8 @@ const clone = x => JSON.parse(JSON.stringify(x));
   const leftArm = box('左臂');
   assert.strictEqual(leftArm.querySelectorAll('.limb-track .cut-seg').length, 0, 'injury segments are no longer drawn inside the health bar');
   assert.strictEqual(parseFloat(leftArm.querySelector('.limb-fill').style.width), 60, 'the main health bar contains only current health');
+  assert.ok(!leftArm.querySelector('.limb-fill').classList.contains('mechanical-race'), 'organic health bars use the fixed green fill');
+  assert.ok(!d.querySelector('#statusContent .bar-fill.hp').classList.contains('mechanical-race'), 'organic overall health bar stays green');
   assert.strictEqual(parseFloat(seg(leftArm, 'cut-treated').style.left), 0);
   assert.strictEqual(parseFloat(seg(leftArm, 'cut-treated').style.width), 20);
   assert.strictEqual(parseFloat(seg(leftArm, 'cut-untreated').style.left), 20);
@@ -69,6 +71,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   w.switchView('battle');
   const battleLeftArm = [...d.querySelectorAll('#battleContent .battle-unit.player .battle-limb')].find(b => b.querySelector('.bl-name').textContent === '左臂');
   assert.ok(battleLeftArm && battleLeftArm.querySelector('.cut-treated') && battleLeftArm.querySelector('.cut-untreated'), 'battle limb bar shows treated yellow and untreated red');
+  assert.ok(!battleLeftArm.classList.contains('mechanical-race'), 'organic battle limb bar uses the fixed green fill');
   assert.strictEqual(parseFloat(battleLeftArm.querySelector('.bl-fill').style.width), 60, 'battle health fill shows only current health');
   assert.strictEqual(parseFloat(battleLeftArm.querySelector('.cut-treated').style.left), 0);
   assert.strictEqual(parseFloat(battleLeftArm.querySelector('.cut-treated').style.width), 20);
@@ -114,7 +117,28 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.strictEqual(severBox('躯干').querySelector('.limb-warn').textContent, '<<!!');
   assert.strictEqual(severBox('腹部').querySelector('.limb-warn').textContent, '!!!');
   assert.ok(severBox('躯干').querySelector('.limb-warn').getAttribute('title').includes('击倒点'));
+
+  // Race colour: mechanical races (skeletons) use blue for both overall and per-limb current health.
+  s = clone(w.ST.varMgr.getState());
+  s['角色信息']['种族'] = '骨人';
+  w.ST.varMgr.setState(s, true);
+  w.switchView('status');
+  const skeletonFills = [...d.querySelectorAll('#statusContent .limb-fill')];
+  assert.strictEqual(skeletonFills.length, 7);
+  assert.ok(skeletonFills.every(f => f.classList.contains('mechanical-race')), 'all skeleton limb bars use blue');
+  assert.ok(d.querySelector('#statusContent .bar-fill.hp').classList.contains('mechanical-race'), 'skeleton overall health bar also uses blue');
+  w.switchView('battle');
+  const skeletonBattle = d.querySelector('#battleContent .battle-unit.player');
+  assert.ok(skeletonBattle && skeletonBattle.querySelector('.battle-health-fill.mechanical-race'), 'skeleton battle overall health bar uses blue');
+  const skeletonLimbs = [...skeletonBattle.querySelectorAll('.battle-limb')];
+  assert.ok(skeletonLimbs.length === 7 && skeletonLimbs.every(b => b.classList.contains('mechanical-race') && b.querySelector('.bl-fill')), 'skeleton battle limb fills use blue');
+
+  // Colour must be fixed by race, not by remaining-health tier or enemy side.
+  const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  assert.ok(css.includes('.limb-fill { height: 100%; background: var(--green);') && css.includes('.limb-fill.mechanical-race { background: var(--blue); }'));
+  assert.ok(css.includes('.battle-health-fill.mechanical-race') && !css.includes('.battle-unit.enemy .battle-health-fill'), 'enemy organic health is no longer a red override');
+  assert.ok(!css.includes('.battle-limb.hurt .bl-fill') && !css.includes('.battle-limb.critical .bl-fill'), 'battle limb fills do not change with health tier');
   assert.deepStrictEqual(errs, [], 'no uncaught UI errors');
   dom.window.close();
-  console.log('LIMB CUT BAR UI TESTS PASSED! - health bars show only current health; a separate injury bar shows treated/untreated cut, blunt and untyped damage; symbols, prosthetics and battle bars still work');
+  console.log('LIMB CUT BAR UI TESTS PASSED! - health bars show only current health in fixed green (mechanical races blue); a separate injury bar shows treated/untreated cut, blunt and untyped damage');
 })().catch(err => { console.error(err); process.exit(1); });

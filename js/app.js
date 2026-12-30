@@ -2097,7 +2097,7 @@ function syncLastAssistantSnapshot(state) {
         '<div class="limb-box ' + l.cls + '">' +
           '<div class="limb-name">' + l.k + woundWarnHtml + '</div>' +
           '<div class="limb-track" title="' + esc(barTitle) + '">' +
-            '<div class="limb-fill" style="width:' + d.pct + '%;background:' + col + ';"></div>' +
+            '<div class="limb-fill' + (isSkeleton ? ' mechanical-race' : '') + '" style="width:' + d.pct + '%;"></div>' +
             '<div class="limb-val">' + Math.floor(d.cur) + ' / ' + Math.floor(d.max) + '</div>' +
           '</div>' +
           woundBarHtml +
@@ -2138,7 +2138,7 @@ function syncLastAssistantSnapshot(state) {
           '</div>' +
           '<div class="panel-card">' +
             '<div class="panel-title"><span>生命体征</span><span class="mono" style="font-size:0.78rem;color:var(--green);">' + esc(vitals['身体状态'] || '正常') + '</span></div>' +
-            '<div class="bar-row"><span class="bar-label">健康</span><div class="bar-track"><div class="bar-fill hp" style="width:' + hp.pct + '%"></div><div class="bar-text">' + esc(hp.txt) + '</div></div></div>' +
+            '<div class="bar-row"><span class="bar-label">健康</span><div class="bar-track"><div class="bar-fill hp' + (isSkeleton ? ' mechanical-race' : '') + '" style="width:' + hp.pct + '%"></div><div class="bar-text">' + esc(hp.txt) + '</div></div></div>' +
             '<div class="info-row"><span class="k">血容量</span><span class="v mono" title="无未处理流血时按本地规则缓慢恢复；≤0 进入失血昏迷，≤−上限为失血死亡">' + esc(vitals['血容量'] || '100.0/100.0') + (bloodStateLabel && bloodStateLabel !== '正常' ? ' · <span style="color:var(--red);">' + esc(bloodStateLabel) + '</span>' : '') + '</span></div>' +
             '<div class="bar-row"><span class="bar-label">饱食</span><div class="bar-track"><div class="bar-fill hunger" style="width:' + hunger.pct + '%"></div><div class="bar-text">' + esc(isSkeleton ? '无需进食（骨人不会饥饿）' : hunger.txt) + '</div></div></div>' +
             (isSkeleton ? '' : '<div class="info-row"><span class="k">营养状态</span><span class="v" style="color:' + (nutritionState === '正常' ? 'var(--green)' : (nutritionState === '营养不良' || nutritionState === '严重营养不良' ? 'var(--yellow)' : 'var(--red)')) + ';">' + esc(nutritionState) + '</span></div>') +
@@ -2157,7 +2157,7 @@ function syncLastAssistantSnapshot(state) {
           '<div class="panel-card">' +
             '<div class="panel-title"><span>七部位损伤监控</span></div>' +
             '<div class="limb-grid">' + limbHtml + '</div>' +
-            '<div class="limb-legend"><span><i class="swatch swatch-health"></i>上方粗条：当前生命（按余量变色）</span><span><i class="swatch swatch-untreated-cut"></i>未包扎切割伤（红）</span><span><i class="swatch swatch-treated-cut"></i>已包扎切割伤（黄）</span><span><i class="swatch swatch-blunt"></i>钝伤（橙褐）</span><span><i class="swatch swatch-untyped"></i>旧伤未分类（灰）</span><span><i class="swatch swatch-other"></i>下方细条：伤势构成 / 空余</span><span class="limb-legend-note">下方细条按最大生命比例展示伤势，不是当前生命；当前生命只看上方粗条。符号：&lt; 缺失超过20点；&lt;&lt; 生命＋已包扎量低于0；&lt;&lt;!! 重要部位低于击倒点；!!! 部位毁坏。机械肢体不显示伤口符号，仍需骨人修理包/修理床维修。</span></div>' +
+            '<div class="limb-legend"><span><i class="swatch swatch-health"></i>上方粗条：当前生命（绿色；机械族/骨人为蓝色）</span><span><i class="swatch swatch-untreated-cut"></i>未包扎切割伤（红）</span><span><i class="swatch swatch-treated-cut"></i>已包扎切割伤（黄）</span><span><i class="swatch swatch-blunt"></i>钝伤（橙褐）</span><span><i class="swatch swatch-untyped"></i>旧伤未分类（灰）</span><span><i class="swatch swatch-other"></i>下方细条：伤势构成 / 空余</span><span class="limb-legend-note">下方细条按最大生命比例展示伤势，不是当前生命；当前生命只看上方粗条，颜色固定为绿色，机械族（骨人）为蓝色。符号：&lt; 缺失超过20点；&lt;&lt; 生命＋已包扎量低于0；&lt;&lt;!! 重要部位低于击倒点；!!! 部位毁坏。机械肢体不显示伤口符号，仍需骨人修理包/修理床维修。</span></div>' +
           '</div>' +
           '<div class="panel-card">' +
             '<div class="panel-title"><span>武器槽位</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">可直接卸下</span></div>' +
@@ -3134,6 +3134,7 @@ function syncLastAssistantSnapshot(state) {
     var C = window.KenshiCombat, D = window.KenshiCombatData;
     var hp = unit.defeated ? 0 : C.healthPercent(unit);
     var isAnimalUnit = unit.animal === true;
+    var isSkeletonUnit = unit.race === '骨人';
     var unitPartLabel = function(p) { return unit.partLabels && unit.partLabels[p] ? unit.partLabels[p] : p; };
     var weapon = unit.weaponRecord || D.getWeapon(unit.weaponName);
     var generatedWeapon = !!(weapon && weapon.generated);
@@ -3148,7 +3149,7 @@ function syncLastAssistantSnapshot(state) {
       var pct = limb.max > 0 ? Math.max(0, Math.min(100, limb.value / limb.max * 100)) : 0;
       var tone = C.isPartDisabled(unit, part) ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
       var woundBarHtml = injuryBreakdownBarHtml(limb.max, limb.wounds);
-      return '<div class="battle-limb ' + tone + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track" title="当前生命 ' + esc(round2Text(limb.value)) + ' / ' + esc(round2Text(limb.max)) + '；下方细条为伤势构成，不是当前生命"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div>' + woundBarHtml + '<span class="bl-state">' + esc(limb.status) + '</span></div>';
+      return '<div class="battle-limb ' + tone + (isSkeletonUnit ? ' mechanical-race' : '') + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track" title="当前生命 ' + esc(round2Text(limb.value)) + ' / ' + esc(round2Text(limb.max)) + '；下方细条为伤势构成，不是当前生命"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div>' + woundBarHtml + '<span class="bl-state">' + esc(limb.status) + '</span></div>';
     }).join('');
     var collapseLine = C.vitalCollapseThreshold(unit.attributes['韧性']);
     var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';
@@ -3188,7 +3189,7 @@ function syncLastAssistantSnapshot(state) {
     var weaponSkillNote = isAnimalUnit ? '动物天生武器近战攻击；不读取武术技能' : '按武器种类生效，用于伤害与武器经验';
     return '<div class="battle-unit ' + side + (unit.defeated ? ' defeated' : '') + '">' +
       '<div class="battle-unit-head"><div><div class="battle-unit-name">' + esc(unit.name) + '</div><div class="battle-unit-sub">' + esc(unit.race) + (unit.title ? ' · ' + esc(unit.title) : '') + '</div></div><div class="battle-unit-flags">' + badges + '</div></div>' +
-      '<div class="battle-health"><span>综合生命状态</span><div class="battle-health-track"><div class="battle-health-fill" style="width:' + Math.max(0, Math.min(100, hp)).toFixed(1) + '%;"></div><b>' + hp.toFixed(0) + '%</b></div></div>' +
+      '<div class="battle-health"><span>综合生命状态</span><div class="battle-health-track"><div class="battle-health-fill' + (isSkeletonUnit ? ' mechanical-race' : '') + '" style="width:' + Math.max(0, Math.min(100, hp)).toFixed(1) + '%;"></div><b>' + hp.toFixed(0) + '%</b></div></div>' +
       '<div class="battle-limb-grid">' + limbs + '</div>' +
       collapseHtml +
       staggerHtml +
