@@ -125,6 +125,34 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(skilled.races.includes(companion['种族']), 'skilled companion race comes from supplied race pool');
   assert.ok(companion['姓名'] && companion['姓名'] !== '老练的冒险家', 'skilled companion gets a random default name');
   assert.strictEqual(companion['身份'], '老练的冒险家');
+  assert.ok(companion['装备状态'] && companion['装备状态']['武器'] && companion['装备状态']['护甲'], 'opening companion receives actual equipment fields');
+  assert.ok(skilled.races.includes(companion['种族']));
+  const companionArmor = companion['装备状态']['护甲'];
+  for (const slot of Object.keys(skilled.gearPools)) {
+    const rec = D.getArmor(companionArmor[slot]);
+    assert.ok(rec && allowedIds(skilled, slot).has(rec.id), 'companion armor comes from its supplied local pool: ' + slot + ' → ' + companionArmor[slot]);
+    if (rec.grade === 'Shoddy' || rec.grade === 'Standard') assert.strictEqual(rec.grade, 'Shoddy', '0.5 roll keeps companion graded armor at Shoddy');
+  }
+  const companionWeapon = D.getWeapon(companion['装备状态']['武器']['主武器']);
+  assert.ok(companionWeapon && companionWeapon.missing === false && companionWeapon.slug === 'ringed-sabre' && w.KenshiLocale.manufacturerLabel(companionWeapon.manufacturer) === '古人', 'companion weapon is a real Ancient ringed sabre record');
+  assert.deepStrictEqual(Array.from(companion['物品栏']).sort(), ['夹板包:1', '标准急救包:1'].sort());
+  const ensuredHunter = w.KenshiCombatNpc.ensureRelationProfiles(hunterState);
+  const companionProfile = ensuredHunter['人际关系'][0]['战斗档案'];
+  assert.strictEqual(companionProfile.race, companion['种族'], 'template/heuristic profile uses the relationship race selected at opening');
+  assert.strictEqual(D.getWeapon(companionProfile.weapon).id, companionWeapon.id, 'opening equipment feeds the stored combat profile');
+  assert.deepStrictEqual(Array.from(companionProfile.armors).sort(), Object.values(companionArmor).sort(), 'opening armor feeds the stored combat profile');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(companionProfile.inventory)), { '标准急救包': 1, '夹板包': 1 }, 'opening items are persisted on the profile');
+  const companionAsAlly = w.KenshiCombatNpc.companionFromRelation(companion, { relationIndex: 0, playerRace: '绿原之子' });
+  assert.strictEqual(companionAsAlly.race, companion['种族'], 'player race must not overwrite an explicit companion race');
+  assert.strictEqual(D.getWeapon(companionAsAlly.weapon).id, companionWeapon.id);
+  // Every graded companion piece also gets its own 5% Shoddy -> Standard roll.
+  w.Math.random = () => 0.01;
+  const upgradedCompanion = w.ST.varMgr.buildInitialForOpening(byId('cannibal_hunter'), { name: '测试者', gender: '男', race: '绿原之子', age: 24 })['人际关系'][0];
+  for (const [slot, name] of Object.entries(upgradedCompanion['装备状态']['护甲'])) {
+    const rec = D.getArmor(name);
+    assert.ok(rec && rec.grade !== 'Shoddy', 'companion upgrade roll leaves no Shoddy graded piece: ' + slot + ' → ' + name);
+  }
+  assert.ok(Object.values(upgradedCompanion['装备状态']['护甲']).some(name => D.getArmor(name).grade === 'Standard'), 'companion has upgraded graded armor at 1% roll');
   w.Math.random = originalRandom;
 
   // 3. Random-default-name openings prefill an unmodified name field; fixed-name starts leave it empty.

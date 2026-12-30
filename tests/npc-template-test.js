@@ -17,12 +17,12 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const BASE_ATTRS = ['力量', '敏捷', '韧性', '感知', '智力', '魅力'];
 const detailSkills = S.ALL_SKILLS.filter(k => BASE_ATTRS.indexOf(k) === -1);
 
-assert.strictEqual(T.VERSION, 'npc-templates-0.1-wiki-ranges');
+assert.strictEqual(T.VERSION, 'npc-templates-0.2-worldbook-expanded');
 assert.strictEqual(T.COMMIT, '83abc179fafa63b826d7f2662c4a18a134a9e6c1');
-assert.strictEqual(T.TEMPLATES.length, 8);
-assert.deepStrictEqual(T.allIds().sort(), ['cannibal_hunter','cannibal_hunter_captain','droneguard','dust_bandit','empire_recruit','hungry_bandit','hungry_bandit_leader','slave_hunter'].sort());
+assert.strictEqual(T.TEMPLATES.length, 10);
+assert.deepStrictEqual(T.allIds().sort(), ['cannibal_hunter','cannibal_hunter_captain','droneguard','dust_bandit','empire_recruit','hungry_bandit','hungry_bandit_leader','slave_hunter','drifter','bar_bounty_hunter'].sort());
 assert.strictEqual(N.NPC_TEMPLATES, T.TEMPLATES, 'CombatNpc exposes the same registry');
-assert.ok(T.listForPrompt().includes('cannibal_hunter=食人族猎手') && T.listForPrompt().includes('droneguard=Droneguard 兵蜂守卫'));
+assert.ok(T.listForPrompt().includes('cannibal_hunter=食人族猎手') && T.listForPrompt().includes('droneguard=Droneguard 兵蜂守卫') && T.listForPrompt().includes('drifter=漂流者') && T.listForPrompt().includes('bar_bounty_hunter=酒吧赏金猎人'));
 
 // Source ranges and local gear IDs are present and valid. These are community-wiki ranges,
 // not invented numbers; unsupported gear must be explicitly listed rather than silently faked.
@@ -35,8 +35,12 @@ assert.deepStrictEqual(T.getTemplate('droneguard').skills['近战攻击'], [44.4
 assert.strictEqual(T.getTemplate('empire_recruit').threat, 1);
 assert.strictEqual(T.getTemplate('cannibal_hunter').threat, 3);
 for (const t of T.TEMPLATES) {
-  assert.ok(t.source.page.includes(T.COMMIT) && t.source.page.endsWith('/' + t.id.replace(/_/g, '-') + '.md') || t.source.page.includes('cannibal-hunter'), 'pinned wiki source '+t.id);
-  assert.ok(t.source.revision && t.source.title, 'source title/revision '+t.id);
+  if (t.source.kind === 'local-worldbook') {
+    assert.ok(t.source.page.includes('#entry-') && t.source.title && t.source.version, 'local worldbook provenance '+t.id);
+  } else {
+    assert.ok(t.source.page.includes(T.COMMIT) && t.source.page.endsWith('/' + t.id.replace(/_/g, '-') + '.md') || t.source.page.includes('cannibal-hunter'), 'pinned wiki source '+t.id);
+    assert.ok(t.source.revision && t.source.title, 'source title/revision '+t.id);
+  }
   assert.deepStrictEqual(t.derivedAttributes, ['智力', '魅力']);
   assert.strictEqual(Object.keys(t.attributes).length, 4, 'wiki primary attrs: 4 '+t.id);
   assert.strictEqual(Object.keys(t.skills).length, 29, 'all non-attribute skill ranges present '+t.id);
@@ -127,6 +131,6 @@ assert.ok(css.includes('.npc-profile-source') && css.includes('.npc-profile-prov
 assert.ok(index.indexOf('js/kenshi-npc-templates.js') < index.indexOf('js/kenshi-combat-npc.js') && index.indexOf('js/kenshi-npc-templates.js') < index.indexOf('js/app.js') && index.indexOf('js/kenshi-npc-roles.js') < index.indexOf('js/kenshi-merchants.js') && index.indexOf('js/kenshi-npc-roles.js') < index.indexOf('js/kenshi-combat-npc.js'));
 assert.ok(!app.includes('Templates.resolve(relation)') && N.ensureRelationProfiles, 'registry resolution lives in NPC module (sanity)');
 console.log('NPC TEMPLATE MATCHING MVP TESTS PASSED!');
-console.log(' - 8 wiki-sourced templates: cannibal hunter/captain, hungry bandit/leader, empire recruit, dust bandit, slave hunter, droneguard');
+console.log(' - 10 templates: 8 wiki-sourced plus Drifter and Bar Bounty Hunter from the user-supplied detailed worldbook');
 console.log(' - explicit NPC原型 + conservative name/role fallback; AI never authors stats/gear; missing local gear variants disclosed');
 console.log(' - deterministic ranged rolls valid; old profiles only legacy-tagged and never rerolled; new template profiles coexist; provenance visible in UI/prompt');

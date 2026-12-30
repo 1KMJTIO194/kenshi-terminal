@@ -204,6 +204,15 @@
   /** New-relation MVP: stats/ranges and gear come only from the local wiki-source registry. */
   function profileFromTemplate(relation, template, seed, index) {
     var rng = rngFor(seed);
+    var race = Array.isArray(template.races) && template.races.length
+      ? template.races[Math.floor(rng.next() * template.races.length) % template.races.length]
+      : template.race;
+    if (relation && Data.RACES[relation['种族']]) race = relation['种族'];
+    if (!Data.RACES[race]) race = template.race;
+    var rolledGender = '';
+    if (Number.isFinite(Number(template.genderChanceFemale))) {
+      rolledGender = rng.next() < clamp(Number(template.genderChanceFemale), 0, 1) ? '女' : '男';
+    }
     var attrs = {}, skillBase = {};
     BASE_ATTRIBUTES.forEach(function(k) {
       // The wiki tables list the four primary combat attributes; intelligence/charisma use a
@@ -213,24 +222,35 @@
     DETAIL_SKILLS.forEach(function(k) { if (template.skills[k]) skillBase[k] = rollTemplateRange(rng, template.skills[k]); });
     var weaponId = template.gear.weapons[Math.floor(rng.next() * template.gear.weapons.length) % template.gear.weapons.length];
     var armors = [];
-    template.gear.armor.forEach(function(options) {
+    var armorBasePools = Array.isArray(template.gear.armorBase) ? template.gear.armorBase : template.gear.armor;
+    var armorQuality = template.gear.armorQuality;
+    armorBasePools.forEach(function(options) {
       var id = options[Math.floor(rng.next() * options.length) % options.length];
       var item = Data.getArmor(id);
-      if (item) armors.push(armorName(id));
+      if (!item) return;
+      if (armorQuality && item.gradeIndex !== null && item.gradeIndex !== undefined) {
+        var targetGrade = armorQuality.base;
+        if (rng.next() < numeric(armorQuality.upgradeChance, 0)) targetGrade = armorQuality.upgrade;
+        var upgraded = Data.getArmor(String(id).split('--')[0] + '--' + targetGrade);
+        if (upgraded) item = upgraded;
+      }
+      armors.push(armorName(item.id));
     });
     var weapon = weaponName(weaponId);
     var skills = completeSkills(skillBase, attrs, template.id, weaponId);
     var relType = clip(relation['关系类型'], 16) || '陌生人';
     var desc = String(relation['描述'] || '');
     var def = {
-      id: 'npc-' + seed.toString(36), name: clip(relation['姓名'], 30), title: relType, race: template.race,
+      id: 'npc-' + seed.toString(36), name: clip(relation['姓名'], 30), title: relType, race: race,
       threat: template.threat, difficultyLabel: TIER_LABEL[template.threat], weapon: weapon, armors: armors,
       attributes: attrs, skills: skills, ai: { aim: 'random', heavyChance: template.threat === 1 ? 0.12 : (template.threat === 2 ? 0.18 : 0.22) },
+      gender: rolledGender, inventory: clone(template.inventory || {}),
       profileVersion: 2, description: clip('人际档案中的' + relType + '。' + (desc || '你在废土结识的人物。'), 240),
       generated: false, generatedBy: 'relation-profile', relationIndex: index, archetypeTitle: template.title,
       generatorSeed: seed, templateId: template.id, templateTitle: template.title, templateVersion: Templates.VERSION,
       profileSource: 'wiki-archetype-template'
     };
+    applyRelationEquipment(def, relation);
     return def;
   }
 
@@ -278,6 +298,8 @@
   }
 
   function inferRelationRace(relation, fallback) {
+    var explicitRace = relation && relation['种族'];
+    if (Data.RACES[explicitRace]) return explicitRace;
     var text = String(relation && relation['姓名'] || '') + ' ' + String(relation && relation['描述'] || '');
     if (/骨人|骷髅|skeleton|MK[-\s]?\d/i.test(text)) return '骨人';
     if (/蜂巢|蜂族/.test(text)) return /王子/.test(text) ? '蜂巢族王子' : (/兵蜂/.test(text) ? '蜂巢族兵蜂' : '蜂巢族工蜂');
@@ -387,6 +409,10 @@
     def.profileSource = 'local-estimated';
     def.templateResolution = templateMatch.via;
     if (templateMatch.warning) def.templateWarning = templateMatch.warning;
+    applyRelationEquipment(def, relation);
+    var carriedWeapon = Data.getWeapon(def.weapon);
+    if (carriedWeapon && carriedWeapon.slug && Skills) def.weaponSkillName = Skills.weaponSkillForSlug(carriedWeapon.slug);
+    else if (carriedWeapon && carriedWeapon.id === 'unarmed') def.weaponSkillName = '武术';
     applyRelationVitals(def, relation);
     return def;
   }
@@ -396,7 +422,48 @@
     var hunger = Number(relation && relation['饱食']);
     def.health = Number.isFinite(health) ? Math.max(0, Math.min(100, health)) : 100;
     def.hunger = Number.isFinite(hunger) ? Math.max(0, Math.min(250, hunger)) : 250;
-    def.gender = relation && relation['性别'] ? String(relation['性别']) : '';
+    if (relation && relation['性别']) def.gender = String(relation['性别']);
+    else if (!def.gender) def.gender = '';
+    return def;
+  }
+
+  /** Starting/companion gear can be stored directly on a relationship; use it when building its profile. */
+  function relationInventory(relation) {
+    var list = relation && relation['物品栏'];
+    if (!Array.isArray(list)) return null;
+    var counts = {};
+    list.forEach(function(entry) {
+      var name = '', qty = 1;
+      if (typeof entry === 'string') {
+        var match = entry.match(/^(.*?)[:：]\s*(\d+)\s*$/);
+        if (match) { name = match[1].trim(); qty = Number(match[2]); }
+        else name = entry.trim();
+      } else if (entry && typeof entry === 'object') {
+        name = String(entry['名称'] || entry.name || '').trim();
+        qty = Number(entry['数量'] !== undefined ? entry['数量'] : entry.qty);
+      }
+      if (!name || !Number.isFinite(qty) || qty <= 0) return;
+      counts[name] = (counts[name] || 0) + qty;
+    });
+    return counts;
+  }
+  function applyRelationEquipment(def, relation) {
+    if (!def || !relation || typeof relation !== 'object') return def;
+    var equipment = relation['装备状态'];
+    if (equipment && typeof equipment === 'object') {
+      var weapons = equipment['武器'] || {};
+      var weaponId = weapons['当前使用'] || weapons['主武器'];
+      var weapon = weaponId ? Data.getWeapon(weaponId) : null;
+      if (weapon && !weapon.missing) def.weapon = Locale ? Locale.weaponName(weapon) : weapon.name;
+      var armor = equipment['护甲'] || {}, names = [];
+      (Data.ARMOR_SLOTS || ['头盔', '铠甲', '裤子', '衬衫', '鞋子']).forEach(function(slot) {
+        var name = armor[slot];
+        if (name && !/^无/.test(name) && Data.hasArmor(name)) names.push(name);
+      });
+      if (names.length) def.armors = names;
+    }
+    var inventory = relationInventory(relation);
+    if (inventory) def.inventory = inventory;
     return def;
   }
 
@@ -421,6 +488,7 @@
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
       else { classifyProfileSource(upgraded, r); r['战斗档案'] = upgraded; r['战斗档案'].relationIndex = i; r['战斗档案'].generated = false; }
       if (hubBartender && r['战斗档案']) applyRelationVitals(r['战斗档案'], r);
+      if (!r['性别'] && r['战斗档案'] && /^(男|女)$/.test(String(r['战斗档案'].gender || ''))) r['性别'] = r['战斗档案'].gender;
       ensureRelationGender(r, r['战斗档案'] && r['战斗档案'].race);
       if (r['战斗档案']) r['战斗档案'].gender = r['性别'];
     });
@@ -438,7 +506,6 @@
     def.id = 'ally-' + index + '-' + def.generatorSeed.toString(36);
     def.name = clip(relation['姓名'], 30);
     def.title = '助战 · ' + relType;
-    if (options.playerRace && Data.RACES[options.playerRace]) def.race = options.playerRace;
     def.description = '来自当前人际关系的助战同伴。' + (clip(desc, 180) || '与你并肩作战的可靠搭档。');
     def.generatedBy = 'companion';
     def.generated = false;

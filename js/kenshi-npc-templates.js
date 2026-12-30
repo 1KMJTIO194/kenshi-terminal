@@ -13,7 +13,7 @@
   else root.KenshiNpcTemplates = factory();
 })(typeof self !== 'undefined' ? self : this, function() {
   'use strict';
-  var VERSION = 'npc-templates-0.1-wiki-ranges';
+  var VERSION = 'npc-templates-0.2-worldbook-expanded';
   var COMMIT = '83abc179fafa63b826d7f2662c4a18a134a9e6c1';
   var TEMPLATES = [
   {
@@ -1460,6 +1460,605 @@
     "mappedVariants": [
       "Armoured Rags (colored) → local Armoured Rags",
       "Armoured Rag Skirt (colored) → local Armoured Rag Skirt"
+    ]
+  },
+  {
+    "id": "drifter",
+    "title": "漂流者",
+    "aliases": [
+      "漂流者",
+      "drifter"
+    ],
+    "races": [
+      "绿原之子",
+      "焦土之子",
+      "沙克族",
+      "蜂巢族王子",
+      "蜂巢族兵蜂",
+      "蜂巢族工蜂",
+      "骨人"
+    ],
+    "unsupportedRaces": [
+      "P4单体"
+    ],
+    "threat": 3,
+    "source": {
+      "kind": "local-worldbook",
+      "page": "js/kenshi-lorebook-rolebook.js#entry-1165",
+      "title": "角色 - 漂流者（Drifter）",
+      "entryId": 1165,
+      "version": "user-detailed-v13-npc-combat-templates"
+    },
+    "fcsType": "OT_ADVENTURER",
+    "genderChanceFemale": 0.5,
+    "factions": [
+      "漂流者",
+      "科技猎手",
+      "蒙格勒",
+      "浪忍团",
+      "圣国逃犯",
+      "流浪者",
+      "联合城",
+      "帝国平民",
+      "反蓄奴者",
+      "雇佣兵行会"
+    ],
+    "attributes": {
+      "力量": [
+        28,
+        68
+      ],
+      "韧性": [
+        28,
+        68
+      ],
+      "敏捷": [
+        28,
+        68
+      ],
+      "感知": [
+        20,
+        60
+      ]
+    },
+    "skills": {
+      "武士刀": [
+        28,
+        68
+      ],
+      "军刀": [
+        28,
+        68
+      ],
+      "砍刀": [
+        28,
+        68
+      ],
+      "重型武器": [
+        28,
+        68
+      ],
+      "钝器": [
+        28,
+        68
+      ],
+      "长柄刀": [
+        28,
+        68
+      ],
+      "近战攻击": [
+        28,
+        68
+      ],
+      "近战防御": [
+        28,
+        68
+      ],
+      "躲闪": [
+        -15.2,
+        24.8
+      ],
+      "武术": [
+        -15.2,
+        24.8
+      ],
+      "炮塔": [
+        20,
+        60
+      ],
+      "十字弩": [
+        20,
+        60
+      ],
+      "精准射击": [
+        20,
+        60
+      ],
+      "潜行": [
+        -19,
+        21
+      ],
+      "开锁": [
+        -19,
+        21
+      ],
+      "偷窃": [
+        -19,
+        21
+      ],
+      "暗杀": [
+        24,
+        24
+      ],
+      "奔跑": [
+        28,
+        68
+      ],
+      "游泳": [
+        28,
+        68
+      ],
+      "战地医生": [
+        28,
+        68
+      ],
+      "工程师": [
+        -19,
+        21
+      ],
+      "机器人学": [
+        -19,
+        21
+      ],
+      "科学": [
+        1,
+        1
+      ],
+      "武器工匠": [
+        -19,
+        21
+      ],
+      "盔甲工匠": [
+        -19,
+        21
+      ],
+      "十字弩工匠": [
+        1,
+        1
+      ],
+      "劳动": [
+        1,
+        1
+      ],
+      "耕作": [
+        1,
+        1
+      ],
+      "烹饪": [
+        1,
+        1
+      ]
+    },
+    "gear": {
+      "armor": [
+        [
+          "straw-hat",
+          "rattan-hat--standard",
+          "rattan-hat--high",
+          "armoured-hood--standard",
+          "armoured-hood--high",
+          "wool-hat",
+          "cap",
+          "turban--standard",
+          "turban--high",
+          "tagelmust--standard",
+          "tagelmust--high",
+          "ninja-mask--standard",
+          "ninja-mask--high",
+          "bandana--standard",
+          "bandana--high",
+          "side-angle-hachigane--standard",
+          "side-angle-hachigane--high",
+          "hachigane--standard",
+          "hachigane--high",
+          "iron-hat--standard",
+          "iron-hat--high",
+          "tricorn-hat--standard",
+          "tricorn-hat--high",
+          "square-goggles"
+        ],
+        [
+          "leather-vest--standard",
+          "leather-vest--high"
+        ],
+        [
+          "mercenary-plate--standard",
+          "mercenary-plate--high",
+          "assassins-rags--standard",
+          "assassins-rags--high",
+          "heart-protector--standard",
+          "heart-protector--high",
+          "traders-leathers--standard",
+          "traders-leathers--high",
+          "mercenary-leather-armour--standard",
+          "mercenary-leather-armour--high",
+          "armoured-rags--standard",
+          "armoured-rags--high",
+          "sleeveless-longcoat--standard",
+          "sleeveless-longcoat--high",
+          "longcoat--standard",
+          "longcoat--high"
+        ],
+        [
+          "cargopants",
+          "halfpants-ragged",
+          "samurai-clothpants--standard",
+          "samurai-clothpants--high",
+          "ninja-pants",
+          "stout-hessian-uniform"
+        ],
+        [
+          "samurai-boots--standard",
+          "samurai-boots--high",
+          "wooden-sandals",
+          "plated-longboots--standard",
+          "plated-longboots--high"
+        ]
+      ],
+      "armorBase": [
+        [
+          "straw-hat",
+          "rattan-hat--prototype",
+          "armoured-hood--prototype",
+          "wool-hat",
+          "cap",
+          "turban--prototype",
+          "tagelmust--prototype",
+          "ninja-mask--prototype",
+          "bandana--prototype",
+          "side-angle-hachigane--prototype",
+          "hachigane--prototype",
+          "iron-hat--prototype",
+          "tricorn-hat--prototype",
+          "square-goggles"
+        ],
+        [
+          "leather-vest--prototype"
+        ],
+        [
+          "mercenary-plate--prototype",
+          "assassins-rags--prototype",
+          "heart-protector--prototype",
+          "traders-leathers--prototype",
+          "mercenary-leather-armour--prototype",
+          "armoured-rags--prototype",
+          "sleeveless-longcoat--prototype",
+          "longcoat--prototype"
+        ],
+        [
+          "cargopants",
+          "halfpants-ragged",
+          "samurai-clothpants--prototype",
+          "ninja-pants",
+          "stout-hessian-uniform"
+        ],
+        [
+          "samurai-boots--prototype",
+          "wooden-sandals",
+          "plated-longboots--prototype"
+        ]
+      ],
+      "armorQuality": {
+        "base": "standard",
+        "upgrade": "high",
+        "upgradeChance": 0.08
+      },
+      "weapons": [
+        "katana--catun-no-1",
+        "katana--catun-no-2",
+        "katana--catun-no-3"
+      ]
+    },
+    "inventory": {
+      "标准急救包": 1
+    },
+    "rangedGear": [
+      {
+        "name": "Ranger",
+        "nameZh": "射弩",
+        "chance": 0.25
+      },
+      {
+        "name": "Toothpick",
+        "nameZh": "牙签弩",
+        "chance": 0.04
+      }
+    ],
+    "bounty": {
+      "faction": "联合城",
+      "chance": 0.04,
+      "min": 2000,
+      "max": 4000
+    },
+    "gradeAssumption": "护甲以[标准]为基准，8%概率升为[高]（本地按每个有品级护甲槽逐件判定；原资料未给出各槽独立概率，属适配）。武器制造者为开顿废品大师，本地在开顿废品大师1/2/3型之间等概率选取，不代表原版精确档位分布。",
+    "unmappedWikiGear": [
+      "Ranger（射弩，25%；远程战斗未接入，不放入近战武器池）",
+      "Tooth Pick（牙签弩，4%；远程战斗未接入，不放入近战武器池）"
+    ],
+    "mappedVariants": [
+      "漂流者角色资料来自用户补充世界书条目1165，不是按在线Wiki页面推断"
+    ],
+    "derivedAttributes": [
+      "智力",
+      "魅力"
+    ],
+    "localBoundaries": [
+      "P4单体无本地种族数据，不生成",
+      "4%联合城悬赏未自动写入角色信息",
+      "NPC战斗中升级、NPC购物与酒吧小队雇佣未模拟",
+      "五件套护甲槽为本地装备池；无品级衣物沿用原记录"
+    ]
+  },
+  {
+    "id": "bar_bounty_hunter",
+    "title": "酒吧赏金猎人",
+    "aliases": [
+      "酒吧赏金猎人",
+      "酒馆赏金猎人",
+      "bar bounty hunter",
+      "bar_bounty_hunter"
+    ],
+    "races": [
+      "绿原之子",
+      "焦土之子",
+      "沙克族",
+      "蜂巢族王子",
+      "蜂巢族兵蜂",
+      "蜂巢族工蜂",
+      "骨人"
+    ],
+    "unsupportedRaces": [
+      "P4单体"
+    ],
+    "threat": 2,
+    "source": {
+      "kind": "local-worldbook",
+      "page": "js/kenshi-lorebook-rolebook.js#entry-1166",
+      "title": "角色 - 酒吧赏金猎人（Bar bounty hunter）",
+      "entryId": 1166,
+      "version": "user-detailed-v13-npc-combat-templates"
+    },
+    "fcsType": "OT_ADVENTURER",
+    "genderChanceFemale": 0.65,
+    "factions": [
+      "漂流者"
+    ],
+    "spawnLocations": [
+      "叛军基地",
+      "枢纽城",
+      "中继站"
+    ],
+    "attributes": {
+      "力量": [
+        11,
+        19
+      ],
+      "韧性": [
+        11,
+        19
+      ],
+      "敏捷": [
+        11,
+        19
+      ],
+      "感知": [
+        -3,
+        5
+      ]
+    },
+    "skills": {
+      "武士刀": [
+        11,
+        19
+      ],
+      "军刀": [
+        11,
+        19
+      ],
+      "砍刀": [
+        11,
+        19
+      ],
+      "重型武器": [
+        11,
+        19
+      ],
+      "钝器": [
+        11,
+        19
+      ],
+      "长柄刀": [
+        11,
+        19
+      ],
+      "近战攻击": [
+        11,
+        19
+      ],
+      "近战防御": [
+        11,
+        19
+      ],
+      "躲闪": [
+        -2.5,
+        5.5
+      ],
+      "武术": [
+        -2.5,
+        5.5
+      ],
+      "炮塔": [
+        11,
+        19
+      ],
+      "十字弩": [
+        -3,
+        5
+      ],
+      "精准射击": [
+        11,
+        19
+      ],
+      "潜行": [
+        -3,
+        5
+      ],
+      "开锁": [
+        -3,
+        5
+      ],
+      "偷窃": [
+        -3,
+        5
+      ],
+      "暗杀": [
+        7.5,
+        7.5
+      ],
+      "奔跑": [
+        11,
+        19
+      ],
+      "游泳": [
+        11,
+        19
+      ],
+      "战地医生": [
+        11,
+        19
+      ],
+      "工程师": [
+        -3,
+        5
+      ],
+      "机器人学": [
+        -3,
+        5
+      ],
+      "科学": [
+        1.2,
+        1.2
+      ],
+      "武器工匠": [
+        -3,
+        5
+      ],
+      "盔甲工匠": [
+        -3,
+        5
+      ],
+      "十字弩工匠": [
+        1,
+        1
+      ],
+      "劳动": [
+        1,
+        1
+      ],
+      "耕作": [
+        1.2,
+        1.2
+      ],
+      "烹饪": [
+        1.2,
+        1.2
+      ]
+    },
+    "gear": {
+      "armor": [
+        [
+          "straw-hat"
+        ],
+        [
+          "leather-shirt--high",
+          "leather-shirt--specialist",
+          "turtleneck",
+          "chain-shirt--high",
+          "chain-shirt--specialist",
+          "leather-vest--high",
+          "leather-vest--specialist"
+        ],
+        [
+          "sleeveless-longcoat--high",
+          "sleeveless-longcoat--specialist",
+          "dustcoat--high",
+          "dustcoat--specialist",
+          "longcoat--high",
+          "longcoat--specialist"
+        ],
+        [
+          "halfpants-ragged",
+          "samurai-clothpants--high",
+          "samurai-clothpants--specialist"
+        ],
+        [
+          "wooden-sandals",
+          "samurai-boots--high",
+          "samurai-boots--specialist"
+        ]
+      ],
+      "armorBase": [
+        [
+          "straw-hat"
+        ],
+        [
+          "leather-shirt--prototype",
+          "turtleneck",
+          "chain-shirt--prototype",
+          "leather-vest--prototype"
+        ],
+        [
+          "sleeveless-longcoat--prototype",
+          "dustcoat--prototype",
+          "longcoat--prototype"
+        ],
+        [
+          "halfpants-ragged",
+          "samurai-clothpants--prototype"
+        ],
+        [
+          "wooden-sandals",
+          "samurai-boots--prototype"
+        ]
+      ],
+      "armorQuality": {
+        "base": "high",
+        "upgrade": "specialist",
+        "upgradeChance": 0.05
+      },
+      "weapons": [
+        "katana--mid-grade-salvage",
+        "katana--old-refitted-blade",
+        "katana--refitted-blade"
+      ]
+    },
+    "inventory": {
+      "标准急救包": 2
+    },
+    "gradeAssumption": "护甲以[高]为基准，5%概率升为[专家]（本地按每个有品级护甲槽逐件判定；原资料未给出各槽独立概率，属适配）。武器制造者为古人，本地在古人的中级救助/旧改装刀/改装刀之间等概率选取，不代表原版精确档位分布。",
+    "unmappedWikiGear": [],
+    "mappedVariants": [
+      "酒吧赏金猎人角色资料来自用户补充世界书条目1166，不是按在线Wiki页面推断"
+    ],
+    "derivedAttributes": [
+      "智力",
+      "魅力"
+    ],
+    "localBoundaries": [
+      "P4单体无本地种族数据，不生成",
+      "65%女性只在本模板首次生成角色档案时使用；有明示性别则优先明示",
+      "NPC战斗中升级、酒吧小队编制与城镇自动生成未模拟",
+      "五件套护甲槽为本地装备池；无品级衣物沿用原记录"
     ]
   }
 ];

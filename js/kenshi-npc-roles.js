@@ -17,7 +17,7 @@
   else root.KenshiNpcRoles = factory(root.KenshiNpcTemplates);
 })(typeof self !== 'undefined' ? self : this, function(Templates) {
   'use strict';
-  var VERSION = 'npc-roles-0.1';
+  var VERSION = 'npc-roles-0.2';
   var TYPES = {};
   function add(def) { TYPES[def.id] = def; return def; }
 
@@ -43,7 +43,7 @@
   add({ id: 'other', label: '未分类', category: 'unknown', aliases: [] });
 
   // ——— Combat unit templates use the exact same ids as KenshiNpcTemplates. ———
-  var COMBAT_FACTION = { cannibal_hunter:'食人族猎手', cannibal_hunter_captain:'食人族猎手', hungry_bandit:'饥饿土匪', hungry_bandit_leader:'饥饿土匪', dust_bandit:'沙尘土匪', slave_hunter:'奴隶猎人', empire_recruit:'联合城', droneguard:'南部蜂巢' };
+  var COMBAT_FACTION = { cannibal_hunter:'食人族猎手', cannibal_hunter_captain:'食人族猎手', hungry_bandit:'饥饿土匪', hungry_bandit_leader:'饥饿土匪', dust_bandit:'沙尘土匪', slave_hunter:'奴隶猎人', empire_recruit:'联合城', droneguard:'南部蜂巢', drifter:'科技猎手', bar_bounty_hunter:'漂流者' };
   if (Templates && Array.isArray(Templates.TEMPLATES)) Templates.TEMPLATES.forEach(function(t) {
     add({ id: t.id, label: t.title, category: 'combat', combatTemplateId: t.id, defaultFaction: COMBAT_FACTION[t.id] || '', aliases: t.aliases.slice() });
   });

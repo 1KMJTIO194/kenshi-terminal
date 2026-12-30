@@ -1533,6 +1533,17 @@
     var profile = openingPlayerProfile(opening); if (!profile || !profile.randomName) return '';
     return randomGeneratedNameFor(race, profile.title);
   }
+  /** Resolve a start profile's base weapon + maker label to one of the local graded records. */
+  function pickOpeningWeaponCandidate(weaponBase, makerLabel) {
+    if (!window.KenshiCombatData || !window.KenshiLocale) return null;
+    var D = window.KenshiCombatData, base = D.getWeapon(weaponBase);
+    if (!base || base.missing || !base.slug) return null;
+    var candidates = Object.keys(D.WEAPONS).map(function(id) { return D.WEAPONS[id]; }).filter(function(w) {
+      return w.slug === base.slug && (!makerLabel || window.KenshiLocale.manufacturerLabel(w.manufacturer) === makerLabel);
+    });
+    if (!candidates.length) return null;
+    return candidates[Math.floor(Math.random() * candidates.length) % candidates.length];
+  }
   /** Additional starting characters (currently the cannibal-hunter companion) get a random name/race. */
   function applyOpeningCompanionRolls(state, opening) {
     var profiles = opening && Array.isArray(opening.startProfiles) ? opening.startProfiles : [];
@@ -1545,6 +1556,39 @@
         if (profile.randomName) rel['姓名'] = randomGeneratedNameFor(race, profile.title);
       } else if (profile.randomName) rel['姓名'] = randomGeneratedNameFor(rel['种族'], profile.title);
       rel['身份'] = profile.title || rel['身份'];
+      // Opening companions use the same structured start profile as the player. Persist their
+      // actual weapon, armor rolls and medical supplies on the relationship so the NPC profile
+      // bridge can use them, rather than leaving the gear as narrative-only data.
+      var equipment = { '武器': {}, '护甲': {} };
+      var weapon = pickOpeningWeaponCandidate(profile.weapon, profile.manufacturer);
+      if (weapon) {
+        equipment['武器']['主武器'] = window.KenshiLocale.weaponName(weapon);
+        equipment['武器']['当前使用'] = window.KenshiLocale.weaponName(weapon);
+      }
+      var pools = profile.gearPools && typeof profile.gearPools === 'object' ? profile.gearPools : {};
+      var baseQuality = profile.armorQuality && profile.armorQuality.base ? profile.armorQuality.base : '';
+      var upgradeChance = profile.armorQuality ? Number(profile.armorQuality.upgradeChance) || 0 : 0;
+      Object.keys(pools).forEach(function(slot) {
+        var names = Array.isArray(pools[slot]) ? pools[slot] : [], candidates = [];
+        names.forEach(function(name) {
+          var rec = pickOpeningArmorCandidate(name, baseQuality);
+          if (rec && rec.equipSlot === slot && !candidates.some(function(c) { return c.id === rec.id; })) candidates.push(rec);
+        });
+        if (!candidates.length) return;
+        var chosen = candidates[Math.floor(Math.random() * candidates.length) % candidates.length];
+        if (chosen.grade === 'Shoddy' && Math.random() < upgradeChance) {
+          var upgraded = window.KenshiCombatData.getArmor(String(chosen.id).split('--')[0] + '--standard');
+          if (upgraded && upgraded.equipSlot === slot) chosen = upgraded;
+        }
+        equipment['护甲'][slot] = window.KenshiLocale.armorName(chosen);
+      });
+      if (Object.keys(equipment['武器']).length || Object.keys(equipment['护甲']).length) rel['装备状态'] = equipment;
+      if (profile.inventory && typeof profile.inventory === 'object') {
+        rel['物品栏'] = Object.keys(profile.inventory).map(function(name) {
+          var qty = Math.max(0, Math.floor(Number(profile.inventory[name]) || 0));
+          return qty > 0 ? name + ':' + qty : '';
+        }).filter(Boolean);
+      }
     }
     return state;
   }
@@ -1969,6 +2013,7 @@ function syncLastAssistantSnapshot(state) {
     var arm = equip['护甲'] || {};
     var effects = Array.isArray(s['当前状态效果']) ? s['当前状态效果'] : [];
     var isSkeleton = info['种族'] === '骨人';
+    var bloodStateLabel = vitals['失血状态'] || (window.KenshiBleeding && window.KenshiBleeding.bloodVolumeOf ? window.KenshiBleeding.bloodVolumeOf(s).status : '正常');
 
     if (meta) meta.textContent = (info['位置'] || '--') + ' · ' + (info['天气'] || '--');
 
@@ -2059,7 +2104,7 @@ function syncLastAssistantSnapshot(state) {
           '<div class="panel-card">' +
             '<div class="panel-title"><span>生命体征</span><span class="mono" style="font-size:0.78rem;color:var(--green);">' + esc(vitals['身体状态'] || '正常') + '</span></div>' +
             '<div class="bar-row"><span class="bar-label">健康</span><div class="bar-track"><div class="bar-fill hp" style="width:' + hp.pct + '%"></div><div class="bar-text">' + esc(hp.txt) + '</div></div></div>' +
-            '<div class="info-row"><span class="k">血容量</span><span class="v mono">' + esc(vitals['血容量'] || '100.0/100.0') + '</span></div>' +
+            '<div class="info-row"><span class="k">血容量</span><span class="v mono" title="无未处理流血时按本地规则缓慢恢复；≤0 进入失血昏迷，≤−上限为失血死亡">' + esc(vitals['血容量'] || '100.0/100.0') + (bloodStateLabel && bloodStateLabel !== '正常' ? ' · <span style="color:var(--red);">' + esc(bloodStateLabel) + '</span>' : '') + '</span></div>' +
             '<div class="bar-row"><span class="bar-label">饱食</span><div class="bar-track"><div class="bar-fill hunger" style="width:' + hunger.pct + '%"></div><div class="bar-text">' + esc(isSkeleton ? '无需进食（骨人不会饥饿）' : hunger.txt) + '</div></div></div>' +
             (isSkeleton ? '' : '<div class="info-row"><span class="k">营养状态</span><span class="v" style="color:' + (nutritionState === '正常' ? 'var(--green)' : (nutritionState === '营养不良' || nutritionState === '严重营养不良' ? 'var(--yellow)' : 'var(--red)')) + ';">' + esc(nutritionState) + '</span></div>') +
             '<div class="bar-row"><span class="bar-label">疲劳</span><div class="bar-track"><div class="bar-fill fatigue" style="width:' + fatigue.pct + '%"></div><div class="bar-text">' + esc(isSkeleton ? '不会疲劳（骨人）' : fatigue.txt) + '</div></div></div>' +
@@ -3027,11 +3072,15 @@ function syncLastAssistantSnapshot(state) {
     }).join('');
     var collapseLine = C.vitalCollapseThreshold(unit.attributes['韧性']);
     var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';
+    var stagger = unit.stagger || (C.ensureStagger ? C.ensureStagger(unit) : null);
+    var staggerLine = C.staggerThreshold ? C.staggerThreshold(unit.attributes['韧性']) : Math.round((Number(unit.attributes['韧性']) || 0) * 0.52 * 10000) / 10000;
+    var staggerHtml = '<div class="battle-collapse-line battle-stagger-line">失衡阈值 <b>' + esc(Math.round(staggerLine * 100) / 100) + '</b>（韧性×0.52）· 单次命中最终伤害达到阈值会使目标失去下一次行动；触发后 2 回合内免疫再次失衡' + (stagger && stagger.skipActions > 0 ? ' · <b>当前失衡：下一次行动将被跳过</b>' : '') + '。</div>';
     var injuryAdjust = window.KenshiInjury ? window.KenshiInjury.adjustmentMap(unit, unit.hunger) : {};
     var injuryNames = Object.keys(injuryAdjust).filter(function(n) { return ['力量', '敏捷', '感知', '近战攻击', '近战防御', '武术', '游泳'].indexOf(n) !== -1; });
     var injuryHtml = injuryNames.length ? '<div class="battle-injury-line">当前伤势减益（已计入上方有效属性/技能）：' + injuryNames.map(function(n) { return esc(n) + ' ×' + esc(Math.round(injuryAdjust[n] * 1000) / 1000); }).join(' · ') + '</div>' : '';
     var badges = '';
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
+    else if (stagger && stagger.skipActions > 0) badges += '<span class="battle-flag counter">失衡</span>';
     var gearHtml = isAnimalUnit
       ? '<div class="battle-gear"><div><span>天生武器</span><b>' + esc(weaponLabel) + '（本地天生武器公式）</b></div><div><span>武器制造者</span><b>' + esc(unit.animalWeaponMaker || '未知') + '</b></div></div><div class="battle-armor"><span>天然躯体</span>' + esc(armorLabel) + '</div>'
       : '<div class="battle-gear"><div><span>' + (generatedWeapon ? '武器 · 物品资料' : '武器 · 在线图鉴') + '</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div><div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + ' · 拳头保护 ' + fistProtection + '%</div>';
@@ -3042,6 +3091,7 @@ function syncLastAssistantSnapshot(state) {
       '<div class="battle-health"><span>综合生命状态</span><div class="battle-health-track"><div class="battle-health-fill" style="width:' + Math.max(0, Math.min(100, hp)).toFixed(1) + '%;"></div><b>' + hp.toFixed(0) + '%</b></div></div>' +
       '<div class="battle-limb-grid">' + limbs + '</div>' +
       collapseHtml +
+      staggerHtml +
       gearHtml +
       '<div class="battle-stat-line">力量 ' + esc(unit.attributes['力量']) + ' · 敏捷 ' + esc(unit.attributes['敏捷']) + ' · 韧性 ' + esc(unit.attributes['韧性']) + ' · 近战攻击 ' + esc(unit.skills['近战攻击']) + ' · 闪避 ' + esc(unit.skills['闪避']) + ' · 近战防御 ' + esc(unit.skills['近战防御']) + '</div>' +
       injuryHtml +

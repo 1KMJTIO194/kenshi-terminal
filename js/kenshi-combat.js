@@ -23,6 +23,7 @@
     damageBase: 24, damageScale: 34, damageSkill: 0.40, damageStrength: 0.30, powerMultiplier: 1.6, damageVariance: 0.2,
     rawMainBase: 20, rawMainScale: 0.4, rawSecondaryCutBase: 8, rawSecondaryCutScale: 0.46, rawSecondaryBluntScale: 0.5,
     toughnessResistSlope: 0.013, globalDamageMultiplier: 0.65,
+    staggerThresholdFactor: 0.52, staggerImmunityRounds: 2,
     defeatHealthPercent: 35
   };
 
@@ -80,6 +81,9 @@
   function normalizeWounds(raw, lostFallback) {
     var w = freshWounds(); if (raw && typeof raw === 'object') {
       ['cut', 'blunt', 'untyped', 'treated', 'stun', 'splint'].forEach(function(k) { w[k] = Math.max(0, Math.round(num(raw[k], 0) * 100) / 100); });
+      ['bleed', 'bleedFactor'].forEach(function(k) {
+        if (raw[k] !== undefined && Number.isFinite(Number(raw[k]))) w[k] = Math.max(0, Math.round(Number(raw[k]) * 10000) / 10000);
+      });
       w.treated = Math.min(w.treated, w.cut);
     }
     // Reconcile HP lost outside the typed ledger (legacy save or narrative edit) as untyped.
@@ -104,6 +108,13 @@
     var cutPart = total * cut / (cut + blunt);
     limb.wounds.cut = Math.round((limb.wounds.cut + cutPart) * 100) / 100;
     limb.wounds.blunt = Math.round((limb.wounds.blunt + total - cutPart) * 100) / 100;
+    if (cutPart > 0) {
+      // Bleeding is cut * 0.001 per second multiplied by the weapon's published bleed factor.
+      // Persist both the current rate and the factor so a save/load round-trip keeps the weapon effect.
+      var bleedFactor = result.bleedMultiplier === undefined ? 1 : clamp(num(result.bleedMultiplier, 1), 0, 10);
+      limb.wounds.bleedFactor = round4(bleedFactor);
+      limb.wounds.bleed = round4(Math.max(0, limb.wounds.cut - limb.wounds.treated) * 0.001 * bleedFactor);
+    }
   }
   function freshLimb(value, max, part, toughness) { return { value: value, max: max, status: getLimbStatus(value, max, part, toughness), wounds: freshWounds() }; }
 
@@ -187,6 +198,7 @@
       prostheticLimbs: state['装备状态'] && state['装备状态']['机械假肢'] && typeof state['装备状态']['机械假肢'] === 'object' ? clone(state['装备状态']['机械假肢']) : {}
     };
     prepareInjuryStats(playerUnit, Nutrition ? Nutrition.hungerOf(state) : 250);
+    resetStagger(playerUnit);
     return playerUnit;
   }
 
@@ -237,6 +249,7 @@
       prostheticLimbs: def.prostheticLimbs && typeof def.prostheticLimbs === 'object' ? clone(def.prostheticLimbs) : {}
     };
     prepareInjuryStats(enemyUnit, enemyHunger);
+    resetStagger(enemyUnit);
     return enemyUnit;
   }
 
@@ -269,6 +282,7 @@
     var player = unitFromState(playerState);
     if (isDefeated(player)) throw new Error('你当前已经倒下了，无法进入试炼场');
     if (playerState['生命状态'] && (playerState['生命状态']['营养状态'] === '饿死' || playerState['生命状态']['饿死'] === true)) throw new Error('你已因饥饿死亡，无法进入试炼场');
+    if (playerState['生命状态'] && (playerState['生命状态']['失血状态'] === '失血死亡' || playerState['生命状态']['失血状态'] === '失血昏迷')) throw new Error(playerState['生命状态']['失血状态'] + '，无法进入试炼场');
     var enemy = unitFromEnemy(enemyDef);
     var ally = opts.allyDef ? unitFromAllyDef(opts.allyDef) : null;
     var seed = num(opts.seed, (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) >>> 0;
@@ -296,6 +310,29 @@
   function weaponRecordOf(unit) {
     if (unit && unit.weaponRecord) return unit.weaponRecord;
     return Data.getWeapon(unit && unit.weaponName);
+  }
+  /** Published melee weapon bleed strings look like "1.20x"; unarmed/blank data keeps the old 1x rate. */
+  function weaponBleedMultiplier(weapon) {
+    if (!weapon || weapon.id === 'unarmed' || weapon.missing) return 1;
+    var match = String(weapon.bleed === undefined || weapon.bleed === null ? '' : weapon.bleed).match(/(\d+(?:\.\d+)?)\s*x?/i);
+    return match ? clamp(Number(match[1]), 0, 10) : 1;
+  }
+  /** Local balance rule: a single hit's final damage reaching Toughness * 0.52 staggers. */
+  function staggerThreshold(toughness) { return round4(Math.max(0, num(toughness, 1)) * TUNING.staggerThresholdFactor); }
+  function resetStagger(unit) {
+    if (!unit) return null;
+    unit.stagger = { threshold: staggerThreshold(unit.attributes && unit.attributes['韧性']), skipActions: 0, immuneUntilRound: 0, triggers: 0 };
+    return unit.stagger;
+  }
+  function ensureStagger(unit) {
+    if (!unit) return null;
+    if (!unit.stagger || typeof unit.stagger !== 'object') return resetStagger(unit);
+    var st = unit.stagger;
+    st.threshold = staggerThreshold(unit.attributes && unit.attributes['韧性']);
+    st.skipActions = Math.max(0, Math.floor(num(st.skipActions, 0)));
+    st.immuneUntilRound = Math.max(0, Math.floor(num(st.immuneUntilRound, 0)));
+    st.triggers = Math.max(0, Math.floor(num(st.triggers, 0)));
+    return st;
   }
   function syncInjuryStats(unit) {
     if (!Injury || !unit || !unit.preInjuryAttributes || !unit.preInjurySkills) return;
@@ -478,10 +515,12 @@
     var globalMultiplier = useOfficialMartial ? 1 : TUNING.globalDamageMultiplier;
     var damage = (afterArmor.cut + afterArmor.blunt) * toughnessFactor * globalMultiplier;
     damage = Math.max(1, Math.round(damage));
+    var bleedMultiplier = useOfficialMartial ? 1 : weaponBleedMultiplier(weapon);
     return {
       damage: damage, raw: rawCut + rawBlunt, rawCut: rawCut, rawBlunt: rawBlunt,
       armorCut: afterArmor.cut, armorBlunt: afterArmor.blunt, extraStun: afterArmor.extraStun,
       toughnessFactor: toughnessFactor, damageResistance: damageResistance, globalMultiplier: globalMultiplier,
+      bleedMultiplier: round4(bleedMultiplier),
       mitigation: 1 - (afterArmor.cut + afterArmor.blunt) / Math.max(0.0001, rawCut + rawBlunt), shares: shares, weapon: weapon, main: parts.main
     };
   }
@@ -605,6 +644,42 @@
     addLog(battle, actorId, power ? 'power' : 'attack', moveLead + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '），造成 ' + result.damage + ' 点伤害。' + displayPart(defender, part) + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, Object.assign({ part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id }, extraMove));
   }
 
+  /**
+   * Local turn-based stagger adaptation: the supplied threshold is Toughness * 0.52.
+   * A single landed hit whose final damage reaches that threshold makes the target lose its
+   * next action. A 2-round immunity window prevents stun-locking; this is not a frame-accurate
+   * reproduction of the original animation system.
+   */
+  function tryApplyStagger(battle, attackerId, defender, part, result) {
+    if (!battle || !defender || defender.defeated || defender.animal === true || !result || isDefeated(defender)) return null;
+    var state = ensureStagger(defender);
+    if (!state || state.skipActions > 0 || battle.round <= state.immuneUntilRound) return null;
+    if (num(result.damage, 0) < state.threshold) return null;
+    state.skipActions = 1;
+    state.triggers += 1;
+    state.lastTriggerRound = battle.round;
+    state.immuneUntilRound = battle.round + TUNING.staggerImmunityRounds;
+    var attacker = battle[attackerId];
+    var attackerLabel = attackerId === 'player' ? '你' : (attacker && attacker.name ? attacker.name : '对手');
+    var targetLabel = defender.id === 'player' ? '你' : defender.name;
+    addLog(battle, 'system', 'stagger',
+      attackerLabel + '的攻击令' + targetLabel + '失衡：单次最终伤害 ' + result.damage + ' ≥ 失衡阈值 ' + state.threshold +
+      '（韧性×0.52）。' + targetLabel + '将失去下一次行动；触发后 ' + TUNING.staggerImmunityRounds + ' 回合内不会再次失衡。',
+      { part: part, attacker: attackerId, defender: defender.id, damage: result.damage, threshold: state.threshold, skipActions: state.skipActions });
+    return state;
+  }
+  /** Consume one pending stagger on the unit's own action; returns true when the action is skipped. */
+  function consumeStaggerAction(battle, unitId) {
+    var unit = battle && battle[unitId];
+    if (!unit) return false;
+    var state = ensureStagger(unit);
+    if (!state || state.skipActions <= 0) return false;
+    state.skipActions -= 1;
+    var label = unitId === 'player' ? '你' : unit.name;
+    addLog(battle, 'system', 'stagger', label + '处于失衡，失去本次行动。', { unit: unitId, skipActions: state.skipActions, immuneUntilRound: state.immuneUntilRound });
+    return true;
+  }
+
   function resolveAttack(battle, attackerId, aim, power, targetId) {
     var attacker = battle[attackerId];
     var defenderId = targetId || (attacker && attacker.team === 'player' ? 'enemy' : 'player');
@@ -627,6 +702,7 @@
     syncInjuryStats(defender);
     result.before = before; result.after = limb.value; result.afterStatus = limb.status;
     logAttack(battle, attackerId, defender, part, true, chance, result, !!power);
+    if (!isDefeated(defender)) tryApplyStagger(battle, attackerId, defender, part, result);
     var reachedNegativeMax = before >= -Math.max(1, num(limb.max, 100)) && limb.value < -Math.max(1, num(limb.max, 100));
     if (reachedNegativeMax) {
       var who = defenderId === 'player' ? '你的' : defender.name + '的';
@@ -690,6 +766,7 @@
       syncInjuryStats(defender);
       result.before = before; result.after = limb.value; result.afterStatus = limb.status;
       logAttack(battle, attackerId, defender, part, true, chance, result, false, meta);
+      if (!isDefeated(defender)) tryApplyStagger(battle, attackerId, defender, part, result);
       var reachedNegativeMax = before >= -Math.max(1, num(limb.max, 100)) && limb.value < -Math.max(1, num(limb.max, 100));
       if (reachedNegativeMax) {
         var who = defenderIdLabel(targetId, defender, attackerId);
@@ -755,6 +832,7 @@
   function enemyTurn(battle) {
     var e = battle.enemy, p = battle.player;
     if (!e || e.defeated || battle.status !== 'active') return;
+    if (consumeStaggerAction(battle, 'enemy')) return;
     var ai = e.ai || {};
     var aim = ai.aim || 'random';
     if (!e.animal) {
@@ -789,6 +867,7 @@
   function allyTurn(battle) {
     var a = battle.ally;
     if (!a || a.defeated || battle.status !== 'active') return;
+    if (consumeStaggerAction(battle, 'ally')) return;
     var ai = a.ai || {};
     var martialMoves = martialMovesForUnit(a);
     if (martialMoves.length) {
@@ -832,12 +911,14 @@
     if (['attack', 'power', 'flee'].indexOf(action) === -1 && !selectedMove) return clone(inputBattle);
     var b = clone(inputBattle);
     b.roundsPlayed = num(b.roundsPlayed, 0) + 1;
-    if (selectedMove) {
-      resolveMoveAttack(b, 'player', selectedMove, 'enemy', aim || 'random');
-    } else if (action === 'attack' || action === 'power') {
-      resolveAttack(b, 'player', aim || 'random', action === 'power');
-    } else if (action === 'flee') {
-      attemptFlee(b);
+    if (!consumeStaggerAction(b, 'player')) {
+      if (selectedMove) {
+        resolveMoveAttack(b, 'player', selectedMove, 'enemy', aim || 'random');
+      } else if (action === 'attack' || action === 'power') {
+        resolveAttack(b, 'player', aim || 'random', action === 'power');
+      } else if (action === 'flee') {
+        attemptFlee(b);
+      }
     }
     if (b.status === 'active' && b.ally) allyTurn(b);
     if (b.status === 'active') {
@@ -938,6 +1019,8 @@
       lines.push(afterline(battle.ally));
     }
     lines.push('重要部位昏迷线：我方 ' + thresholdOf(battle.player) + '；敌方 ' + thresholdOf(battle.enemy) + (battle.ally ? '；同伴 ' + thresholdOf(battle.ally) : '') + '（头部/躯干/腹部任何一处 ≤ 此值才昏迷；低于 −max 才死亡）');
+    function staggerOf(unit) { return round2((unit.stagger && unit.stagger.threshold) || staggerThreshold(unit.attributes && unit.attributes['韧性'])); }
+    lines.push('失衡阈值（韧性×0.52）：我方 ' + staggerOf(battle.player) + '；敌方 ' + staggerOf(battle.enemy) + (battle.ally ? '；同伴 ' + staggerOf(battle.ally) : '') + '（单次命中最终伤害达到阈值会失去下一次行动；触发后 ' + TUNING.staggerImmunityRounds + ' 回合内免疫再次失衡）');
     return lines.join('\n');
   }
 
@@ -948,6 +1031,7 @@
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
     rawDamageParts: rawDamageParts, rawMartialDamageParts: rawMartialDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor, weaponRecordOf: weaponRecordOf,
+    weaponBleedMultiplier: weaponBleedMultiplier, staggerThreshold: staggerThreshold, resetStagger: resetStagger, ensureStagger: ensureStagger,
     hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit, martialMovesForUnit: martialMovesForUnit,
     armorRecoilProfile: armorRecoilProfile, fistInjuryMultiplierFor: fistInjuryMultiplierFor, martialRecoilFor: martialRecoilFor
   };

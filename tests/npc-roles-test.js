@@ -11,9 +11,9 @@ const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const clone = x => JSON.parse(JSON.stringify(x));
 
-assert.strictEqual(R.VERSION, 'npc-roles-0.1');
+assert.strictEqual(R.VERSION, 'npc-roles-0.2');
 assert.strictEqual(M.VERSION, 'merchants-prototype-0.2');
-assert.strictEqual(R.allIds().length, 25);
+assert.strictEqual(R.allIds().length, 27);
 for (const t of T.TEMPLATES) {
   assert.ok(R.TYPES[t.id], 'combat template is a canonical NPC type: ' + t.id);
   assert.strictEqual(R.TYPES[t.id].combatTemplateId, t.id);
@@ -94,6 +94,6 @@ assert.ok(index.indexOf('js/kenshi-npc-templates.js')<index.indexOf('js/kenshi-n
 for(const id of T.allIds())assert.ok(R.listForPrompt().includes(id+'='+T.getTemplate(id).title));
 assert.ok(R.listForPrompt().includes('bartender=酒保')&&R.listForPrompt().includes('tavern_patron=酒客'));
 console.log('NPC ROLES + FACTION/TYPE TRADE GATING TESTS PASSED!');
-console.log(' - 25 canonical roles: 8 combat templates + 10 merchant occupations + 7 non-merchant civilian/service/other roles');
+console.log(' - 27 canonical roles: 10 combat templates + 10 merchant occupations + 7 non-merchant civilian/service/other roles');
 console.log(' - 灰疤(酒保) keeps bar trade; 沙克血统的酒客(tavern_patron) gets no trade even in a tavern / with stale交易档案');
 console.log(' - legacy relations get派系/类型 deterministically and idempotently; explicit类型 drives combat template; prompt/UI expose both fields');

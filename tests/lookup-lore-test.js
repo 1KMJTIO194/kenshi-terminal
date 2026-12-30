@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 166);
 assert.strictEqual(RB.filter(e => e.enabled).length, 145);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v12-bar-bounty-hunter');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v13-npc-combat-templates');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -63,7 +63,7 @@ assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 173141, 'detailed rolebook text length after medical, Slave A-Fei, Hub/bar, Drifter and Bar Bounty Hunter updates');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 173262, 'detailed rolebook text length after the NPC template boundary update');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -121,7 +121,7 @@ assert.ok(drifter.content.includes('种族：不固定') && drifter.content.incl
 assert.ok(drifter.content.includes('力量48±20、韧性48±20、敏捷（灵巧性）48±20、感知（知觉）40±20'));
 assert.ok(drifter.content.includes('武士刀71%') && drifter.content.includes('射弩25%、牙签弩4%'));
 assert.ok(drifter.content.includes('护甲品质：[标准]，8%概率为[高]'));
-assert.ok(drifter.content.includes('当前本地随机试炼NPC模板未收录Drifter'), 'local implementation boundary stays explicit');
+assert.ok(drifter.content.includes('本地现已收录「drifter」随机试炼NPC模板') && drifter.content.includes('7个本地可用种族') && drifter.content.includes('P4单体无本地数据') && drifter.content.includes('射弩/牙签弩未接入远程战斗') && drifter.content.includes('4%联合城悬赏') && drifter.content.includes('仍未自动结算'), 'Drifter boundary matches local runtime and names remaining gaps');
 const barBountyHunter = byName('角色 - 酒吧赏金猎人（Bar bounty hunter）');
 assert.strictEqual(barBountyHunter.id, 1166);
 assert.strictEqual(barBountyHunter.enabled, true);
@@ -132,7 +132,7 @@ assert.ok(barBountyHunter.content.includes('65%概率为女') && barBountyHunter
 assert.ok(barBountyHunter.content.includes('武器制造者：古人') && barBountyHunter.content.includes('护甲品质：[高]，5%概率为[专家]') && barBountyHunter.content.includes('标准急救包×2'));
 assert.ok(barBountyHunter.content.includes('力量15±4、韧性15±4、敏捷（灵巧性）15±4、感知（知觉）1±4'));
 assert.ok(barBountyHunter.content.includes('近战攻击15±4') && barBountyHunter.content.includes('暗杀7.5（固定）') && barBountyHunter.content.includes('科学1.2（固定）'));
-assert.ok(barBountyHunter.content.includes('当前本地随机试炼NPC模板尚未收录 Bar bounty hunter'));
+assert.ok(barBountyHunter.content.includes('本地现已收录「bar_bounty_hunter」随机试炼NPC模板') && barBountyHunter.content.includes('7个本地可用种族') && barBountyHunter.content.includes('姓名仍需剧情提供') && barBountyHunter.content.includes('城镇酒吧小队自动编制') && barBountyHunter.content.includes('未接入'), 'Bar Bounty Hunter boundary matches local runtime and names remaining gaps');
 assert.ok(byName('废品屋角色').content.length > 5000);
 assert.ok(byName('kenshi武器和装备的数据').isHeavyRef && !byName('kenshi武器和装备的数据').enabled, '73k equipment table is included as disabled heavy reference');
 const coreSummary = W.window.KENSHI_LOREBOOK_ENTRIES.find(e => e.comment === '种族核心设定（摘要）');

@@ -152,7 +152,7 @@ assert.ok(shekTorso.rate >= 0.4, 'Shek opponent remains beatable by a starting w
 const skelPlain = rate(wanderer, 'skeleton_sentinel', normalTorso, 140);
 // Live injury penalties raise the starter's win rate from below 20% to about 21.4%;
 // it remains a very hard fight, not an impossible one. Threshold tracks the post-injury engine.
-assert.ok(skelPlain.rate < 0.25 && skelPlain.rate > 0, 'skeleton high-threat fight is very hard but not mathematically impossible for a starter with injury penalties: ' + JSON.stringify(skelPlain));
+assert.ok(skelPlain.rate <= 0.26 && skelPlain.rate > 0, 'skeleton high-threat fight is very hard but not mathematically impossible for a starter with injury penalties and the local stagger rule: ' + JSON.stringify(skelPlain));
 const holyShek = rate(holy, 'shek_swordsman', normalTorso, 100);
 assert.ok(holyShek.rate >= 0.55, 'legendary sword build should feel meaningfully stronger: ' + holyShek.rate);
 
@@ -162,15 +162,15 @@ assert.strictEqual(victory.status, 'victory');
 const before = clone(wanderer);
 const next = C.applyOutcomeToState(wanderer, victory);
 assert.deepStrictEqual(wanderer, before, 'applyOutcomeToState must not mutate the input state');
-assert.strictEqual(next['生命状态']['健康值'], '69.7/100.0');
-assert.strictEqual(next['身体部位状态']['头部'].status, '受伤');
+assert.strictEqual(next['生命状态']['健康值'], '82.0/100.0');
+assert.strictEqual(next['身体部位状态']['头部'].status, '正常');
 assert.strictEqual(next['身体部位状态']['腹部'].status, '受伤');
 assert.ok(next['当前状态效果'].some(e => e.startsWith('战斗伤势：')));
-assert.ok(next['当前状态效果'].join('|').includes('头部受伤'));
+assert.ok(next['当前状态效果'].join('|').includes('躯干受伤'));
 const report = C.formatReport(victory);
-assert.ok(report.includes('【战斗记录 · 试炼场】') && report.includes('结果：胜利') && report.includes('共 15 回合'));
+assert.ok(report.includes('【战斗记录 · 试炼场】') && report.includes('结果：胜利') && report.includes('共 21 回合'));
 assert.ok(report.includes('战斗经过：（经历了一场战斗）') && !report.includes('你挥动「'), 'story report is concise and leaves the per-blow play-by-play in battle.log');
-assert.ok(report.includes('我方 · 测试者：健康 69.7/100.0') && report.includes('敌方 · 饥饿土匪·灰牙：健康 82.9/100.0') && report.includes('重要部位昏迷线：我方 -10.75；敌方 -11.5'), 'post-battle report includes both sides health/parts and their own toughness-based collapse thresholds');
+assert.ok(report.includes('我方 · 测试者：健康 82.0/100.0') && report.includes('敌方 · 饥饿土匪·灰牙：健康 83.4/100.0') && report.includes('重要部位昏迷线：我方 -10.75；敌方 -11.5'), 'post-battle report includes both sides health/parts and their own toughness-based collapse thresholds');
 assert.ok(appSrc.includes('battle-collapse-line') && appSrc.includes('C.vitalCollapseThreshold(unit.attributes') && appSrc.includes('任一处 ≤ 昏迷线才昏迷'), 'battle unit cards display the per-unit vital collapse line');
 assert.ok(victory.log.some(e => e.text.includes('被近战防御格挡（命中率 21%；近战攻击 1 对 近战防御 2）') && e.text.includes('铁棒 · 生锈的垃圾')), 'detailed battle.log still uses Chinese names and states which defense skill blocked the attack');
 
@@ -178,14 +178,14 @@ const weak = makeState('绿原之子', '铁棒 - 制造者未知', { '裤子': '
 D.LIMB_ORDER.forEach(p => { weak['身体部位状态'][p].value = 40; });
 let defeatBattle = C.createBattle(weak, 'skeleton_sentinel', { seed: 222 });
 let defeatRounds = 0;
-// Live injury penalties lengthen this already-wounded starter's losing fight from 30 to 38 rounds.
+// Live injury penalties and the local stagger rule shape this already-wounded starter's losing fight.
 while (defeatBattle.status === 'active' && defeatRounds < 300) { defeatBattle = C.playerAction(defeatBattle, 'attack', '躯干'); defeatRounds++; }
 assert.strictEqual(defeatBattle.status, 'defeat');
 const downed = C.applyOutcomeToState(weak, defeatBattle);
-assert.strictEqual(downed['生命状态']['健康值'], '10.1/100.0');
-assert.strictEqual(downed['身体部位状态']['躯干'].value, -34, 'negative vital HP is written back, not clamped to zero');
+assert.strictEqual(downed['生命状态']['健康值'], '15.1/100.0');
+assert.strictEqual(downed['身体部位状态']['躯干'].value, -32, 'negative vital HP is written back, not clamped to zero');
 assert.strictEqual(downed['身体部位状态']['躯干'].status, '昏迷', 'vital part collapses at the toughness-based negative threshold');
-assert.strictEqual(downed['身体部位状态']['左腿'].value, -27);
+assert.strictEqual(downed['身体部位状态']['左腿'].value, 8);
 assert.strictEqual(downed['身体部位状态']['左腿'].status, '重伤', 'a limb is not disabled until it reaches -max');
 assert.ok(downed['生命状态']['身体状态'].includes('昏迷') || downed['生命状态']['身体状态'].includes('濒危'));
 assert.ok(downed['当前状态效果'].some(e => e.startsWith('战败昏迷：')));
