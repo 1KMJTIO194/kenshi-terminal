@@ -18,6 +18,67 @@
   // The source snapshot's coarse slot is kept as provenance, while equipSlot is the slot actually used.
   var ARMOR_SLOTS = ['头盔', '铠甲', '裤子', '衬衫', '鞋子'];
   var ARMOR_CLASSES = ['clothing', 'light', 'medium', 'heavy'];
+  // Source-derived armor metadata from the same pinned mattresspad/kenshi-wiki commit:
+  // frontmatter ["Material", ...] and ["Fist injury", "0.50x"]. The multiplier scales
+  // martial-arts recoil: 0.50x = 50% fist protection, 0.00x = 100% protection.
+  // The previous 49-page snapshot omitted both fields, leaving fist protection inactive.
+  var ARMOR_SOURCE_STATS = {
+    'armoured-face-plates': { material: 'Plate' },
+    'armoured-hood': { material: 'Plate' },
+    'armoured-rag-skirt': { material: 'Plate' },
+    'armoured-rags': { material: 'Plate' },
+    'assassins-rags': { material: 'Leather', fistInjuryMult: 0 },
+    'black-cloth-shirt': { material: 'Cloth' },
+    'black-rag-shirt': { material: 'Cloth' },
+    'blackened-chain-hive-shirt': { material: 'Chain' },
+    'blackened-chain-shirt': { material: 'Chain' },
+    'cargopants-padded': { material: 'Cloth' },
+    'cargopants-reinforced': { material: 'Leather' },
+    'chain-shirt': { material: 'Chain' },
+    'cloth-shirt': { material: 'Cloth' },
+    'conscript-leather-armour': { material: 'Leather' },
+    'crab-armour': { material: 'Plate', fistInjuryMult: 0.1 },
+    'crab-helmet': { material: 'Plate' },
+    'crab-trousers': { material: 'Plate' },
+    'dark-leather-shirt': { material: 'Leather' },
+    'drifters-boots': { material: 'Leather' },
+    'drifters-leather-jacket': { material: 'Leather' },
+    'drifters-leather-pants': { material: 'Leather' },
+    'dustcoat': { material: 'Leather' },
+    'dyed-rag-shirt': { material: 'Cloth' },
+    'dyed-robes': { material: 'Cloth' },
+    'dyed-trousers': { material: 'Cloth' },
+    'hack-stopper-pants': { material: 'Leather' },
+    'halfpants-ragged': { material: 'Cloth' },
+    'hiver-chain-shirt': { material: 'Chain' },
+    'holy-servant-rags': { material: 'Cloth' },
+    'leather-hive-vest': { material: 'Leather' },
+    'leather-shirt': { material: 'Leather' },
+    'leather-turtleneck': { material: 'Leather' },
+    'leather-vest': { material: 'Leather' },
+    'mercenary-leather-armour': { material: 'Leather' },
+    'monk-robe': { material: 'Cloth' },
+    'ninja-pants': { material: 'Cloth' },
+    'ninja-rags': { material: 'Leather' },
+    'plate-jacket': { material: 'Leather' },
+    'plated-drifters-leather-pants': { material: 'Chain' },
+    'rag-loincloth': { material: 'Cloth' },
+    'rag-shirt': { material: 'Cloth' },
+    'samurai-armour': { material: 'Plate' },
+    'samurai-clothpants': { material: 'Leather' },
+    'samurai-helmet': { material: 'Plate' },
+    'stout-hessian': { material: 'Cloth' },
+    'traders-leathers': { material: 'Leather' },
+    'traders-wooden-backpack': { },
+    'wooden-backpack': { },
+    'wooden-sandals': { material: 'Cloth' }
+  };
+  Object.keys(DATA.armors).forEach(function(id) {
+    var rec = DATA.armors[id], src = ARMOR_SOURCE_STATS[rec.slug] || {};
+    rec.material = src.material || '';
+    rec.fistInjuryMult = src.fistInjuryMult === undefined ? 1 : Number(src.fistInjuryMult);
+    rec.fistProtection = Math.round((1 - rec.fistInjuryMult) * 100) / 100;
+  });
   function armorEquipSlot(rec) {
     if (!rec) return '';
     var c = String(rec.categoryText || '');

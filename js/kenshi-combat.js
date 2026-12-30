@@ -30,6 +30,8 @@
   function num(v, fallback) { var n = Number(v); return Number.isFinite(n) ? n : fallback; }
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
   function round1(v) { return Math.round(v * 10) / 10; }
+  function round2(v) { return Math.round(v * 100) / 100; }
+  function round4(v) { return Math.round(v * 10000) / 10000; }
   function partPct(limb) { var m = num(limb.max, 100); return m > 0 ? clamp(num(limb.value, 0) / m, 0, 1) : 0; }
   function vitalCollapseThreshold(toughness) { return -(10 + 0.75 * clamp(num(toughness, 50), 0, 100)); }
   /**
@@ -181,7 +183,8 @@
       id: 'player', team: 'player', name: String(info['姓名'] || '流浪者'), race: race,
       weaponName: String(weaponName), weaponRecord: playerWeapon, weaponSkillName: playerWeaponSkill || '武术', armorNames: armors,
       attributes: attrs, skills: skills, limbs: limbs, defeated: false,
-      combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null, loadPercent: loadPercent
+      combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null, loadPercent: loadPercent,
+      prostheticLimbs: state['装备状态'] && state['装备状态']['机械假肢'] && typeof state['装备状态']['机械假肢'] === 'object' ? clone(state['装备状态']['机械假肢']) : {}
     };
     prepareInjuryStats(playerUnit, Nutrition ? Nutrition.hungerOf(state) : 250);
     return playerUnit;
@@ -230,7 +233,8 @@
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
       description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), weaponSkillName: def.animal === true ? '近战攻击' : (enemyWeaponSkill || '武术'), armorNames: (def.armors || []).slice(),
       attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {}), weaponRecord: enemyWeaponRecord,
-      animal: def.animal === true, animalWeapon: def.animalWeapon || '', animalWeaponMaker: def.animalWeaponMaker || '', partLabels: def.partLabels && typeof def.partLabels === 'object' ? clone(def.partLabels) : null, loadPercent: num(def.loadPercent, 0)
+      animal: def.animal === true, animalWeapon: def.animalWeapon || '', animalWeaponMaker: def.animalWeaponMaker || '', partLabels: def.partLabels && typeof def.partLabels === 'object' ? clone(def.partLabels) : null, loadPercent: num(def.loadPercent, 0),
+      prostheticLimbs: def.prostheticLimbs && typeof def.prostheticLimbs === 'object' ? clone(def.prostheticLimbs) : {}
     };
     prepareInjuryStats(enemyUnit, enemyHunger);
     return enemyUnit;
@@ -482,6 +486,92 @@
     };
   }
 
+  /** Target material tier for martial-arts recoil from the supplied wiki rules:
+   *  0 = none/cloth/leather, 1 = chain, 2 = metal plates / skeleton / struck robotic limb.
+   *  Armor coverage must be positive on the struck part; the hardest covering layer wins. */
+  function armorRecoilProfile(defender, part) {
+    if (!defender) return { tier: 0, material: 'None', label: '无护甲 / 布料 / 皮革' };
+    if (defender.race === '骨人') return { tier: 2, material: 'Metal Plates', label: '骨人躯体' };
+    var installed = defender.prostheticLimbs || {};
+    if (part && installed[part]) return { tier: 2, material: 'Metal Plates', label: '目标机械肢体' };
+    var best = 0, bestMaterial = '';
+    (defender.armorNames || []).forEach(function(name) {
+      var armor = Data.getArmor(name); if (!armor) return;
+      var coverage = clamp(num(armor.coverage && armor.coverage[part], 0), 0, 1); if (coverage <= 0) return;
+      var material = String(armor.material || '');
+      var tier = material === 'Plate' ? 2 : (material === 'Chain' ? 1 : 0);
+      if (tier > best || (tier === best && !bestMaterial && material)) { best = tier; bestMaterial = material; }
+    });
+    if (best === 2) return { tier: 2, material: 'Metal Plates', label: '金属板' };
+    if (best === 1) return { tier: 1, material: 'Chain', label: '锁链' };
+    if (bestMaterial === 'Leather') return { tier: 0, material: 'Leather', label: '皮革' };
+    if (bestMaterial === 'Cloth') return { tier: 0, material: 'Cloth', label: '布料' };
+    return { tier: 0, material: bestMaterial || 'None', label: '无护甲 / 布料 / 皮革' };
+  }
+  /** Product of all worn armor 'Fist injury' multipliers (1 = no protection, 0 = full). */
+  function fistInjuryMultiplierFor(unit) {
+    var mult = 1;
+    (unit && unit.armorNames || []).forEach(function(name) {
+      var armor = Data.getArmor(name); if (!armor) return;
+      var m = armor.fistInjuryMult;
+      if (m === undefined || m === null || m === '') m = armor.fistProtection === undefined ? 1 : 1 - Number(armor.fistProtection);
+      m = num(m, 1); if (Number.isFinite(m)) mult *= clamp(m, 0, 1);
+    });
+    return round4(mult);
+  }
+  /** Supplied official recoil table, scaled by (1 - 0.005*( Martial Arts + Toughness )):
+   *  hit: cloth/leather 0 cut 1 stun, chain 1/1, metal plates/robots 2/2;
+   *  dodged 0/1; blocked 5/1. Cut reduces the striking limb's HP, stun is temporary.
+   *  Only armor 'Fist injury' scales this recoil; normal armor resistance does not. */
+  function martialRecoilFor(attacker, defender, part, limbName, outcome) {
+    var info = { applies: false, immune: false, immuneReason: '', limb: limbName || '', part: part || '', outcome: outcome || 'hit', targetMaterial: 'None', targetMaterialLabel: '', targetTier: 0, rawCut: 0, rawStun: 0, fistInjuryMult: 1, fistProtection: 0, scale: 0, cut: 0, stun: 0, total: 0 };
+    if (!attacker || attacker.animal === true) { info.immune = true; info.immuneReason = '动物不使用武术招式'; return info; }
+    if (attacker.race === '骨人') { info.immune = true; info.immuneReason = '骨人'; return info; }
+    var installed = attacker.prostheticLimbs || {};
+    if (limbName && installed[limbName]) { info.immune = true; info.immuneReason = '机械肢体'; return info; }
+    info.applies = true;
+    var mult = fistInjuryMultiplierFor(attacker); info.fistInjuryMult = mult; info.fistProtection = round4(1 - mult);
+    var martial = Math.max(0, num(attacker.skills && attacker.skills['武术'], 1));
+    var toughness = Math.max(0, num(attacker.attributes && attacker.attributes['韧性'], 1));
+    var combined = martial + toughness; info.combined = round2(combined); info.scale = round4(Math.max(0, 1 - combined * 0.005));
+    var material = armorRecoilProfile(defender, part); info.targetMaterial = material.material; info.targetMaterialLabel = material.label; info.targetTier = material.tier;
+    var baseCut = 0, baseStun = 1; info.outcomeLabel = '命中';
+    if (info.outcome === 'blocked') { baseCut = 5; baseStun = 1; info.outcomeLabel = '被格挡'; }
+    else if (info.outcome === 'dodged' || info.outcome === 'miss') { baseCut = 0; baseStun = 1; info.outcomeLabel = '被闪避 / 未命中'; info.outcome = 'dodged'; }
+    else if (material.tier === 2) { baseCut = 2; baseStun = 2; }
+    else if (material.tier === 1) { baseCut = 1; baseStun = 1; }
+    info.rawCut = round4(baseCut * info.scale); info.rawStun = round4(baseStun * info.scale);
+    info.cut = round2(info.rawCut * mult); info.stun = round2(info.rawStun * mult); info.total = round2(info.cut + info.stun);
+    return info;
+  }
+  function applyMartialRecoil(battle, attackerId, move, strikeIndex, targetId, part, outcome) {
+    var attacker = battle[attackerId], defender = battle[targetId];
+    if (!attacker || !defender || attacker.animal) return null;
+    var limbs = Array.isArray(move.limbs) ? move.limbs : []; if (!limbs.length) return null;
+    var limbName = limbs[Math.min(strikeIndex, limbs.length - 1)];
+    var info = martialRecoilFor(attacker, defender, part, limbName, outcome); info.limb = limbName;
+    if (!info.applies || info.immune || info.total <= 0) return info;
+    var limb = attacker.limbs && attacker.limbs[limbName]; if (!limb) return info;
+    var w = limb.wounds || (limb.wounds = freshWounds()); var before = limb.value;
+    if (info.cut > 0) { limb.value = round4(num(limb.value, 0) - info.cut); w.cut = round2(num(w.cut, 0) + info.cut); }
+    if (info.stun > 0) { w.stun = round2(num(w.stun, 0) + info.stun); }
+    limb.status = getLimbStatus(limb.value, limb.max, limbName, attacker.attributes && attacker.attributes['韧性']);
+    syncInjuryStats(attacker); info.before = before; info.after = limb.value;
+    var actorLabel = attackerId === 'player' ? '你' : attacker.name;
+    var damageParts = []; if (info.cut > 0) damageParts.push('切割 -' + info.cut); if (info.stun > 0) damageParts.push('晕眩 +' + info.stun);
+    addLog(battle, attackerId, 'recoil', actorLabel + '徒手反伤：' + limbName + ' ' + damageParts.join('、') + '（' + info.outcomeLabel + '；目标' + info.targetMaterialLabel + '；拳头保护 ' + Math.round((1 - info.fistInjuryMult) * 100) + '%，反伤系数×' + info.fistInjuryMult + '）', { limb: limbName, part: part, targetId: targetId, cut: info.cut, stun: info.stun, outcome: info.outcome, fistInjuryMult: info.fistInjuryMult, total: info.total });
+    if (isDefeated(attacker)) {
+      attacker.defeated = true; if (isDead(attacker)) attacker.dead = true;
+      if (attackerId === 'player') {
+        battle.status = 'defeat'; battle.turn = 'ended'; battle.lethal = isDead(attacker); battle.lethalTarget = isDead(attacker) ? 'player' : '';
+        addLog(battle, 'enemy', 'defeat', isDead(attacker) ? '你被徒手反伤击倒并跌破负生命上限，当场死亡。' : '你被徒手反伤击倒，眼前一黑。');
+      } else if (attackerId === 'enemy') {
+        battle.status = 'victory'; battle.turn = 'ended'; battle.lethal = isDead(attacker); battle.lethalTarget = isDead(attacker) ? 'enemy' : '';
+        addLog(battle, 'player', 'victory', attacker.name + (isDead(attacker) ? '被徒手反伤击倒，当场死亡。你赢下了这场试炼。' : '因徒手反伤倒下。你赢下了这场试炼。'));
+      } else if (attackerId === 'ally') addLog(battle, 'system', 'ally-down', attacker.name + '被徒手反伤击倒，无法继续助战。');
+    }
+    return info;
+  }
   function displayPart(unit, part) { return (unit && unit.partLabels && unit.partLabels[part]) || part; }
 
   function logAttack(battle, actorId, defender, part, hit, chance, result, power, moveInfo) {
@@ -584,6 +674,11 @@
       var chance = hitChanceFor(battle, attackerId, targetId, { aim: aimPart, power: false });
       var hit = nextRandom(battle) <= chance;
       var part = choosePart(battle, defender, aimPart, move.noHead ? ['头部'] : null);
+      if (move.martial === true) {
+        var recoilOutcome = hit ? 'hit' : ((!defender.animal && !isUnarmedUnit(defender)) ? 'blocked' : 'dodged');
+        applyMartialRecoil(battle, attackerId, move, si, targetId, part, recoilOutcome);
+        if (attacker.defeated || battle.status !== 'active') break;
+      }
       var coeff = Number(strikes[si]);
       if (!Number.isFinite(coeff) || coeff <= 0) throw new Error('招式伤害倍率无效：' + move.name);
       var meta = { name: move.name, strikeIndex: si + 1, strikeCount: strikes.length, coefficient: coeff };
@@ -853,6 +948,7 @@
     applyOutcomeToState: applyOutcomeToState, formatReport: formatReport, resultLabel: resultLabel,
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
     rawDamageParts: rawDamageParts, rawMartialDamageParts: rawMartialDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor, weaponRecordOf: weaponRecordOf,
-    hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit, martialMovesForUnit: martialMovesForUnit
+    hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit, martialMovesForUnit: martialMovesForUnit,
+    armorRecoilProfile: armorRecoilProfile, fistInjuryMultiplierFor: fistInjuryMultiplierFor, martialRecoilFor: martialRecoilFor
   };
 });

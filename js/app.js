@@ -2924,6 +2924,7 @@ function syncLastAssistantSnapshot(state) {
     var weaponLabel = isAnimalUnit ? (unit.animalWeapon || '爪牙/撞击') : (zhWeapon(weapon) || unit.weaponName);
     var weaponLegacy = !generatedWeapon && weapon.requestedName && weapon.requestedName !== weapon.name ? weapon.requestedName : '';
     var armorLabel = isAnimalUnit ? '无外部护甲（天然躯体）' : (unit.armorNames && unit.armorNames.length ? unit.armorNames.map(function(n) { var a = D.getArmor(n); return a ? zhArmor(a) : zhEquipment(n); }).join('、') : '无');
+    var fistProtection = isAnimalUnit ? 0 : Math.round((1 - (C.fistInjuryMultiplierFor ? C.fistInjuryMultiplierFor(unit) : 1)) * 100);
     var weaponSkillName = unit.weaponSkillName || ((!weapon.slug || weapon.id === 'unarmed') ? '武术' : (window.KenshiSkills ? window.KenshiSkills.weaponSkillForSlug(weapon.slug) : ''));
     var weaponSkillValue = weaponSkillName ? (weaponSkillName === '武术' ? unit.skills['武术'] : ((isAnimalUnit || weaponSkillName === '近战攻击') ? unit.skills['近战攻击'] : unit.skills['武器技能'])) : null;
     var limbs = C.PARTS.map(function(part) {
@@ -2941,7 +2942,7 @@ function syncLastAssistantSnapshot(state) {
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
     var gearHtml = isAnimalUnit
       ? '<div class="battle-gear"><div><span>天生武器</span><b>' + esc(weaponLabel) + '（本地天生武器公式）</b></div><div><span>武器制造者</span><b>' + esc(unit.animalWeaponMaker || '未知') + '</b></div></div><div class="battle-armor"><span>天然躯体</span>' + esc(armorLabel) + '</div>'
-      : '<div class="battle-gear"><div><span>' + (generatedWeapon ? '武器 · 物品资料' : '武器 · 在线图鉴') + '</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div><div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + '</div>';
+      : '<div class="battle-gear"><div><span>' + (generatedWeapon ? '武器 · 物品资料' : '武器 · 在线图鉴') + '</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div><div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + ' · 拳头保护 ' + fistProtection + '%</div>';
     var weaponSkillLine = isAnimalUnit ? '当前攻击技能' : '当前武器技能';
     var weaponSkillNote = isAnimalUnit ? '动物天生武器近战攻击；不读取武术技能' : '按武器种类生效，用于伤害与武器经验';
     return '<div class="battle-unit ' + side + (unit.defeated ? ' defeated' : '') + '">' +
@@ -3050,7 +3051,7 @@ function syncLastAssistantSnapshot(state) {
         var coeffText = m.damage.map(function(v) { return v + '%'; }).join(' + ');
         var weightText = m.maxWeight === 0 ? '仅空载（负重≤0%）' : (m.maxWeight < 999 ? '负重≤' + m.maxWeight + '%' : '负重≤999%');
         var needs = '武术' + m.requiredSkill + ' · ' + weightText + ' · 需肢体：' + m.limbs.join('、');
-        var martialExtra = (m.damage.length > 1 ? m.damage.length + '段独立命中；' : '') + 'AI出招概率乘数×' + m.probability + '；表列射程+' + m.rangeBonus + '。' + (m.noHead ? '低扫踢不会命中头部。' : '') + '范围/距离/多目标在本地1v1不模拟。';
+        var martialExtra = (m.damage.length > 1 ? m.damage.length + '段独立命中；' : '') + 'AI出招概率乘数×' + m.probability + '；表列射程+' + m.rangeBonus + '。' + (m.noHead ? '低扫踢不会命中头部。' : '') + '范围/距离/多目标在本地1v1不模拟。徒手反伤每段都会结算：命中按目标护甲材质，被格挡5切1晕，被闪避0切1晕（均为武术与韧性0级时的基准）；自身护甲「拳头保护」可减免，机械肢体与骨人免疫。';
         var tip = '当前武术：' + actionSkillText + '。官方武术招式「' + m.name + '」：' + (m.description || '') + ' 伤害倍率 ' + coeffText + '。' + needs + '。' + martialExtra;
         return '<button type="button" class="battle-action-btn move-btn ' + (mi === 0 ? 'primary' : 'power') + '" title="' + esc(tip) + '" onclick="ST.ui.combatAction(\'move:' + escJsStr(m.name) + '\')"' + disabled + '><span>' + esc(m.name) + '</span><small>武术 · 官方倍率 ' + esc(coeffText) + (m.damage.length > 1 ? '（' + m.damage.length + '段独立命中）' : '') + ' · ' + esc(needs) + ' · 每段命中 ' + hitNormal + '% · 武术 ' + esc(actionSkillText) + ' 计入伤害/XP</small></button>';
       }).join('');
@@ -3922,16 +3923,20 @@ function syncLastAssistantSnapshot(state) {
         var a = info.record;
         if (titleEl) titleEl.textContent = zhArmor(a);
         var cov = Object.keys(a.coverage || {}).filter(function(k) { return Number(a.coverage[k]) > 0; }).map(function(k) { return k + ' ' + pct(a.coverage[k]); }).join('、') || '无覆盖';
+        var materialNames = { Plate: '金属板', Chain: '锁链', Leather: '皮革', Cloth: '布料' };
+        var materialLabel = materialNames[a.material] || a.material || '—';
+        var rawFistMult = a.fistInjuryMult === undefined ? 1 : Number(a.fistInjuryMult);
+        var fistProtection = a.fistProtection === undefined ? 1 - rawFistMult : Number(a.fistProtection);
         html += '<div class="equip-detail-lead"><span class="atlas-tag">装备槽 · ' + esc(a.equipSlot || '—') + '</span><span class="atlas-tag">装甲类型 · ' + esc(window.KenshiLocale ? window.KenshiLocale.armorKindLabel(a.kind) : (a.kind || '—')) + '</span><span class="atlas-tag">' + esc(window.KenshiLocale ? window.KenshiLocale.armorGradeLabel(a.grade) : (a.grade || '')) + '</span></div>';
         html += '<div class="equip-detail-grid">' +
           row('装备槽位', a.equipSlot || '—') + row('装甲类型', window.KenshiLocale ? window.KenshiLocale.armorKindLabel(a.kind) : (a.kind || '—')) +
           row('切割抵抗', pct((a.resist || {}).cut)) + row('钝击抵抗', pct((a.resist || {}).blunt)) +
           row('穿刺抵抗', pct((a.resist || {}).pierce)) + row('切割抵抗效率', a.cutEfficiency === null || a.cutEfficiency === undefined ? '100%（未显示时默认）' : pct(a.cutEfficiency)) +
-          row('护甲覆盖', cov) + row('重量', String(a.weight) + ' kg') +
+          row('护甲覆盖', cov) + row('材质', materialLabel) + row('拳头保护', pct(fistProtection) + '（反伤系数 ×' + rawFistMult + '）') + row('重量', String(a.weight) + ' kg') +
           row('基础价值', String(a.value) + ' 开币') + row('品级', window.KenshiLocale ? window.KenshiLocale.armorGradeLabel(a.grade) : (a.quality || a.grade || '—')) +
           '</div>';
         html += modifierSection(window.KenshiItemMeta ? window.KenshiItemMeta.armorModifiers(a) : [], '抵抗数值为正时是防护增益：按覆盖部位降低对应类型的伤害；切割抵抗效率决定被挡下的切割伤害转化为钝击的比例。');
-        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照（rev ' + esc(a.revision || '—') + '）。切割抵抗效率决定被切割抗性挡下的部分有多少转为钝击伤害。</div>';
+        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照（rev ' + esc(a.revision || '—') + '）。切割抵抗效率决定被切割抗性挡下的部分有多少转为钝击伤害。拳头保护只减免徒手武术攻击造成的自伤反伤，不是普通攻击减伤。</div>';
       } else if (info.kind === 'limb') {
         var limb = info.record || (window.KenshiLimbs && window.KenshiLimbs.get(name));
         if (titleEl) titleEl.textContent = limb.name + ' · ' + limb.slot;
