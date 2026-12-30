@@ -22,7 +22,12 @@ near(dodge10, sameWithHighDefense);
 const bareGoodDodge = JSON.parse(JSON.stringify(bare)); bareGoodDodge.skills['闪避'] = 30;
 const dodge30 = chance(armed, bareGoodDodge);
 assert.ok(dodge30 < dodge10, 'higher dodge must lower hit chance against an unarmed target');
-near(dodge10 - dodge30, (20 - 10) * 0.015 + (30 - 20) * 0.012, 1e-10);
+const bareDodgeDetail = C.hitChanceDetails({ player: armed, enemy: bare }, 'player', 'enemy', { aim: 'random' });
+const goodDodgeDetail = C.hitChanceDetails({ player: armed, enemy: bareGoodDodge }, 'player', 'enemy', { aim: 'random' });
+const dodgeSkillDrop = (20 - 10) * 0.015 + (30 - 20) * 0.012;
+near(goodDodgeDetail.blockChance - bareDodgeDetail.blockChance, dodgeSkillDrop, 1e-10);
+near(dodge10 - dodge30, dodgeSkillDrop + (bareDodgeDetail.speedHitModifier - goodDodgeDetail.speedHitModifier), 1e-12);
+assert.ok(goodDodgeDetail.speedHitModifier < bareDodgeDetail.speedHitModifier, 'the dodge skill difference also changes defense tempo, reflected separately in final hit');
 assert.ok(!(dodge30 === dodge10));
 
 // Armed defender: target uses MELEE DEFENSE only; its dodge value is irrelevant.

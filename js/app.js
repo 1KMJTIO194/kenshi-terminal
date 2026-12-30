@@ -3149,6 +3149,15 @@ function syncLastAssistantSnapshot(state) {
     var injuryAdjust = window.KenshiInjury ? window.KenshiInjury.adjustmentMap(unit, unit.hunger) : {};
     var injuryNames = Object.keys(injuryAdjust).filter(function(n) { return ['力量', '敏捷', '感知', '近战攻击', '近战防御', '武术', '游泳'].indexOf(n) !== -1; });
     var injuryHtml = injuryNames.length ? '<div class="battle-injury-line">当前伤势减益（已计入上方有效属性/技能）：' + injuryNames.map(function(n) { return esc(n) + ' ×' + esc(Math.round(injuryAdjust[n] * 1000) / 1000); }).join(' · ') + '</div>' : '';
+    var tempoProfile = C.speedTempoProfile ? C.speedTempoProfile(unit) : null;
+    var tempoHtml = '';
+    if (tempoProfile && tempoProfile.applies) {
+      var tempoAttack = tempoProfile.attack, tempoDefense = tempoProfile.defense;
+      var tempoStrength = tempoAttack.requiredStrength > 0
+        ? '武器需求力量 <b>' + esc(tempoAttack.requiredStrength) + '</b>（当前力量 ' + esc(tempoAttack.strength) + (tempoAttack.strengthShortfall > 0 ? '，不足 ' + esc(tempoAttack.strengthShortfall) : '，已满足') + '）'
+        : '无武器需求力量';
+      tempoHtml = '<div class="battle-collapse-line battle-tempo-line">速度节奏：攻击 <b>' + esc(tempoAttack.tempo.toFixed(3)) + '</b>（' + esc(tempoAttack.skillName) + ' ' + esc(Math.round(tempoAttack.skillValue * 100) / 100) + '） · 防御 <b>' + esc(tempoDefense.tempo.toFixed(3)) + '</b>（' + esc(tempoDefense.skillName) + ' ' + esc(Math.round(tempoDefense.skillValue * 100) / 100) + '）· ' + tempoStrength + ' · 背包速度 ×' + esc(tempoAttack.gearSpeedMultiplier.toFixed(2)) + '。命中速度修正按双方节奏差计算（±8个百分点封顶）；护甲速度与自动负重尚未接入。</div>';
+    }
     var badges = '';
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
     else if (staggerActive) badges += '<span class="battle-flag counter">失衡</span>';
@@ -3163,6 +3172,7 @@ function syncLastAssistantSnapshot(state) {
       '<div class="battle-limb-grid">' + limbs + '</div>' +
       collapseHtml +
       staggerHtml +
+      tempoHtml +
       gearHtml +
       '<div class="battle-stat-line">力量 ' + esc(unit.attributes['力量']) + ' · 敏捷 ' + esc(unit.attributes['敏捷']) + ' · 韧性 ' + esc(unit.attributes['韧性']) + ' · 近战攻击 ' + esc(unit.skills['近战攻击']) + ' · 闪避 ' + esc(unit.skills['闪避']) + ' · 近战防御 ' + esc(unit.skills['近战防御']) + '</div>' +
       injuryHtml +
@@ -3243,6 +3253,11 @@ function syncLastAssistantSnapshot(state) {
     var hitDetail = C.hitChanceDetails(b, 'player', 'enemy', { aim: combatRuntime.aim, power: false });
     var flee = C.previewFleeChance(b);
     var disabled = combatRuntime.busy ? ' disabled' : '';
+    var speedInfoView = hitDetail.speed || null;
+    var speedModifierPct = Math.round((Number(hitDetail.speedHitModifier) || 0) * 1000) / 10;
+    var speedHint = speedInfoView && speedInfoView.applies
+      ? ' 速度项：攻击节奏 <b>' + esc((Math.round(speedInfoView.attackTempo * 1000) / 1000).toFixed(3)) + '</b> 对 防御节奏 <b>' + esc((Math.round(speedInfoView.defenseTempo * 1000) / 1000).toFixed(3)) + '</b>，命中速度修正 <b>' + (speedModifierPct >= 0 ? '+' : '') + esc(speedModifierPct) + ' 个百分点</b>（只计入敏捷、有效攻防、武器需求力量与背包速度；护甲速度和自动负重尚未接入）。'
+      : ' 本次不应用速度命中修正（' + esc(speedInfoView && speedInfoView.reason === 'staggered' ? '目标失衡，无法防守' : '动物或缺少参战单位') + '）。';
     var actionSkillName = b.player.weaponSkillName || '武术';
     var actionSkillValue = actionSkillName === '武术' ? b.player.skills['武术'] : b.player.skills['武器技能'];
     var actionSkillNumber = Number(actionSkillValue);
@@ -3282,7 +3297,7 @@ function syncLastAssistantSnapshot(state) {
     var logs = b.log.slice(-14).map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('');
     var hint = '<div class="battle-tip route">本次命中判定：你的 <b>' + esc(hitDetail.attackSkill) + ' ' + esc(hitDetail.attackValue) + '</b> 对敌方 <b>' + esc(hitDetail.defenseSkill) + ' ' + esc(hitDetail.defenseValue) + '</b>。' +
       (hitDetail.defenderUnarmed ? '目标徒手，只能用躲闪。' : '目标持械，只能用近战防御格挡，不会用躲闪。') +
-      ' 同级基础格挡 ' + Math.round(hitDetail.blockChance * 100) + '%，叠加瞄准/武器等修正后最终命中 ' + hitNormal + '%。 ' +
+      ' 同级基础格挡 ' + Math.round(hitDetail.blockChance * 100) + '%，叠加瞄准/武器/速度等修正后最终命中 ' + hitNormal + '%。' + speedHint + ' ' +
       '<span class="battle-weapon-route">' + (actionSkillName === '武术' ? '当前武术伤害技能' : '当前武器伤害技能') + '：<b>' + esc(actionSkillName) + ' ' + esc(Math.round(actionSkillNumber * 100) / 100) + '</b>；所有可用招式都用该技能计算伤害并增加其经验，命中率则按上面的近战攻击判定。' + moveListHtml + '</span></div>';
     var partyHtml = renderBattleUnitCard(b.player, 'player', b);
     if (b.ally) partyHtml = '<div class="battle-party">' + partyHtml + renderBattleUnitCard(b.ally, 'ally', b) + '</div>';

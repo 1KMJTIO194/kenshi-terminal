@@ -25,6 +25,9 @@
     toughnessResistSlope: 0.013, globalDamageMultiplier: 0.65,
     staggerThresholdFactor: 0.52, staggerImmunityRounds: 2,
     staggerWeightFactor: 0.5, maxStaggerWeightBonus: 50,
+    // Local turn-based adaptation: normalized tempo difference -> hit chance.
+    // These are balance controls, not original Kenshi hit formulas.
+    speedHitPerTempo: 0.10, maxSpeedHitModifier: 0.08, speedBaseReference: 0.95,
     defeatHealthPercent: 35
   };
 
@@ -34,6 +37,12 @@
   function round1(v) { return Math.round(v * 10) / 10; }
   function round2(v) { return Math.round(v * 100) / 100; }
   function round4(v) { return Math.round(v * 10000) / 10000; }
+  function speedTempoText(value) { return (Math.round(num(value, 0) * 1000) / 1000).toFixed(3); }
+  function speedPpText(value) {
+    var pp = Math.round(num(value, 0) * 1000) / 10;
+    if (Math.abs(pp) < 0.05) pp = 0;
+    return (pp >= 0 ? '+' : '') + pp + ' 个百分点';
+  }
   function partPct(limb) { var m = num(limb.max, 100); return m > 0 ? clamp(num(limb.value, 0) / m, 0, 1) : 0; }
   function vitalCollapseThreshold(toughness) { return -(10 + 0.75 * clamp(num(toughness, 50), 0, 100)); }
   /**
@@ -372,16 +381,67 @@
     syncInjuryStats(unit);
   }
 
+  /**
+   * Local turn-based adaptation of original attack speed / block speed.
+   * Only currently available inputs are included: Dexterity, the effective skill used by this
+   * action, weapon required Strength, and the equipped backpack's combat-speed multiplier.
+   * Armor combat-speed modifiers and automatic encumbrance are not in the current data/runtime;
+   * using a neutral load factor of 1 is deliberate and disclosed, not an original-formula omission.
+   */
+  function speedTempoFor(unit, role) {
+    var skillName = role === 'attack' ? (isUnarmedUnit(unit) ? '武术' : '近战攻击') : (isUnarmedUnit(unit) ? '闪避' : '近战防御');
+    var strength = Math.max(0, num(unit.attributes && unit.attributes['力量'], 1));
+    var dexterity = clamp(num(unit.attributes && unit.attributes['敏捷'], 1), 0, 100);
+    var skill = clamp(num(unit.skills && unit.skills[skillName], 1), 0, 100);
+    var weapon = weaponRecordOf(unit);
+    var requiredStrength = (!isUnarmedUnit(unit) && weapon && !weapon.missing) ? Math.max(0, num(weapon.strengthRequired, 0)) : 0;
+    var strengthShortfall = Math.max(0, requiredStrength - strength);
+    var strengthSpeedFactor = Math.min(1, 0.1 + clamp(strengthShortfall / 20, 0, 1));
+    var loadFactor = 1; // Automatic encumbrance is not wired yet; neutral means no load penalty.
+    var gearSpeed = Math.max(0, num(unit.combatSpeedMultiplier, 1));
+    var speedBase = (0.5 + 0.5 * Math.min(loadFactor + 0.5, 1) * (1 - strengthSpeedFactor)) * gearSpeed;
+    var normalizedSkill = clamp((0.6 * dexterity + 0.4 * skill) / 100, 0, 1);
+    var tempo = round4((speedBase / TUNING.speedBaseReference) * (0.5 + normalizedSkill));
+    return {
+      applies: true, role: role, skillName: skillName, skillValue: skill, dexterity: dexterity, strength: strength,
+      requiredStrength: requiredStrength, strengthShortfall: strengthShortfall, strengthSpeedFactor: round4(strengthSpeedFactor),
+      loadFactor: loadFactor, gearSpeedMultiplier: round4(gearSpeed), speedBase: round4(speedBase), tempo: tempo
+    };
+  }
+  function speedTempoProfile(unit) {
+    if (!unit || unit.animal) return { applies: false, attack: null, defense: null };
+    return { applies: true, attack: speedTempoFor(unit, 'attack'), defense: speedTempoFor(unit, 'defense') };
+  }
+  /** Return the tempo-derived hit modifier for one attack. Animals and unable defenders are excluded. */
+  function speedHitDetails(battle, attackerId, defenderId) {
+    var out = { applies: false, reason: '', attackTempo: 0, defenseTempo: 0, tempoEdge: 0, modifier: 0, attack: null, defense: null };
+    var attacker = battle && battle[attackerId], defender = battle && battle[defenderId];
+    if (!attacker || !defender) { out.reason = 'missing'; return out; }
+    if (attacker.animal === true || defender.animal === true) { out.reason = 'animal'; return out; }
+    var st = defender.stagger;
+    if (st && (num(st.skipRound, -1) >= num(battle.round, 0) || num(st.skipActions, 0) > 0)) { out.reason = 'staggered'; return out; }
+    var attack = speedTempoFor(attacker, 'attack');
+    var defense = speedTempoFor(defender, 'defense');
+    var edge = round4(attack.tempo - defense.tempo);
+    out.applies = true;
+    out.attack = attack; out.defense = defense;
+    out.attackTempo = attack.tempo; out.defenseTempo = defense.tempo;
+    out.tempoEdge = edge;
+    out.modifier = round4(clamp(edge * TUNING.speedHitPerTempo, -TUNING.maxSpeedHitModifier, TUNING.maxSpeedHitModifier));
+    return out;
+  }
+
   // Kenshi skill notes (user file + kenshi.zone/zh-CN/combat):
   // - an armed defender blocks with 近战防御; an unarmed defender evades with 躲闪;
   // - an armed attacker uses 近战攻击; an unarmed attacker uses 武术;
   // - equal attack/defence skill gives 70% block chance. Defender higher: +1.2% block per level;
   //   defender lower: -1.5% block per level; block is clamped to 5%~95%.
+  //   Strength shortfall is intentionally absent here: it now affects the local speed tempo only.
   // Weapon category skill (武士刀/军刀/…) controls damage, not the accuracy roll.
   function hitChanceDetails(battle, attackerId, defenderId, options) {
     options = options || {};
     var attacker = battle[attackerId], defender = battle[defenderId];
-    if (!attacker || !defender) return { chance: 0, blockChance: 1, attackSkill: null, defenseSkill: null, attackValue: 0, defenseValue: 0, attackerUnarmed: false, defenderUnarmed: false };
+    if (!attacker || !defender) return { chance: 0, blockChance: 1, attackSkill: null, defenseSkill: null, attackValue: 0, defenseValue: 0, attackerUnarmed: false, defenderUnarmed: false, speedHitModifier: 0, tempoEdge: 0, attackTempo: 0, defenseTempo: 0 };
     var attackerUnarmed = isUnarmedUnit(attacker), defenderUnarmed = isUnarmedUnit(defender);
     var animalDefender = defender.animal === true, animalAttacker = attacker.animal === true;
     var defenderDodges = defenderUnarmed && !animalDefender;
@@ -400,13 +460,15 @@
     chance += num(weapon.attackBonus, 0) * TUNING.hitWeaponBonus;
     chance -= num(defenderWeapon.defenceBonus, 0) * TUNING.hitDefenderWeaponBonus;
     chance -= AIM_PENALTY[aim] || 0;
-    chance -= Math.max(0, num(weapon.strengthRequired, 0) - num(attacker.attributes['力量'], 1)) * 0.005;
+    var speed = speedHitDetails(battle, attackerId, defenderId);
+    chance += speed.modifier;
     if (options.power) chance -= TUNING.powerHitPenalty;
     return {
       chance: clamp(chance, TUNING.minBlockChance, TUNING.maxBlockChance), blockChance: blockChance,
       attackSkill: attackSkillName, defenseSkill: animalDefender ? '无防守' : (defenderDodges ? '躲闪' : '近战防御'),
       attackValue: aSkill, defenseValue: dSkill, attackerUnarmed: attackerUnarmed, defenderUnarmed: defenderUnarmed, defenderDodges: defenderDodges, defenderBlocks: defenderBlocks, animalAttacker: animalAttacker, animalDefender: animalDefender,
-      attackSkillLabel: animalAttacker ? '近战攻击（天生武器）' : (attackerUnarmed ? '武术' : '近战攻击'), defenseSkillLabel: animalDefender ? '无（动物不闪避、不格挡）' : (defenderDodges ? '躲闪' : '近战防御')
+      attackSkillLabel: animalAttacker ? '近战攻击（天生武器）' : (attackerUnarmed ? '武术' : '近战攻击'), defenseSkillLabel: animalDefender ? '无（动物不闪避、不格挡）' : (defenderDodges ? '躲闪' : '近战防御'),
+      speed: speed, speedHitModifier: speed.modifier, tempoEdge: speed.tempoEdge, attackTempo: speed.attackTempo, defenseTempo: speed.defenseTempo
     };
   }
 
@@ -646,20 +708,24 @@
     var attackSkillValue = num(attacker.skills[attackSkillName], 1);
     var defenseSkillValue = animalDefender ? 0 : num(defender.skills[defenseSkillKey], 1);
     var skillRoute = attackSkillName + ' ' + (Math.round(attackSkillValue * 100) / 100) + ' 对 ' + defenseSkillName + ' ' + (Math.round(defenseSkillValue * 100) / 100);
+    var speedInfo = speedHitDetails(battle, actorId, defender.id);
+    var speedNote = speedInfo.applies
+      ? '；速度修正 ' + speedPpText(speedInfo.modifier) + '（攻击节奏 ' + speedTempoText(speedInfo.attackTempo) + ' 对 防御节奏 ' + speedTempoText(speedInfo.defenseTempo) + '）'
+      : (speedInfo.reason === 'staggered' ? '；目标失衡，不应用速度修正' : '');
     var moveMeta = moveInfo && moveInfo.name ? moveInfo : null;
     var moveLead = actorLabel + (moveMeta && !animalAttacker ? '使出「' + moveMeta.name + '」' + (moveMeta.strikeCount > 1 ? '第' + moveMeta.strikeIndex + '/' + moveMeta.strikeCount + '段' : '') + '，' : '');
     var extraMove = moveMeta ? { moveName: moveMeta.name, strikeIndex: moveMeta.strikeIndex, strikeCount: moveMeta.strikeCount, moveCoefficient: moveMeta.coefficient } : {};
     var verb = animalAttacker ? (power ? '猛扑重击' : '扑咬') : (power ? '蓄力重击' : '挥动');
     if (!hit) {
       var defenseWord = animalDefender ? '未命中（动物不会闪避或格挡；仅受瞄准、武器等攻击修正影响）' : (defenseSkillName === '躲闪' ? '被躲闪' : '被近战防御格挡');
-      addLog(battle, actorId, power ? 'power' : 'attack', moveLead + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：' + defenseWord + '（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '）。', Object.assign({ part: part, hit: false, blocked: true, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, attacker: actorId, defender: defender.id }, extraMove));
+      addLog(battle, actorId, power ? 'power' : 'attack', moveLead + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：' + defenseWord + '（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + speedNote + '）。', Object.assign({ part: part, hit: false, blocked: true, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, attacker: actorId, defender: defender.id, speedHitModifier: speedInfo.modifier }, extraMove));
       return;
     }
     var before = result.before, after = result.after, status = result.afterStatus;
     var damageSkillName = animalAttacker ? '近战攻击（天生武器）' : (attacker.weaponSkillName || (isUnarmedUnit(attacker) ? '武术' : '武器技能'));
     var damageSkillValue = animalAttacker ? num(attacker.skills['近战攻击'], 1) : (isUnarmedUnit(attacker) ? num(attacker.skills['武术'], 1) : num(attacker.skills['武器技能'], num(attacker.skills['近战攻击'], 1)));
     var breakdown = '〔伤害拆分：初始 ' + round1(result.raw) + '（切割 ' + round1(result.rawCut) + ' + 钝击 ' + round1(result.rawBlunt) + '，主伤害 ' + result.main + '）→ 护甲后 切割 ' + round1(result.armorCut) + ' + 钝击 ' + round1(result.armorBlunt) + '（其中护甲转化钝击 ' + round1(result.extraStun) + '）→ 韧性 ×' + round1(result.toughnessFactor) + ' · 全局 ×' + result.globalMultiplier + ' → ' + result.damage + '〕 · 本次伤害使用武器技能：' + damageSkillName + ' ' + (Math.round(damageSkillValue * 100) / 100) + '（伤害计算读取该技能）';
-    addLog(battle, actorId, power ? 'power' : 'attack', moveLead + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + '），造成 ' + result.damage + ' 点伤害。' + displayPart(defender, part) + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, Object.assign({ part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id }, extraMove));
+    addLog(battle, actorId, power ? 'power' : 'attack', moveLead + verb + '「' + weaponLabel + '」攻向' + targetLabel + '：命中（命中率 ' + Math.round(chance * 100) + '%；' + skillRoute + speedNote + '），造成 ' + result.damage + ' 点伤害。' + displayPart(defender, part) + ' ' + Math.round(before) + ' → ' + Math.round(after) + '（' + status + '）。' + breakdown, Object.assign({ part: part, hit: true, blocked: false, chance: chance, attackSkill: attackSkillName, defenseSkill: defenseSkillName, damage: result.damage, raw: round1(result.raw), armorCut: round1(result.armorCut), armorBlunt: round1(result.armorBlunt), toughnessFactor: round1(result.toughnessFactor), attacker: actorId, defender: defender.id, speedHitModifier: speedInfo.modifier }, extraMove));
   }
 
   /**
@@ -1064,6 +1130,7 @@
     lines.push('重要部位昏迷线：我方 ' + thresholdOf(battle.player) + '；敌方 ' + thresholdOf(battle.enemy) + (battle.ally ? '；同伴 ' + thresholdOf(battle.ally) : '') + '（头部/躯干/腹部任何一处 ≤ 此值才昏迷；低于 −max 才死亡）');
     function staggerOf(unit) { return round2((unit.stagger && unit.stagger.threshold) || staggerThreshold(unit.attributes && unit.attributes['韧性'])); }
     lines.push('失衡阈值（韧性×0.52）：我方 ' + staggerOf(battle.player) + '；敌方 ' + staggerOf(battle.enemy) + (battle.ally ? '；同伴 ' + staggerOf(battle.ally) : '') + '（失衡判定=单次最终伤害+攻击方武器重量×' + TUNING.staggerWeightFactor + '，最高+' + TUNING.maxStaggerWeightBonus + '；达到阈值会跳过下一个完整回合；触发后 ' + TUNING.staggerImmunityRounds + ' 回合内免疫再次失衡）');
+    lines.push('命中速度修正：攻击节奏与防御节奏按敏捷、当前有效攻防技能、武器需求力量与背包速度计算；节奏差×10个百分点，最高±8个百分点，加入命中后再限制到5%～95%。需求力量不足不再直接扣命中；护甲速度、自动负重、徒手力量速度与动物速度尚未接入。');
     return lines.join('\n');
   }
 
@@ -1075,6 +1142,7 @@
     healthPercent: healthPercent, TUNING: TUNING, AIM_PENALTY: AIM_PENALTY,
     rawDamageParts: rawDamageParts, rawMartialDamageParts: rawMartialDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor, weaponRecordOf: weaponRecordOf,
     weaponBleedMultiplier: weaponBleedMultiplier, staggerThreshold: staggerThreshold, weaponStaggerBonus: weaponStaggerBonus, staggerAttackPower: staggerAttackPower, resetStagger: resetStagger, ensureStagger: ensureStagger, isStaggerPending: isStaggerPending,
+    speedTempoFor: speedTempoFor, speedTempoProfile: speedTempoProfile, speedHitDetails: speedHitDetails,
     hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit, martialMovesForUnit: martialMovesForUnit,
     armorRecoilProfile: armorRecoilProfile, fistInjuryMultiplierFor: fistInjuryMultiplierFor, martialRecoilFor: martialRecoilFor
   };
