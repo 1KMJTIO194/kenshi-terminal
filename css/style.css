@@ -378,13 +378,6 @@ body {
 .limb-track { height: 16px; background: #0e0c0b; border: 1px solid #3a322c; position: relative; overflow: hidden; }
 .limb-fill { height: 100%; background: var(--green); transition: width 0.2s ease; }
 .limb-fill.mechanical-race { background: var(--blue); }
-.wound-track { height: 7px; margin-top: 3px; background: #0e0c0b; border: 1px solid #3a322c; position: relative; overflow: hidden; }
-.cut-seg { position: absolute; top: 0; bottom: 0; pointer-events: none; }
-.cut-seg.cut-treated { background: var(--yellow); }
-.cut-seg.cut-untreated { background: var(--red); }
-.cut-seg.injury-blunt { background: #a9794f; }
-.cut-seg.injury-untyped { background: #6f665b; }
-.cut-seg.cut-treated + .cut-seg.cut-untreated { box-shadow: inset 1px 0 0 rgba(255,255,255,.4); }
 .limb-warn { margin-left: 4px; font-family: var(--mono); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; cursor: help; }
 .limb-warn-warn { color: var(--yellow); }
 .limb-warn-danger, .limb-warn-critical { color: var(--red); }
@@ -393,11 +386,6 @@ body {
 .limb-legend > span { display: inline-flex; align-items: center; gap: 4px; }
 .limb-legend .swatch { display: inline-block; width: 10px; height: 10px; border: 1px solid rgba(255,255,255,.18); }
 .limb-legend .swatch-health { background: linear-gradient(90deg, var(--green) 0 50%, var(--blue) 50% 100%); }
-.limb-legend .swatch-untreated-cut { background: var(--red); }
-.limb-legend .swatch-treated-cut { background: var(--yellow); }
-.limb-legend .swatch-blunt { background: #a9794f; }
-.limb-legend .swatch-untyped { background: #6f665b; }
-.limb-legend .swatch-other { background: #3a322c; }
 .limb-legend-note { flex-basis: 100%; }
 .limb-val {
   position: absolute; inset: 0;
@@ -1027,7 +1015,6 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .bl-value { color: var(--text); font-family: var(--mono); text-align: right; font-size: .67rem; grid-column: 2; grid-row: 1; }
 .bl-state { color: var(--green); font-size: .65rem; min-width: 28px; text-align: right; grid-column: 3; grid-row: 1; }
 .bl-track { grid-column: 1 / -1; grid-row: 2; height: 3px; background: #17130f; overflow: hidden; border-radius: 1px; position: relative; }
-.battle-limb .wound-track { grid-column: 1 / -1; grid-row: 3; height: 3px; margin-top: 0; border: 0; border-radius: 1px; background: #17130f; }
 .bl-fill { height: 100%; background: var(--green); }
 .battle-limb.hurt .bl-state { color: var(--yellow); }
 .battle-limb.critical .bl-state { color: var(--red); }
