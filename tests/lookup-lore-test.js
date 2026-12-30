@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 164);
 assert.strictEqual(RB.filter(e => e.enabled).length, 143);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v9-slave-afei-keywords');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v10-hub-shack-blackmarket');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -63,7 +63,7 @@ assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 170415, 'remaining detailed rolebook text is preserved after removing only the obsolete armor-code entry');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 170866, 'detailed rolebook text length after medical, Slave A-Fei and Hub/bar updates');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -75,6 +75,8 @@ assert.ok(barEntry.content.includes('已接入《废土终端》本地程序') &
 assert.ok(barEntry.content.includes('干肉、米饭、清酒、仙人掌朗姆酒、基础急救包、标准急救包'));
 assert.ok(barEntry.content.includes('普通城镇酒保拒收违禁品') && barEntry.content.includes('shinobi') && barEntry.content.includes('没有“赃物”标记'));
 assert.ok(barEntry.content.includes('仅背景/叙事，未接入本地结算'));
+assert.ok(barEntry.content.includes('黑市酒吧模板（Bar blackmarket）') && barEntry.content.includes('忍者商人声望达到结盟（≥75）时租床自动免单') && barEntry.content.includes('当前枢纽城库存仍按精简酒吧现货生成'));
+assert.ok(byName('城市-枢纽城').content.includes('小棚屋是枢纽城专属的可进入建筑') && byName('城市-枢纽城').content.includes('普通床×8恢复倍率') && byName('城市-枢纽城').content.includes('骨人不能靠这张普通床修复机械部位'));
 assert.ok(!barEntry.content.includes('高偷窃技能可以显著提高销赃的成功率和收益'), 'old unsupported thievery fencing bonus removed');
 assert.ok(!barEntry.content.includes('花费50开币租用一张床，可以让受伤的角色安全地休息'), 'old bed auto-heal promise removed');
 assert.ok(!barEntry.content.includes('标准价格约为2000/天') || barEntry.content.includes('尚未接入') || barEntry.content.includes('当前没有本地雇佣'), 'mercenary prices only appear with narrative-only caveat');

@@ -67,33 +67,37 @@
     var minutes = ntime - ptime; if (!(minutes > 0)) return next;
     var bedMultiplier = options && Number(options.bedMultiplier) > 0 ? Number(options.bedMultiplier) : 1;
     var race = next['角色信息'] && next['角色信息']['种族'];
-    if (race === '骨人') {
-      if (!(options && options.mechanicalBed)) return next;
-      var repaired = 0, mech = clone(next), msecs = minutes;
-      Object.keys(mech['身体部位状态'] || {}).forEach(function(part) { var l = mech['身体部位状态'][part], w = l && l.wounds; if (!w) return; var amount = Math.min(num(w.cut, 0), Math.max(0, num(l.max, 100) - num(l.value, 100))); if (amount <= 0) return; var Pm = 2 * bedMultiplier * num(l.max, 100) / 100; var x = Math.min(amount, msecs * 0.05 * 0.25 * Pm * 250); if (x <= 0) return; x = Math.round(x * 10000) / 10000; w.cut = Math.max(0, Math.round((num(w.cut, 0) - x) * 10000) / 10000); l.value = Math.round((num(l.value, 100) + x) * 10000) / 10000; if (w.cut === 0) { w.bleed = 0; w.stun = 0; } repaired += x; });
-      if (repaired > 0) { mech['医疗记录'] = Array.isArray(mech['医疗记录']) ? mech['医疗记录'] : []; mech['医疗记录'].push({ '时间': mech['角色信息']['时间'], '操作': '骨人修理床维修', '机械修复': Math.round(repaired * 100) / 100, '床倍率': bedMultiplier }); mech['医疗记录'] = mech['医疗记录'].slice(-30); }
-      return mech;
-    }
     var out = clone(next), healed = 0, worsened = 0, selfHealed = 0, changed = false, parts = out['身体部位状态'] || {};
-    Object.keys(parts).forEach(function(part) { var l = parts[part]; if (!l || !l.wounds || isMechanicalPart(out,part)) return; var w = l.wounds;
-      var amount = Math.min(num(w.treated, 0), Math.max(0, num(l.max, 100) - num(l.value, 100)));
-      if (amount <= 0) return;
-      var P = raceHealing(race) * bedMultiplier * num(l.max, 100) / 100;
-      var canHeal = minutes * 0.05 * 0.25 * P; var x = Math.min(amount, canHeal); if (x <= 0) return;
-      x = Math.round(x * 10000) / 10000; w.treated = Math.max(0, Math.round((num(w.treated, 0) - x) * 10000) / 10000); w.cut = Math.max(0, Math.round((num(w.cut, 0) - x) * 10000) / 10000);
-      l.value = Math.min(num(l.max, 100), Math.round((num(l.value, 100) + x) * 10000) / 10000); healed += x; changed = true;
-    });
-    // Blunt damage does not need bandages and recovers naturally (same P/80 rate, boosted by bed multiplier).
-    Object.keys(parts).forEach(function(part) { var l=parts[part], w=l&&l.wounds; if(!w||num(w.blunt,0)<=0||isMechanicalPart(out,part))return; var amount=Math.min(num(w.blunt,0),Math.max(0,num(l.max,100)-num(l.value,100))); if(amount<=0)return; var P=raceHealing(race)*bedMultiplier*num(l.max,100)/100; var x=Math.min(amount,minutes*0.05*0.25*P); if(x<=0)return; x=Math.round(x*10000)/10000; w.blunt=Math.max(0,Math.round((num(w.blunt,0)-x)*10000)/10000); l.value=Math.min(num(l.max,100),Math.round((num(l.value,100)+x)*10000)/10000); healed+=x; changed=true; });
-    // Untreated cut deterioration / high-toughness self-healing. The supplied formula
-    // D = 1.7 - toughness*0.0167 has no min/max clamp: above ~101.8 toughness D is
-    // negative and the same severity factor s reverses flow (restores HP, reduces untreated cut).
+    // A skeleton repair bed directly restores mechanical cut damage. It is still a bed, so D=0 below.
+    if (race === '骨人' && options && options.mechanicalBed) {
+      var repaired = 0, msecs = minutes;
+      Object.keys(parts).forEach(function(part) { var l = parts[part], w = l && l.wounds; if (!w) return; var amount = Math.min(num(w.cut, 0), Math.max(0, num(l.max, 100) - num(l.value, 100))); if (amount <= 0) return; var Pm = 2 * bedMultiplier * num(l.max, 100) / 100; var x = Math.min(amount, msecs * 0.05 * 0.25 * Pm * 250); if (x <= 0) return; x = Math.round(x * 10000) / 10000; w.cut = Math.max(0, Math.round((num(w.cut, 0) - x) * 10000) / 10000); l.value = Math.round((num(l.value, 100) + x) * 10000) / 10000; if (w.cut === 0) { w.bleed = 0; w.stun = 0; } repaired += x; });
+      if (repaired > 0) { out['医疗记录'] = Array.isArray(out['医疗记录']) ? out['医疗记录'] : []; out['医疗记录'].push({ '时间': out['角色信息']['时间'], '操作': '骨人修理床维修', '机械修复': Math.round(repaired * 100) / 100, '床倍率': bedMultiplier }); out['医疗记录'] = out['医疗记录'].slice(-30); }
+    }
+    if (race !== '骨人') {
+      // Treated cut damage heals first; first aid itself never heals, this is time passage.
+      Object.keys(parts).forEach(function(part) { var l = parts[part]; if (!l || !l.wounds || isMechanicalPart(out,part)) return; var w = l.wounds;
+        var amount = Math.min(num(w.treated, 0), Math.max(0, num(l.max, 100) - num(l.value, 100)));
+        if (amount <= 0) return;
+        var P = raceHealing(race) * bedMultiplier * num(l.max, 100) / 100;
+        var canHeal = minutes * 0.05 * 0.25 * P; var x = Math.min(amount, canHeal); if (x <= 0) return;
+        x = Math.round(x * 10000) / 10000; w.treated = Math.max(0, Math.round((num(w.treated, 0) - x) * 10000) / 10000); w.cut = Math.max(0, Math.round((num(w.cut, 0) - x) * 10000) / 10000);
+        l.value = Math.min(num(l.max, 100), Math.round((num(l.value, 100) + x) * 10000) / 10000); healed += x; changed = true;
+      });
+      // Blunt damage does not need bandages and recovers naturally (same P/80 rate, boosted by bed multiplier).
+      Object.keys(parts).forEach(function(part) { var l=parts[part], w=l&&l.wounds; if(!w||num(w.blunt,0)<=0||isMechanicalPart(out,part))return; var amount=Math.min(num(w.blunt,0),Math.max(0,num(l.max,100)-num(l.value,100))); if(amount<=0)return; var P=raceHealing(race)*bedMultiplier*num(l.max,100)/100; var x=Math.min(amount,minutes*0.05*0.25*P); if(x<=0)return; x=Math.round(x*10000)/10000; w.blunt=Math.max(0,Math.round((num(w.blunt,0)-x)*10000)/10000); l.value=Math.min(num(l.max,100),Math.round((num(l.value,100)+x)*10000)/10000); healed+=x; changed=true; });
+    }
+    // Untreated-cut deterioration: m=(max-health-treated)/max, s=clamp((m-20%)/70%,0,1),
+    // then x0.25 while health+treated>0. D=1.7-0.0167*Toughness has no clamp; negative D
+    // reverses the flow and self-heals only down to 20% missing (s reaches zero).
+    // D=0 in any bed, for mechanical/prosthetic limbs and for mechanical races' limbs;
+    // a skeleton's head/chest/stomach are NOT exempt and still deteriorate or self-heal.
     var rootAttrs=out['属性与技能']&&out['属性与技能']['基础属性']; var toughness=rootAttrs&&rootAttrs['韧性']?Number(rootAttrs['韧性'].value):50; if(!Number.isFinite(toughness))toughness=50;
     var degenerationSpeed=woundDegenerationSpeed(toughness);
     Object.keys(parts).forEach(function(part){
       var l=parts[part]; if(!l||!l.wounds||!Number.isFinite(Number(l.max)))return;
       var w=l.wounds, untreated=num(w.cut,0)-num(w.treated,0);
-      if(untreated<=0||isMechanicalPart(out,part)||(options&&options.inBed)||bedMultiplier>1)return;
+      if(untreated<=0||isMechanicalLimbPart(out,part)||(options&&options.inBed)||bedMultiplier>1||(options&&options.mechanicalBed))return;
       var max=Math.max(1,num(l.max,100));
       var lossPct=(max-num(l.value,100)-num(w.treated,0))/max*100;
       var s=Math.max(0,Math.min(1,(lossPct-20)/70)); if(s<=0)return;
@@ -101,19 +105,22 @@
       var perSec=.05*1.5*degenerationSpeed*s*1.2; var delta=perSec*minutes;
       if(!Number.isFinite(delta))return; var amount=Math.round(Math.abs(delta)*10000)/10000; if(amount<=0)return;
       if(delta>0){
-        var loss=amount; l.value=Math.round((num(l.value,0)-loss)*10000)/10000; w.cut=Math.round((num(w.cut,0)+loss)*10000)/10000; worsened+=loss; changed=true;
+        var minValue=-3*max, current=num(l.value,0); if(current<=minValue)return;
+        var loss=Math.round(Math.min(amount,current-minValue)*10000)/10000; if(loss<=0)return;
+        l.value=Math.round((current-loss)*10000)/10000; w.cut=Math.round((num(w.cut,0)+loss)*10000)/10000; worsened+=loss; changed=true;
         if(l.value<=0)l.status='残废';
         if(l.value < -max && ['头部','躯干','腹部'].indexOf(part)!==-1 && out['生命状态'])out['生命状态']['身体状态']='死亡';
         return;
       }
-      // Negative degeneration heals only untreated cut, never beyond the limb max, and never revives a dead/amputated part.
+      // Negative D cannot revive a part already below -max; it stops when the missing share reaches 20%.
       if(num(l.value,0) < -max)return;
-      var heal=Math.min(amount,untreated,Math.max(0,max-num(l.value,100))); if(heal<=0)return;
+      var healCap=Math.max(0,0.8*max-num(l.value,0)-num(w.treated,0));
+      var heal=Math.min(amount,untreated,healCap); if(heal<=0)return;
       heal=Math.round(heal*10000)/10000; l.value=Math.round((num(l.value,0)+heal)*10000)/10000; w.cut=Math.max(0,Math.round((num(w.cut,0)-heal)*10000)/10000);
       selfHealed+=heal; changed=true;
       if(l.value>0){ var ratio=l.value/max; l.status=ratio>=.75?'正常':(ratio>=.25?'受伤':'重伤'); }
     });
-    Object.keys(parts).forEach(function(part){var l=parts[part],w=l&&l.wounds;if(!w||num(w.stun,0)<=0)return;var Pstun=raceHealing(race)*bedMultiplier*num(l.max,100)/100;var rec=Math.min(num(w.stun,0),minutes*0.05*0.25*Pstun);rec=Math.round(rec*10000)/10000;w.stun=Math.max(0,Math.round((num(w.stun,0)-rec)*10000)/10000);if(rec>0)changed=true;});
+    if (race !== '骨人') Object.keys(parts).forEach(function(part){var l=parts[part],w=l&&l.wounds;if(!w||num(w.stun,0)<=0)return;var Pstun=raceHealing(race)*bedMultiplier*num(l.max,100)/100;var rec=Math.min(num(w.stun,0),minutes*0.05*0.25*Pstun);rec=Math.round(rec*10000)/10000;w.stun=Math.max(0,Math.round((num(w.stun,0)-rec)*10000)/10000);if(rec>0)changed=true;});
     if (changed) {
       out['医疗记录'] = Array.isArray(out['医疗记录']) ? out['医疗记录'] : [];
       var op = healed>0 ? (worsened>0 ? '自然恢复/伤口恶化' : (selfHealed>0 ? '自然恢复/伤口自愈' : '自然恢复')) : (worsened>0 ? '未包扎伤口恶化' : (selfHealed>0 ? '伤口自愈' : '自然恢复'));
@@ -129,6 +136,12 @@
   Object.keys(REPAIR_KITS).forEach(function(k) { KIT_DUR[k] = REPAIR_KITS[k].charges; });
   function roboticsSkill(state) { var root=state&&state['属性与技能']||{}, groups=Object.keys(root); for(var i=0;i<groups.length;i++){var g=root[groups[i]];if(g&&g['机器人学']&&Number.isFinite(Number(g['机器人学'].value)))return Number(g['机器人学'].value);}return 0; }
   function isMechanicalPart(state, part) { if(state['角色信息']&&state['角色信息']['种族']==='骨人')return true; var installed=state['装备状态']&&state['装备状态']['机械假肢']; return !!(installed&&installed[part]); }
+  /** Recoil/deterioration D=0 applies only to prosthetic/mechanical limb slots, not skeleton core parts. */
+  function isMechanicalLimbPart(state, part) {
+    if(['左臂','右臂','左腿','右腿'].indexOf(part)===-1)return false;
+    if(state['角色信息']&&state['角色信息']['种族']==='骨人')return true;
+    var installed=state['装备状态']&&state['装备状态']['机械假肢']; return !!(installed&&installed[part]);
+  }
   /** Local one-click=one-second robotic repair. The supplied wiki gives kit quality caps20/50 but no explicit per-second numeric formula; local rate mirrors the medical base 3+0.42*min(robotics,quality), without the organic self-treatment discount. */
   function repairWithKit(state, part, preferredKit) {
     var limb=state&&state['身体部位状态']&&state['身体部位状态'][part]; if(!limb||!limb.wounds)return {ok:false,reason:'no-limb',message:'没有这个身体部位。'};
@@ -163,5 +176,5 @@
     var after=applyTimePassage(before,advanced);
     return {ok:true,state:after,part:part,kit:r.kit,treatedAdded:r.treatedAdded,durabilityUsed:r.durabilityUsed,rate:r.rate,advancedMinutes:1,timeSettled:true,remainingTreated:after['身体部位状态'][part].wounds.treated,message:r.message+' 游戏时间前进1分钟（现实1秒≈游戏1分钟），并按1分钟结算自然恢复。'};
   }
-  return { VERSION:VERSION, syncVitals:syncVitals, woundDegenerationSpeed:woundDegenerationSpeed, MEDICAL_ITEMS:MEDICAL_ITEMS, REPAIR_KITS:REPAIR_KITS, roboticsSkill:roboticsSkill, isMechanicalPart:isMechanicalPart, repairWithKit:repairWithKit, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage, SPLINTS:SPLINTS,applySplint:applySplint,sleepHours:sleepHours };
+  return { VERSION:VERSION, syncVitals:syncVitals, woundDegenerationSpeed:woundDegenerationSpeed, MEDICAL_ITEMS:MEDICAL_ITEMS, REPAIR_KITS:REPAIR_KITS, roboticsSkill:roboticsSkill, isMechanicalPart:isMechanicalPart, isMechanicalLimbPart:isMechanicalLimbPart, repairWithKit:repairWithKit, KITS:KITS, KIT_CAP:KIT_CAP, KIT_DUR:KIT_DUR, splitItem:splitItem, canBandage:canBandage, medicSkill:medicSkill, bandage:bandage, parseTimeMinutes:parseTimeMinutes, formatTimeMinutes:formatTimeMinutes, advanceClock:advanceClock, bandageAndAdvance:bandageAndAdvance, raceHealing:raceHealing, applyTimePassage:applyTimePassage, SPLINTS:SPLINTS,applySplint:applySplint,sleepHours:sleepHours };
 });

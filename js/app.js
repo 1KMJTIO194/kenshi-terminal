@@ -1339,6 +1339,23 @@
     }
     return { cur: 100, max: 100, pct: 100, status: '正常' };
   }
+  /** Colored cut-damage segments for the HP bar: untreated red, treated yellow.
+   *  Segments begin at current health and never extend beyond the track; mechanical parts may still show red cuts. */
+  function cutDamageBarHtml(cur, max, wounds) {
+    var m = Number(max); if (!(m > 0)) return '';
+    var c = Number(cur); if (!Number.isFinite(c)) c = m;
+    var w = wounds || {};
+    var cut = Math.max(0, Number(w.cut) || 0);
+    var treated = Math.min(cut, Math.max(0, Number(w.treated) || 0));
+    var untreated = Math.max(0, cut - treated);
+    var start = Math.max(0, Math.min(100, c / m * 100)), room = 100 - start;
+    var treatedPct = Math.min(room, treated / m * 100);
+    var untreatedPct = Math.min(Math.max(0, room - treatedPct), untreated / m * 100);
+    var html = '';
+    if (treatedPct > 0.0001) html += '<div class="cut-seg cut-treated" title="已包扎切割伤 ' + esc(treated.toFixed(2)) + '（黄色，随时间恢复）" style="left:' + start.toFixed(2) + '%;width:' + treatedPct.toFixed(2) + '%;"></div>';
+    if (untreatedPct > 0.0001) html += '<div class="cut-seg cut-untreated" title="未包扎切割伤 ' + esc(untreated.toFixed(2)) + '（红色，流血并可能恶化）" style="left:' + (start + treatedPct).toFixed(2) + '%;width:' + untreatedPct.toFixed(2) + '%;"></div>';
+    return html;
+  }
   function isStateLimbDisabled(state, slot) {
     var raw = state && state['身体部位状态'] && state['身体部位状态'][slot];
     if (!raw) return true;
@@ -1919,16 +1936,33 @@ function syncLastAssistantSnapshot(state) {
       var d = parseLimb(limbs[l.k], l.k, toughnessValue);
       var col = d.pct >= 75 ? 'var(--green)' : (d.pct >= 25 ? 'var(--yellow)' : (d.pct > 0 ? 'var(--red)' : '#555'));
       var rawLimb = limbs[l.k] || {}, wd = rawLimb.wounds || {};
-      var untreatedCut = Math.max(0, Number(wd.cut || 0) - Number(wd.treated || 0));
+      var wdCut = Math.max(0, Number(wd.cut) || 0);
+      var treatedCut = Math.min(wdCut, Math.max(0, Number(wd.treated) || 0));
+      var untreatedCut = Math.max(0, wdCut - treatedCut);
+      var cutBarHtml = cutDamageBarHtml(d.cur, d.max, wd);
       var bandageBtn = untreatedCut > 0 && info['种族'] !== '骨人' ? ' <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px;font-size:.62rem;" onclick="ST.ui.bandageLimb(\'' + l.k + '\')">包扎</button>' : '';
       var splintBtn = untreatedCut > 0 && info['种族'] !== '骨人' && Number(wd.splint || 0) < untreatedCut ? ' <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px;font-size:.62rem;" onclick="ST.ui.splintLimb(\'' + l.k + '\')">上夹板</button>' : '';
+      // Health-panel wound symbols (kenshi.zone medical formulas); mechanical limb slots only ask for repairs and omit the symbol.
+      var mechanicalLimb = ['左臂', '右臂', '左腿', '右腿'].indexOf(l.k) !== -1 && (isSkeleton || !!(equip['机械假肢'] && equip['机械假肢'][l.k]));
+      var vitalPart = ['头部', '躯干', '腹部'].indexOf(l.k) !== -1;
+      var koPoint = window.KenshiCombat && window.KenshiCombat.vitalCollapseThreshold ? window.KenshiCombat.vitalCollapseThreshold(toughnessValue) : -(10 + 0.75 * Math.max(0, Math.min(100, toughnessValue)));
+      var stunValue = Math.max(0, Number(wd.stun) || 0), healthWithTreated = d.cur + treatedCut;
+      var woundSymbol = '', woundTone = 'warn', woundTitle = '';
+      if (!mechanicalLimb) {
+        if (healthWithTreated - stunValue <= -d.max) { woundSymbol = '!!!'; woundTone = 'destroyed'; woundTitle = '部位已完全毁坏：生命＋已包扎量−晕眩不高于负最大生命。'; }
+        else if (vitalPart && healthWithTreated < koPoint) { woundSymbol = '<<!!'; woundTone = 'critical'; woundTitle = '致命伤势：重要部位生命＋已包扎量低于击倒点，若不治疗会死亡。'; }
+        else if (healthWithTreated < 0) { woundSymbol = '<<'; woundTone = 'danger'; woundTitle = '伤口正在快速恶化：生命＋已包扎量已低于0，请尽快包扎。'; }
+        else if (d.max - healthWithTreated > 20) { woundSymbol = '<'; woundTitle = '缺失超过20点（已包扎量按已恢复计算）：伤口可能缓慢恶化，已包扎时恢复较慢。'; }
+      }
+      var woundWarnHtml = woundSymbol ? ' <span class="limb-warn limb-warn-' + woundTone + '" title="' + esc(woundTitle) + '">' + esc(woundSymbol) + '</span>' : '';
+      var barTitle = '当前生命 ' + d.cur + ' / ' + d.max + '；未包扎切割伤 ' + untreatedCut + '（红色）；已包扎切割伤 ' + treatedCut + '（黄色）；晕眩 ' + stunValue + (woundSymbol ? '；伤口符号 ' + woundSymbol : '；无伤口符号');
       var woundLine = (Number(wd.cut) > 0 || Number(wd.blunt) > 0 || Number(wd.untyped) > 0 || Number(wd.treated) > 0 || Number(wd.stun) > 0 || Number(wd.splint) > 0)
         ? '<div class="limb-wounds" title="已保存切割伤/钝击伤/已包扎量/晕眩/夹板。每次点击=医疗治疗1秒+游戏时间前进1分钟（现实1秒≈游戏1分钟）：按战地医生速度与急救包品质上限、自疗×0.8结算，并消耗对应急救包耐久；随后按1分钟结算自然恢复、伤口恶化/自愈、流血与晕眩消退；高韧性可触发负恶化自愈。当前包扎速度为本地简化模型，不是原版逐秒精度" style="font-size:.62rem;line-height:1.35;color:var(--text-dim);">切 ' + esc(wd.cut || 0) + ' · 钝 ' + esc(wd.blunt || 0) + ' · 已包扎 ' + esc(wd.treated || 0) + ' · 晕眩 ' + esc(wd.stun || 0) + ' · 夹板 ' + esc(wd.splint || 0) + (Number(wd.untyped) > 0 ? ' · 旧伤未分类 ' + esc(wd.untyped) : '') + bandageBtn + '</div>' : '';
       return (
         '<div class="limb-box ' + l.cls + '">' +
-          '<div class="limb-name">' + l.k + '</div>' +
-          '<div class="limb-track">' +
-            '<div class="limb-fill" style="width:' + d.pct + '%;background:' + col + ';"></div>' +
+          '<div class="limb-name">' + l.k + woundWarnHtml + '</div>' +
+          '<div class="limb-track" title="' + esc(barTitle) + '">' +
+            '<div class="limb-fill" style="width:' + d.pct + '%;background:' + col + ';"></div>' + cutBarHtml +
             '<div class="limb-val">' + Math.floor(d.cur) + ' / ' + Math.floor(d.max) + '</div>' +
           '</div>' +
           '<div class="limb-status" style="color:' + col + ';">' + esc(d.status) + '</div>' +
@@ -1987,6 +2021,7 @@ function syncLastAssistantSnapshot(state) {
           '<div class="panel-card">' +
             '<div class="panel-title"><span>七部位损伤监控</span></div>' +
             '<div class="limb-grid">' + limbHtml + '</div>' +
+            '<div class="limb-legend"><span><i class="swatch swatch-health"></i>当前生命（按余量变色）</span><span><i class="swatch swatch-untreated-cut"></i>未包扎切割伤（红）</span><span><i class="swatch swatch-treated-cut"></i>已包扎切割伤（黄）</span><span><i class="swatch swatch-other"></i>其他损伤 / 空血</span><span class="limb-legend-note">符号：&lt; 缺失超过20点；&lt;&lt; 生命＋已包扎量低于0；&lt;&lt;!! 重要部位低于击倒点；!!! 部位毁坏。机械肢体不显示伤口符号，仍需骨人修理包/修理床维修。</span></div>' +
           '</div>' +
           '<div class="panel-card">' +
             '<div class="panel-title"><span>武器槽位</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">可直接卸下</span></div>' +
@@ -2740,8 +2775,8 @@ function syncLastAssistantSnapshot(state) {
     var hubPanelHtml = '';
     if (W && W.findPlaceForLocation(current).place && window.KenshiHubServices) {
       var HB = window.KenshiHubServices, hbState = s, hbRoom = hbState['场景状态'] && hbState['场景状态']['当前建筑'], hbStay = hbState['场景状态'] && hbState['场景状态']['住宿'];
-      if (!hbRoom) hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>当前城市建筑</span></div><div class="location-npc-actions">' + HB.BUILDINGS.map(function(b){return '<button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'enter\',\''+b+'\')">进入'+b+'</button>';}).join('') + '</div><div class="form-hint">可进入：酒吧、盗贼塔、小型住宅（所有已识别的地图地点通用本地交互）。</div></div>';
-      else { hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>建筑 · '+esc(hbRoom)+'</span></div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'leave\')">离开建筑</button></div>' + (hbRoom==='酒吧' ? '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'露营床\')">租露营床 25/天×4</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'床\')">租床 50/天×8</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'骨人修理床\')">租骨人修理床 200/天</button></div>' : '') + (hbStay ? '<div class="form-hint">已租：'+esc(hbStay['类型'])+' · 恢复倍率×'+esc(hbStay['倍率'])+' · 到期：'+esc(window.KenshiMedical.formatTimeMinutes(hbStay['租到']))+'</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'sleep\')">睡觉1小时</button></div>' : '<div class="form-hint">尚未租用床位。</div>') + '</div>'; }
+      if (!hbRoom) hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>当前城市建筑</span></div><div class="location-npc-actions">' + (HB.availableBuildings?HB.availableBuildings(hbState):HB.BUILDINGS).map(function(b){return '<button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'enter\',\''+b+'\')">进入'+b+'</button>';}).join('') + '</div><div class="form-hint">可进入：酒吧、盗贼塔、小型住宅（所有已识别地图地点通用本地交互）；小棚屋仅枢纽城可用，里面的普通床可免费休息。</div></div>';
+      else { hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>建筑 · '+esc(hbRoom)+'</span></div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'leave\')">离开建筑</button></div>' + (hbRoom==='酒吧' ? '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'露营床\')">租露营床 25/天×4</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'床\')">租床 50/天×8</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'骨人修理床\')">租骨人修理床 200/天</button></div>'+(hbState['任务与声望']&&hbState['任务与声望']['阵营声望']?'<div class="form-hint">与酒吧所属忍者商人结盟（声望≥75）时床位免费，程序会自动免单。</div>':'') : (hbRoom==='小棚屋' ? '<div class="form-hint">枢纽城这间小棚屋里的普通床可免费使用，恢复倍率×8：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'shackSleep\')">睡棚屋床1小时（免费×8）</button></div>' : '')) + (hbStay ? '<div class="form-hint">已租：'+esc(hbStay['类型'])+' · 恢复倍率×'+esc(hbStay['倍率'])+' · 到期：'+esc(window.KenshiMedical.formatTimeMinutes(hbStay['租到']))+(hbStay['免费']?' · 免费':'')+'</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'sleep\')">睡觉1小时</button></div>' : (hbRoom==='小棚屋' ? '' : '<div class="form-hint">尚未租用床位。</div>')) + '</div>'; }
     }
     var tradeAdvisoryHtml = renderTradeAdvisory(s);
     el.innerHTML =
@@ -2931,7 +2966,8 @@ function syncLastAssistantSnapshot(state) {
       var limb = unit.limbs[part];
       var pct = limb.max > 0 ? Math.max(0, Math.min(100, limb.value / limb.max * 100)) : 0;
       var tone = C.isPartDisabled(unit, part) ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
-      return '<div class="battle-limb ' + tone + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div><span class="bl-state">' + esc(limb.status) + '</span></div>';
+      var cutBarHtml = cutDamageBarHtml(limb.value, limb.max, limb.wounds);
+      return '<div class="battle-limb ' + tone + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track" title="当前生命 ' + esc(limb.value) + ' / ' + esc(limb.max) + '；红色为未包扎切割伤，黄色为已包扎切割伤"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div>' + cutBarHtml + '</div><span class="bl-state">' + esc(limb.status) + '</span></div>';
     }).join('');
     var collapseLine = C.vitalCollapseThreshold(unit.attributes['韧性']);
     var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';
@@ -4827,8 +4863,8 @@ function syncLastAssistantSnapshot(state) {
   window.ST.ui.hubService = function(kind, arg) {
     if (activeBattleInProgress()) { showToast('战斗进行中，无法进行建筑交互', 'err'); return; }
     var HB=window.KenshiHubServices; if(!HB){showToast('枢纽城服务模块未加载','err');return;}
-    var r=kind==='enter'?HB.enter(varMgr.getState(),arg):(kind==='leave'?{ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'}:(kind==='rent'?HB.rentBed(varMgr.getState(),arg):(kind==='sleep'?HB.sleepOneHour(varMgr.getState()):{ok:false,message:'未知操作'})));
-    if(r.state)varMgr.setState(r.state); if(r.ok)recordLocalReceipt('建筑.'+kind,r.message,{kind:kind,arg:arg||null}); if(kind==='sleep'&&r.ok)renderCharacter(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
+    var r=kind==='enter'?HB.enter(varMgr.getState(),arg):(kind==='leave'?{ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'}:(kind==='rent'?HB.rentBed(varMgr.getState(),arg):(kind==='sleep'?HB.sleepOneHour(varMgr.getState()):(kind==='shackSleep'?HB.sleepShackBed(varMgr.getState()):{ok:false,message:'未知操作'}))));
+    if(r.state)varMgr.setState(r.state); if(r.ok)recordLocalReceipt('建筑.'+kind,r.message,{kind:kind,arg:arg||null}); if((kind==='sleep'||kind==='shackSleep')&&r.ok)renderAll(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
   };
 
   window.ST.ui.splintLimb = function(part) {
@@ -4836,7 +4872,7 @@ function syncLastAssistantSnapshot(state) {
     if (!window.KenshiMedical) { showToast('医疗模块未加载', 'err'); return; }
     var result = window.KenshiMedical.applySplint(varMgr.getState(), part);
     if (!result.ok) { showToast(result.message, 'err'); return; }
-    varMgr.setState(result.state); recordLocalReceipt('医疗.夹板',result.message,{part:part,kit:result.kit,splint:result.splint}); renderCharacter(); showToast(result.message, 'ok');
+    varMgr.setState(result.state); recordLocalReceipt('医疗.夹板',result.message,{part:part,kit:result.kit,splint:result.splint}); renderAll(); showToast(result.message, 'ok');
   };
 
   window.ST.ui.attemptLocalStealth = function() {
@@ -4871,7 +4907,7 @@ function syncLastAssistantSnapshot(state) {
     if (!window.KenshiMedical) { showToast('医疗模块未加载', 'err'); return; }
     var meta = window.KenshiMedical.MEDICAL_ITEMS && window.KenshiMedical.MEDICAL_ITEMS[itemName]; var result = meta && meta.kind === 'splint' ? window.KenshiMedical.applySplint(varMgr.getState(), part, itemName) : (meta && meta.kind === 'robotic' ? window.KenshiMedical.repairWithKit(varMgr.getState(), part, itemName) : window.KenshiMedical.bandageAndAdvance(varMgr.getState(), part, itemName));
     if (!result.ok) { showToast(result.message, 'err'); return; }
-    varMgr.setState(result.state); recordLocalReceipt('医疗.'+(meta&&meta.kind==='robotic'?'骨人修理包':meta&&meta.kind==='splint'?'夹板':'包扎'),result.message,{item:itemName,part:part,repaired:result.repaired,durabilityUsed:result.durabilityUsed,treatedAdded:result.treatedAdded}); renderCharacter(); renderInventory(); showToast(result.message, 'ok');
+    varMgr.setState(result.state); recordLocalReceipt('医疗.'+(meta&&meta.kind==='robotic'?'骨人修理包':meta&&meta.kind==='splint'?'夹板':'包扎'),result.message,{item:itemName,part:part,repaired:result.repaired,durabilityUsed:result.durabilityUsed,treatedAdded:result.treatedAdded}); renderAll(); renderInventory(); showToast(result.message, 'ok');
   };
 
   window.ST.ui.bandageLimb = function(part) {
@@ -4880,7 +4916,7 @@ function syncLastAssistantSnapshot(state) {
     var result = window.KenshiMedical.bandageAndAdvance(varMgr.getState(), part);
     if (!result.ok) { showToast(result.message, 'err'); return; }
     varMgr.setState(result.state); recordLocalReceipt('医疗.包扎',result.message,{part:part,kit:result.kit,treatedAdded:result.treatedAdded,durabilityUsed:result.durabilityUsed});
-    renderCharacter();
+    renderAll();
     showToast(result.message, 'ok');
   };
 
