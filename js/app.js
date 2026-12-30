@@ -329,6 +329,8 @@
           window.Kenshi_MVUEngine.setByPath(base, segs, ov[path]);
         });
       }
+      if (opening) applyOpeningStarterGearRolls(base, opening);
+      if (opening) applyOpeningCompanionRolls(base, opening);
       if (opening) applyOpeningArmorQualityRolls(base, opening.id);
       if (opening) applyOpeningWeaponQualityRolls(base, opening.id);
       if (character && base['角色信息']) {
@@ -1489,9 +1491,63 @@
     trader: ['裤子', '铠甲'],
     holy_sword: ['铠甲'],
     cannibal_hunter: ['头盔', '铠甲', '裤子', '衬衫', '鞋子'],
-    son_of_captain: ['衬衫'],
+    son_of_captain: ['衬衫', '裤子', '鞋子'],
+    empire_citizen: ['铠甲'],
     holy_citizen: ['鞋子']
   };
+  /** First start profile describes the player character created by this opening. */
+  function openingPlayerProfile(opening) { return opening && Array.isArray(opening.startProfiles) && opening.startProfiles.length ? opening.startProfiles[0] : null; }
+  function pickOpeningArmorCandidate(baseName, qualityLabel) {
+    if (!window.KenshiCombatData || !window.KenshiLocale) return null;
+    var rec = window.KenshiCombatData.getArmor(baseName); if (!rec || rec.missing) return null;
+    if (qualityLabel && rec.gradeIndex !== null && rec.gradeIndex !== undefined) {
+      var q = window.KenshiCombatData.getArmor(baseName + ' · ' + qualityLabel);
+      if (q && !q.missing && q.equipSlot === rec.equipSlot) return q;
+    }
+    return rec;
+  }
+  /** Roll one locally-resolvable armor from each supplied pool; unsupported wiki gear is skipped, never faked. */
+  function applyOpeningStarterGearRolls(state, opening) {
+    var profile = openingPlayerProfile(opening); if (!profile || !profile.gearPools) return state;
+    var armor = state && state['装备状态'] && state['装备状态']['护甲']; if (!armor) return state;
+    var quality = profile.armorQuality && profile.armorQuality.base ? profile.armorQuality.base : '';
+    Object.keys(profile.gearPools).forEach(function(slot) {
+      var names = Array.isArray(profile.gearPools[slot]) ? profile.gearPools[slot] : [], candidates = [];
+      names.forEach(function(name) { var rec = pickOpeningArmorCandidate(name, quality); if (rec && rec.equipSlot === slot && !candidates.some(function(c) { return c.id === rec.id; })) candidates.push(rec); });
+      if (!candidates.length) return;
+      var chosen = candidates[Math.floor(Math.random() * candidates.length) % candidates.length];
+      armor[slot] = window.KenshiLocale.armorName(chosen);
+    });
+    return state;
+  }
+  function randomGeneratedNameFor(race, fallbackTitle) {
+    if (window.KenshiCombatNpc && typeof window.KenshiCombatNpc.generate === 'function') {
+      for (var i = 0; i < 24; i++) {
+        try { var def = window.KenshiCombatNpc.generate({ seed: (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0, tier: (i % 3) + 1 }); if (def && def.name && (!race || def.race === race)) return def.name; } catch (e) {}
+      }
+    }
+    return (fallbackTitle || '无名者') + '·' + Math.floor(1000 + Math.random() * 9000);
+  }
+  /** Random default name for starts whose source character uses a randomly-named generic identity. */
+  function randomOpeningDefaultName(opening, race) {
+    var profile = openingPlayerProfile(opening); if (!profile || !profile.randomName) return '';
+    return randomGeneratedNameFor(race, profile.title);
+  }
+  /** Additional starting characters (currently the cannibal-hunter companion) get a random name/race. */
+  function applyOpeningCompanionRolls(state, opening) {
+    var profiles = opening && Array.isArray(opening.startProfiles) ? opening.startProfiles : [];
+    if (profiles.length < 2 || !state || !Array.isArray(state['人际关系'])) return state;
+    for (var i = 1; i < profiles.length; i++) {
+      var profile = profiles[i], rel = state['人际关系'][i - 1]; if (!profile || !rel || typeof rel !== 'object') continue;
+      if (Array.isArray(profile.races) && profile.races.length) {
+        var race = profile.races[Math.floor(Math.random() * profile.races.length) % profile.races.length];
+        rel['种族'] = race;
+        if (profile.randomName) rel['姓名'] = randomGeneratedNameFor(race, profile.title);
+      } else if (profile.randomName) rel['姓名'] = randomGeneratedNameFor(rel['种族'], profile.title);
+      rel['身份'] = profile.title || rel['身份'];
+    }
+    return state;
+  }
   function applyOpeningArmorQualityRolls(state, openingId) {
     var eligible = OPENING_ARMOR_UPGRADE_SLOTS[openingId] || [];
     var armor = state && state['装备状态'] && state['装备状态']['护甲'];
@@ -3675,6 +3731,8 @@ function syncLastAssistantSnapshot(state) {
       var op = window.KENSHI_OPENINGS.find(function(o) { return o.id === creationState.openingId; });
       if (!op) { showToast('请先点击选择一个开局', 'err'); return; }
       creationState.profileVisible = true;
+      var defaultNameInput = document.getElementById('creationName');
+      if (defaultNameInput && !String(defaultNameInput.value || '').trim()) { var defaultName = randomOpeningDefaultName(op, creationState.race); if (defaultName) defaultNameInput.value = defaultName; }
       var openingStep = document.getElementById('creationOpeningStep'); if (openingStep) openingStep.style.display = 'none';
       var profileStep = document.getElementById('creationProfileStep'); if (profileStep) profileStep.style.display = 'block';
       this.updateCreationProgress(true);
