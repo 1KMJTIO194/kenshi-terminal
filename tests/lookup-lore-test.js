@@ -47,23 +47,23 @@ assert.ok(app.includes('OPENING_WEAPON_ROLLS') && app.includes("nodachi--edge-ty
 // v0.19 default: the user's edited detailed export by itself (no merged core summaries), with its verbose race entry
 // replaced by the concise 种族核心设定（摘要）; the other bundled core summaries stay only as legacy fallback data.
 const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
-assert.strictEqual(RB.length, 165);
-assert.strictEqual(RB.filter(e => e.enabled).length, 144);
+assert.strictEqual(RB.length, 166);
+assert.strictEqual(RB.filter(e => e.enabled).length, 145);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v11-drifter-character');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v12-bar-bounty-hunter');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
 assert.strictEqual(RB.some(e => String(e.content || '').includes('class KenshiArmorData')), false, 'stale Python armor-code text no longer bundled');
 assert.strictEqual(RB.filter(e => !e.enabled).length, 21);
 assert.strictEqual(RB.filter(e => e.constant).length, 3);
-assert.strictEqual(RB.filter(e => e.excludeRecursion).length, 148, 'user export exclude_recursion flags preserved plus enabled Drifter entry');
-assert.strictEqual(RB.filter(e => e.preventRecursion).length, 148, 'user export prevent_recursion flags preserved plus enabled Drifter entry');
+assert.strictEqual(RB.filter(e => e.excludeRecursion).length, 149, 'user export exclude_recursion flags preserved plus enabled Drifter/Bar Bounty Hunter entries');
+assert.strictEqual(RB.filter(e => e.preventRecursion).length, 149, 'user export prevent_recursion flags preserved plus enabled Drifter/Bar Bounty Hunter entries');
 assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 172261, 'detailed rolebook text length after medical, Slave A-Fei, Hub/bar and Drifter updates');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 173141, 'detailed rolebook text length after medical, Slave A-Fei, Hub/bar, Drifter and Bar Bounty Hunter updates');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -122,6 +122,17 @@ assert.ok(drifter.content.includes('力量48±20、韧性48±20、敏捷（灵�
 assert.ok(drifter.content.includes('武士刀71%') && drifter.content.includes('射弩25%、牙签弩4%'));
 assert.ok(drifter.content.includes('护甲品质：[标准]，8%概率为[高]'));
 assert.ok(drifter.content.includes('当前本地随机试炼NPC模板未收录Drifter'), 'local implementation boundary stays explicit');
+const barBountyHunter = byName('角色 - 酒吧赏金猎人（Bar bounty hunter）');
+assert.strictEqual(barBountyHunter.id, 1166);
+assert.strictEqual(barBountyHunter.enabled, true);
+assert.deepStrictEqual(Array.from(barBountyHunter.keys), ['酒吧赏金猎人', 'Bar bounty hunter', '酒馆赏金猎人']);
+assert.ok(barBountyHunter.content.includes('漂流者派系中随机命名的一般角色'));
+assert.ok(barBountyHunter.content.includes('叛军基地、枢纽城、中继站'));
+assert.ok(barBountyHunter.content.includes('65%概率为女') && barBountyHunter.content.includes('P4单体'));
+assert.ok(barBountyHunter.content.includes('武器制造者：古人') && barBountyHunter.content.includes('护甲品质：[高]，5%概率为[专家]') && barBountyHunter.content.includes('标准急救包×2'));
+assert.ok(barBountyHunter.content.includes('力量15±4、韧性15±4、敏捷（灵巧性）15±4、感知（知觉）1±4'));
+assert.ok(barBountyHunter.content.includes('近战攻击15±4') && barBountyHunter.content.includes('暗杀7.5（固定）') && barBountyHunter.content.includes('科学1.2（固定）'));
+assert.ok(barBountyHunter.content.includes('当前本地随机试炼NPC模板尚未收录 Bar bounty hunter'));
 assert.ok(byName('废品屋角色').content.length > 5000);
 assert.ok(byName('kenshi武器和装备的数据').isHeavyRef && !byName('kenshi武器和装备的数据').enabled, '73k equipment table is included as disabled heavy reference');
 const coreSummary = W.window.KENSHI_LOREBOOK_ENTRIES.find(e => e.comment === '种族核心设定（摘要）');
