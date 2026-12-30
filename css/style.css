@@ -393,6 +393,7 @@ body {
   font-family: var(--mono); font-size: 0.7rem; color: #fff; text-shadow: 0 1px 2px #000;
 }
 .limb-status { margin-top: 3px; font-size: 0.72rem; font-family: var(--mono); }
+.limb-wounds { font-size: 0.62rem; line-height: 1.35; color: var(--text-dim); overflow-wrap: anywhere; }
 
 /* 技能条 */
 .skill-item {
@@ -1015,6 +1016,7 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .bl-value { color: var(--text); font-family: var(--mono); text-align: right; font-size: .67rem; grid-column: 2; grid-row: 1; }
 .bl-state { color: var(--green); font-size: .65rem; min-width: 28px; text-align: right; grid-column: 3; grid-row: 1; }
 .bl-track { grid-column: 1 / -1; grid-row: 2; height: 3px; background: #17130f; overflow: hidden; border-radius: 1px; position: relative; }
+.bl-wounds { grid-column: 1 / -1; grid-row: 3; font-size: .6rem; line-height: 1.4; color: var(--text-dim); overflow-wrap: anywhere; }
 .bl-fill { height: 100%; background: var(--green); }
 .battle-limb.hurt .bl-state { color: var(--yellow); }
 .battle-limb.critical .bl-state { color: var(--red); }

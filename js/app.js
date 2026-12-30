@@ -1352,6 +1352,26 @@
   }
   /** Stable two-decimal display for wound tooltips (avoids long IEEE float tails). */
   function round2Text(value) { return (Math.round((Number(value) || 0) * 100) / 100).toFixed(2); }
+  /** Text-only wound ledger for the status page and battle cards. Cut damage is shown as
+   *  total (untreated / treated) so the numbers stay readable without any injury bar. */
+  function woundLedgerText(wounds, compact) {
+    var w = wounds || {};
+    var cut = Math.max(0, Number(w.cut) || 0);
+    var treated = Math.min(cut, Math.max(0, Number(w.treated) || 0));
+    var untreated = Math.max(0, cut - treated);
+    var blunt = Math.max(0, Number(w.blunt) || 0);
+    var untyped = Math.max(0, Number(w.untyped) || 0);
+    var stun = Math.max(0, Number(w.stun) || 0);
+    var splint = Math.max(0, Number(w.splint) || 0);
+    if (!(cut > 0 || blunt > 0 || untyped > 0 || treated > 0 || stun > 0 || splint > 0)) return '';
+    var parts = [];
+    if (cut > 0 || !compact) parts.push('切 ' + round2Text(cut) + '（未包扎 ' + round2Text(untreated) + ' / 已包扎 ' + round2Text(treated) + '）');
+    if (blunt > 0 || !compact) parts.push('钝 ' + round2Text(blunt));
+    if (stun > 0 || !compact) parts.push('晕眩 ' + round2Text(stun));
+    if (splint > 0 || !compact) parts.push('夹板 ' + round2Text(splint));
+    if (untyped > 0) parts.push('旧伤未分类 ' + round2Text(untyped));
+    return parts.join(' · ');
+  }
   function isStateLimbDisabled(state, slot) {
     var raw = state && state['身体部位状态'] && state['身体部位状态'][slot];
     if (!raw) return true;
@@ -2063,8 +2083,9 @@ function syncLastAssistantSnapshot(state) {
       }
       var woundWarnHtml = woundSymbol ? ' <span class="limb-warn limb-warn-' + woundTone + '" title="' + esc(woundTitle) + '">' + esc(woundSymbol) + '</span>' : '';
       var barTitle = '当前生命 ' + round2Text(d.cur) + ' / ' + round2Text(d.max) + '；未包扎切割伤 ' + round2Text(untreatedCut) + '；已包扎切割伤 ' + round2Text(treatedCut) + '；钝伤 ' + round2Text(bluntCut) + '；旧伤未分类 ' + round2Text(untypedCut) + '；晕眩 ' + round2Text(stunValue) + (woundSymbol ? '；伤口符号 ' + woundSymbol : '；无伤口符号');
-      var woundLine = (Number(wd.cut) > 0 || Number(wd.blunt) > 0 || Number(wd.untyped) > 0 || Number(wd.treated) > 0 || Number(wd.stun) > 0 || Number(wd.splint) > 0)
-        ? '<div class="limb-wounds" title="已保存切割伤/钝击伤/已包扎量/晕眩/夹板。每次点击=医疗治疗1秒+游戏时间前进1分钟（现实1秒≈游戏1分钟）：按战地医生速度与急救包品质上限、自疗×0.8结算，并消耗对应急救包耐久；随后按1分钟结算自然恢复、伤口恶化/自愈、流血与晕眩消退；高韧性可触发负恶化自愈。当前包扎速度为本地简化模型，不是原版逐秒精度" style="font-size:.62rem;line-height:1.35;color:var(--text-dim);">切 ' + esc(wd.cut || 0) + ' · 钝 ' + esc(wd.blunt || 0) + ' · 已包扎 ' + esc(wd.treated || 0) + ' · 晕眩 ' + esc(wd.stun || 0) + ' · 夹板 ' + esc(wd.splint || 0) + (Number(wd.untyped) > 0 ? ' · 旧伤未分类 ' + esc(wd.untyped) : '') + bandageBtn + '</div>' : '';
+      var woundText = woundLedgerText(wd);
+      var woundLine = woundText
+        ? '<div class="limb-wounds" title="已保存切割伤/钝击伤/已包扎量/晕眩/夹板。每次点击=医疗治疗1秒+游戏时间前进1分钟（现实1秒≈游戏1分钟）：按战地医生速度与急救包品质上限、自疗×0.8结算，并消耗对应急救包耐久；随后按1分钟结算自然恢复、伤口恶化/自愈、流血与晕眩消退；高韧性可触发负恶化自愈。当前包扎速度为本地简化模型，不是原版逐秒精度">' + woundText + bandageBtn + '</div>' : '';
       return (
         '<div class="limb-box ' + l.cls + '">' +
           '<div class="limb-name">' + l.k + woundWarnHtml + '</div>' +
@@ -3119,7 +3140,9 @@ function syncLastAssistantSnapshot(state) {
       var limb = unit.limbs[part];
       var pct = limb.max > 0 ? Math.max(0, Math.min(100, limb.value / limb.max * 100)) : 0;
       var tone = C.isPartDisabled(unit, part) ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
-      return '<div class="battle-limb ' + tone + (isSkeletonUnit ? ' mechanical-race' : '') + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track" title="当前生命 ' + esc(round2Text(limb.value)) + ' / ' + esc(round2Text(limb.max)) + '"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div><span class="bl-state">' + esc(limb.status) + '</span></div>';
+      var woundText = woundLedgerText(limb.wounds, true);
+      var woundHtml = woundText ? '<div class="bl-wounds" title="伤口文字明细：切伤含未包扎与已包扎量；钝伤、晕眩、夹板与旧伤仅在有数值时显示">' + woundText + '</div>' : '';
+      return '<div class="battle-limb ' + tone + (isSkeletonUnit ? ' mechanical-race' : '') + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track" title="当前生命 ' + esc(round2Text(limb.value)) + ' / ' + esc(round2Text(limb.max)) + '"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div>' + woundHtml + '<span class="bl-state">' + esc(limb.status) + '</span></div>';
     }).join('');
     var collapseLine = C.vitalCollapseThreshold(unit.attributes['韧性']);
     var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';
