@@ -30,7 +30,7 @@ for (const a of Object.values(D.ARMORS)) {
   assert.strictEqual(a.armorClass, a.kind);
   equipCounts[a.equipSlot] = (equipCounts[a.equipSlot] || 0) + 1;
 }
-assert.deepStrictEqual(equipCounts, { '头盔': 24, '铠甲': 102, '裤子': 53, '衬衫': 56, '鞋子': 7 });
+assert.deepStrictEqual(equipCounts, { '头盔': 205, '铠甲': 189, '裤子': 95, '衬衫': 90, '鞋子': 32 });
 assert.strictEqual(D.getArmor('皮革背心 · 赝品').equipSlot, '衬衫', 'Leather Vest is the Shirt slot even though its name says vest');
 assert.strictEqual(D.getArmor('皮革衬衫 · 赝品').equipSlot, '衬衫');
 assert.strictEqual(D.getArmor('破布衬衫 · 标准').equipSlot, '铠甲', 'Rag Shirt is Body Armour clothing');
