@@ -47,23 +47,23 @@ assert.ok(app.includes('OPENING_WEAPON_ROLLS') && app.includes("nodachi--edge-ty
 // v0.19 default: the user's edited detailed export by itself (no merged core summaries), with its verbose race entry
 // replaced by the concise 种族核心设定（摘要）; the other bundled core summaries stay only as legacy fallback data.
 const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
-assert.strictEqual(RB.length, 164);
-assert.strictEqual(RB.filter(e => e.enabled).length, 143);
+assert.strictEqual(RB.length, 165);
+assert.strictEqual(RB.filter(e => e.enabled).length, 144);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v10-hub-shack-blackmarket');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v11-drifter-character');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
 assert.strictEqual(RB.some(e => String(e.content || '').includes('class KenshiArmorData')), false, 'stale Python armor-code text no longer bundled');
 assert.strictEqual(RB.filter(e => !e.enabled).length, 21);
 assert.strictEqual(RB.filter(e => e.constant).length, 3);
-assert.strictEqual(RB.filter(e => e.excludeRecursion).length, 147, 'user export exclude_recursion flags preserved');
-assert.strictEqual(RB.filter(e => e.preventRecursion).length, 147, 'user export prevent_recursion flags preserved');
+assert.strictEqual(RB.filter(e => e.excludeRecursion).length, 148, 'user export exclude_recursion flags preserved plus enabled Drifter entry');
+assert.strictEqual(RB.filter(e => e.preventRecursion).length, 148, 'user export prevent_recursion flags preserved plus enabled Drifter entry');
 assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 170866, 'detailed rolebook text length after medical, Slave A-Fei and Hub/bar updates');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 172261, 'detailed rolebook text length after medical, Slave A-Fei, Hub/bar and Drifter updates');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -110,6 +110,18 @@ assert.ok(hempbook.includes('西南覆盖的帝国（城镇价，控制派系仍
 assert.ok(byName('势力格局-三大国家（圣国）').content.length > 3000, 'full faction detail, not a one-sentence summary');
 assert.ok(byName('城市-枢纽城').content.length > 2000);
 assert.ok(byName('角色 - 奴隶阿飞').content.length > 5000);const afei=byName('角色 - 奴隶阿飞');for(const bad of ['枢纽城','联合城','斯昆城'])assert.ok(!afei.keys.includes(bad)&&!(afei.secondaryKeys||[]).includes(bad),'阿飞条目移除城市触发词 '+bad);assert.deepStrictEqual(Array.from(afei.keys),['奴隶阿飞','阿飞','飞哥瑜伽会所']);
+const drifter = byName('角色 - 漂流者（Drifter）');
+assert.strictEqual(drifter.id, 1165);
+assert.strictEqual(drifter.enabled, true);
+assert.deepStrictEqual(Array.from(drifter.keys), ['漂流者', 'Drifter', 'OT_ADVENTURER']);
+assert.deepStrictEqual(Array.from(drifter.secondaryKeys), []);
+assert.ok(drifter.content.includes('实力孱弱的漂流者会停留在圣国、联合城和沙克王国的酒吧内'));
+assert.ok(drifter.content.includes('4%概率被联合城悬赏2000～4000开币'));
+assert.ok(drifter.content.includes('种族：不固定') && drifter.content.includes('P4单体'));
+assert.ok(drifter.content.includes('力量48±20、韧性48±20、敏捷（灵巧性）48±20、感知（知觉）40±20'));
+assert.ok(drifter.content.includes('武士刀71%') && drifter.content.includes('射弩25%、牙签弩4%'));
+assert.ok(drifter.content.includes('护甲品质：[标准]，8%概率为[高]'));
+assert.ok(drifter.content.includes('当前本地随机试炼NPC模板未收录Drifter'), 'local implementation boundary stays explicit');
 assert.ok(byName('废品屋角色').content.length > 5000);
 assert.ok(byName('kenshi武器和装备的数据').isHeavyRef && !byName('kenshi武器和装备的数据').enabled, '73k equipment table is included as disabled heavy reference');
 const coreSummary = W.window.KENSHI_LOREBOOK_ENTRIES.find(e => e.comment === '种族核心设定（摘要）');
@@ -133,7 +145,7 @@ assert.ok(!byName('假肢-经济型假肢') && !byName('审美叙事'), 'user re
 assert.ok(byName('物品-假肢') && byName('物品-假肢').enabled, 'remaining prosthetic item entry still present');
 assert.ok(!RB.some(e => /^MVU变量/.test(e.comment)), 'outdated rolecard technical MVU docs are excluded in favour of current schema rules');
 assert.ok(!JSON.stringify(RB).includes('信用点'), 'all credit strings replaced in bundled content and keys');
-assert.ok(RB.filter(e => JSON.stringify(e).includes('开币')).length === 27, 'local-program precedence note added to constant faction rules; 27 entries mention 开币');
+assert.ok(RB.filter(e => JSON.stringify(e).includes('开币')).length === 28, 'local-program precedence note added to constant faction rules; 28 entries mention 开币 after Drifter bounty data');
 assert.ok(RB.some(e => e.position === 'before_char') && RB.some(e => e.position === 'after_char'));
 assert.ok(index.indexOf('js/kenshi-lorebook-rolebook.js') > index.indexOf('js/kenshi-data.js') && index.indexOf('js/kenshi-lorebook-rolebook.js') < index.indexOf('js/app.js'));
 assert.ok(app.includes('this.entries = rolebook.length ? rolebook : core;') && app.includes("this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（手改详细版）'") && !app.includes('core.concat(rolebook)'), 'default loads only the hand-edited detailed worldbook, with core only as fallback');
