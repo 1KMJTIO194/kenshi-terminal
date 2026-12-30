@@ -234,6 +234,111 @@
   function totalWeight(state, name, qty) { var info = resolve(state, name); if (!info) return null; return round(Number(info.weight) * Math.max(0, Number(qty) || 0), 4); }
   function totalValue(state, name, qty) { var info = resolve(state, name); if (!info) return null; return round(Number(info.value) * Math.max(0, Number(qty) || 0), 4); }
 
+  /** Parse the MVU inventory's supported entry shapes: "Name:qty", {name,qty}, {名称,数量}, or a name->qty map. */
+  function parseInventoryEntries(input) {
+    var out = [];
+    function add(name, qty) {
+      name = clean(name); qty = Number(qty);
+      if (!name || !Number.isFinite(qty) || qty <= 0) return;
+      out.push({ name: name, qty: qty });
+    }
+    if (Array.isArray(input)) {
+      input.forEach(function(entry) {
+        if (typeof entry === 'string') {
+          var match = entry.match(/^(.*?)[:：]\s*(\d+(?:\.\d+)?)\s*$/);
+          if (match) add(match[1], match[2]); else add(entry, 1);
+        } else if (entry && typeof entry === 'object') {
+          var key = Object.keys(entry)[0];
+          add(entry.name || entry['名称'] || key, entry.qty !== undefined ? entry.qty : (entry['数量'] !== undefined ? entry['数量'] : entry[key]));
+        }
+      });
+    } else if (input && typeof input === 'object') {
+      Object.keys(input).forEach(function(k) {
+        var v = input[k];
+        if (typeof v === 'number') add(k, v);
+        else if (v && typeof v === 'object') add(k, v.qty !== undefined ? v.qty : v['数量']);
+      });
+    }
+    return out;
+  }
+
+  function usableEquipmentName(value) {
+    var n = clean(value);
+    if (!n || /^无/.test(n) || n === '赤手空拳' || n === '空手') return '';
+    return n;
+  }
+
+  /**
+   * Local automatic carried-weight estimate:
+   * - equipped weapon(s), worn armour and worn backpack count at full item weight;
+   * - the flat MVU 物品栏 is treated as inside the worn backpack when one exists;
+   * - backpack weightReduction applies only to those inventory contents;
+   * - a weapon carried in inventory has the documented 0.5 inventory weight multiplier.
+   * Carried bodies and other unsupported containers are not represented by the current state.
+   */
+  function weightForParts(state, parts) {
+    parts = parts || {};
+    var weaponNames = Array.isArray(parts.weapons) ? parts.weapons : [];
+    var armorNames = Array.isArray(parts.armors) ? parts.armors : [];
+    var backpackName = usableEquipmentName(parts.backpack);
+    var packInfo = backpackName ? resolve(state, backpackName) : null;
+    var packRecord = packInfo && packInfo.record ? packInfo.record : null;
+    var reduction = packRecord && Number.isFinite(Number(packRecord.weightReduction)) ? Math.max(0, Math.min(1, Number(packRecord.weightReduction))) : 0;
+    var weights = { weapons: 0, armors: 0, backpack: 0, contentsRaw: 0, contentsEffective: 0 };
+    var estimatedCount = 0;
+    function addGear(name, kind) {
+      var info = resolve(state, name);
+      if (!info) return;
+      var w = Number(info.weight);
+      if (!Number.isFinite(w) || w < 0) w = 0;
+      if (info.estimatedFields && info.estimatedFields.indexOf('weight') !== -1) estimatedCount++;
+      if (kind === 'weapon') weights.weapons += w;
+      else if (kind === 'armor') weights.armors += w;
+      else if (kind === 'backpack') weights.backpack += w;
+    }
+    weaponNames.map(usableEquipmentName).filter(Boolean).forEach(function(name) { addGear(name, 'weapon'); });
+    armorNames.map(usableEquipmentName).filter(Boolean).forEach(function(name) { addGear(name, 'armor'); });
+    if (backpackName) addGear(backpackName, 'backpack');
+    parseInventoryEntries(parts.inventory).forEach(function(entry) {
+      var info = resolve(state, entry.name);
+      if (!info) return;
+      var w = Number(info.weight);
+      if (!Number.isFinite(w) || w < 0) w = 0;
+      if (info.estimatedFields && info.estimatedFields.indexOf('weight') !== -1) estimatedCount++;
+      var raw = w * entry.qty;
+      weights.contentsRaw += raw;
+      weights.contentsEffective += raw * (info.kind === 'weapon' ? 0.5 : 1) * (1 - reduction);
+    });
+    var total = weights.weapons + weights.armors + weights.backpack + weights.contentsEffective;
+    return {
+      totalWeight: round(total, 4), weaponsWeight: round(weights.weapons, 4), armorWeight: round(weights.armors, 4),
+      backpackWeight: round(weights.backpack, 4), backpackName: backpackName || '', weightReduction: round(reduction, 4),
+      contentsRawWeight: round(weights.contentsRaw, 4), contentsEffectiveWeight: round(weights.contentsEffective, 4),
+      estimatedWeightItems: estimatedCount, flatInventoryAssumption: true
+    };
+  }
+
+  /** Automatic carried weight from an actual MVU character state. */
+  function carriedWeight(state) {
+    var eq = state && state['装备状态'] && typeof state['装备状态'] === 'object' ? state['装备状态'] : {};
+    var weaponSlots = eq['武器'] && typeof eq['武器'] === 'object' ? eq['武器'] : {};
+    var armorSlots = eq['护甲'] && typeof eq['护甲'] === 'object' ? eq['护甲'] : {};
+    var weapons = [];
+    ['主武器', '副武器'].forEach(function(slot) { var name = usableEquipmentName(weaponSlots[slot]); if (name) weapons.push(name); });
+    var armors = [];
+    ['头盔', '铠甲', '裤子', '衬衫', '鞋子'].forEach(function(slot) { var name = usableEquipmentName(armorSlots[slot]); if (name) armors.push(name); });
+    return weightForParts(state, { weapons: weapons, armors: armors, backpack: eq['背包'], inventory: state && state['物品栏'] });
+  }
+
+  /** Automatic carried weight from a combat/NPC definition (weapon, armors, optional inventory). */
+  function loadoutWeight(def) {
+    def = def || {};
+    return weightForParts(null, {
+      weapons: def.weapon ? [def.weapon] : [], armors: Array.isArray(def.armors) ? def.armors : [],
+      backpack: def.backpack || '', inventory: def.inventory
+    });
+  }
+
   /** Official-like record for combat. Returns null for official gear (Data.getWeapon/getArmor owns those). */
   function weaponRecord(state, name) {
     var info = resolve(state, name);
@@ -273,6 +378,8 @@
   return {
     VERSION: VERSION, KIND_LABELS: KIND_LABELS, WEAPON_SKILLS: WEAPON_SKILLS.slice(), CURATED: JSON.parse(JSON.stringify(CURATED)),
     ensureState: ensureState, resolve: resolve, normalizeRecord: normalizeRecord, makeEstimate: makeEstimate,
-    totalWeight: totalWeight, totalValue: totalValue, weaponRecord: weaponRecord, weaponModifiers: weaponModifiers, armorModifiers: armorModifiers
+    totalWeight: totalWeight, totalValue: totalValue, parseInventoryEntries: parseInventoryEntries, weightForParts: weightForParts,
+    carriedWeight: carriedWeight, loadoutWeight: loadoutWeight,
+    weaponRecord: weaponRecord, weaponModifiers: weaponModifiers, armorModifiers: armorModifiers
   };
 });

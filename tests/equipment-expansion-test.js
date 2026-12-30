@@ -9,7 +9,7 @@ const Items = require(path.join(root, 'js', 'kenshi-items.js'));
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, a + ' vs ' + b);
 
 // 1. Same pinned source, expanded armor catalog; melee weapon data unchanged.
-assert.strictEqual(D.VERSION, 'combat-prototype-0.2-online-expanded');
+assert.strictEqual(D.VERSION, 'combat-prototype-0.3-online-armor-speed');
 assert.strictEqual(D.SOURCE.commit, '83abc179fafa63b826d7f2662c4a18a134a9e6c1');
 assert.strictEqual(D.SOURCE.armorPages, 128);
 assert.strictEqual(D.SOURCE.expandedArmorPages, 81);

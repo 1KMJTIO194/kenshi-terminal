@@ -1,5 +1,5 @@
 /* =================================================================================
-   KenshiCombatData — ONLINE-DERIVED combat reference database (prototype 0.2)
+   KenshiCombatData — ONLINE-DERIVED combat reference database (prototype 0.3)
    Source: mattresspad/kenshi-wiki (MIT), commit 83abc179fafa63b826d7f2662c4a18a134a9e6c1.
    480 weapon records = 32manufactured weapon types x 15 official grades;
    613 armor/clothing records from 128 armor-category pages (plus 2 backpacks): graded variants use six official grades, simple clothing is ungraded.
@@ -385,11 +385,49 @@
     "worn-out-shorts": {"slug":"worn-out-shorts","title":"Worn-out Shorts","slot":"下半身","kind":"clothing","categoryText":"\"Armour\",\"Legwear\",\"Clothing\"","revision":"94114","source":"online-wiki","sourceTitle":"Worn-out Shorts","sourceFile":"worn-out-shorts.md","material":"Cloth","id":"worn-out-shorts","name":"Worn-out Shorts","baseName":"Worn-out Shorts","grade":"—","gradeIndex":null,"gradeLevel":null,"quality":"无品级","resist":{"cut":0,"blunt":0,"pierce":0},"coverage":{},"cutEfficiency":null,"weight":2,"value":40,"fistInjuryMult":1,"fistProtection":0}
   };;
   Object.assign(DATA.armors, ARMOR_EXPANSION);
-  DATA.version = 'combat-prototype-0.2-online-expanded';
+  DATA.version = 'combat-prototype-0.3-online-armor-speed';
   DATA.source.armorPages = 128;
   DATA.source.armorRecords = Object.keys(DATA.armors).length;
   DATA.source.expandedArmorPages = 81;
   DATA.source.expansionNote = '2026-12-30: added all remaining Armour-category pages from the same pinned wiki commit; melee weapons unchanged';
+
+  // Extracted from the pinned wiki's armor grade tables ("Combat speed effect").
+  // Headgear is forced to 1; records without a speed modifier remain 1. All 613 records get a numeric field.
+  // Values below are final per-grade multipliers as printed by the wiki, not the raw item field.
+  DATA.source.armorCombatSpeed = { field: 'combatSpeed', wikiField: 'Combat speed effect', sourceCommit: '83abc179fafa63b826d7f2662c4a18a134a9e6c1', records: 613, nonDefaultRecords: 146, note: 'Grade-table values; headgear forced to 1; missing modifier rows default to 1.' };
+  var ARMOR_COMBAT_SPEED = {
+    "ancient-samurai-armour--high": 0.89, "ancient-samurai-armour--masterwork": 0.93, "ancient-samurai-armour--prototype": 0.84, "ancient-samurai-armour--shoddy": 0.86, "ancient-samurai-armour--specialist": 0.91,
+    "ancient-samurai-armour--standard": 0.87, "ancient-samurai-boots--high": 0.95, "ancient-samurai-boots--masterwork": 0.99, "ancient-samurai-boots--prototype": 0.89, "ancient-samurai-boots--shoddy": 0.91,
+    "ancient-samurai-boots--specialist": 0.97, "ancient-samurai-boots--standard": 0.93, "ancient-samurai-legplates--high": 0.93, "ancient-samurai-legplates--masterwork": 0.97, "ancient-samurai-legplates--prototype": 0.88,
+    "ancient-samurai-legplates--shoddy": 0.89, "ancient-samurai-legplates--specialist": 0.95, "ancient-samurai-legplates--standard": 0.91, "armoured-rags--high": 0.98, "armoured-rags--masterwork": 0.98,
+    "armoured-rags--prototype": 0.98, "armoured-rags--shoddy": 0.98, "armoured-rags--specialist": 0.98, "armoured-rags--standard": 0.98, "assassins-rags--high": 1.1,
+    "assassins-rags--masterwork": 1.1, "assassins-rags--prototype": 1.1, "assassins-rags--shoddy": 1.1, "assassins-rags--specialist": 1.1, "assassins-rags--standard": 1.1,
+    "blackened-chain-hive-shirt--high": 0.97, "blackened-chain-hive-shirt--masterwork": 0.97, "blackened-chain-hive-shirt--prototype": 0.97, "blackened-chain-hive-shirt--shoddy": 0.97, "blackened-chain-hive-shirt--specialist": 0.97,
+    "blackened-chain-hive-shirt--standard": 0.97, "blackened-chain-shirt--high": 0.97, "blackened-chain-shirt--masterwork": 0.97, "blackened-chain-shirt--prototype": 0.97, "blackened-chain-shirt--shoddy": 0.97,
+    "blackened-chain-shirt--specialist": 0.97, "blackened-chain-shirt--standard": 0.97, "blackened-chainmail--high": 0.97, "blackened-chainmail--masterwork": 0.97, "blackened-chainmail--prototype": 0.97,
+    "blackened-chainmail--shoddy": 0.97, "blackened-chainmail--specialist": 0.97, "blackened-chainmail--standard": 0.97, "chain-shirt--high": 0.97, "chain-shirt--masterwork": 0.97,
+    "chain-shirt--prototype": 0.97, "chain-shirt--shoddy": 0.97, "chain-shirt--specialist": 0.97, "chain-shirt--standard": 0.97, "chainmail--high": 0.97,
+    "chainmail--masterwork": 0.97, "chainmail--prototype": 0.97, "chainmail--shoddy": 0.97, "chainmail--specialist": 0.97, "chainmail--standard": 0.97,
+    "crab-armour--high": 0.91, "crab-armour--masterwork": 0.9453, "crab-armour--prototype": 0.86, "crab-armour--shoddy": 0.87, "crab-armour--specialist": 0.93,
+    "crab-armour--standard": 0.89, "crab-shoes--high": 0.95, "crab-shoes--masterwork": 0.99, "crab-shoes--prototype": 0.89, "crab-shoes--shoddy": 0.91,
+    "crab-shoes--specialist": 0.97, "crab-shoes--standard": 0.93, "crab-trousers--high": 0.92, "crab-trousers--masterwork": 0.95, "crab-trousers--prototype": 0.86,
+    "crab-trousers--shoddy": 0.88, "crab-trousers--specialist": 0.94, "crab-trousers--standard": 0.9, "empire-samurai-armour--high": 0.9, "empire-samurai-armour--masterwork": 0.94,
+    "empire-samurai-armour--prototype": 0.85, "empire-samurai-armour--shoddy": 0.86, "empire-samurai-armour--specialist": 0.92, "empire-samurai-armour--standard": 0.88, "hiver-chain-shirt--high": 0.97,
+    "hiver-chain-shirt--masterwork": 0.97, "hiver-chain-shirt--prototype": 0.97, "hiver-chain-shirt--shoddy": 0.97, "hiver-chain-shirt--specialist": 0.97, "hiver-chain-shirt--standard": 0.97,
+    "holy-chest-plate--high": 0.92, "holy-chest-plate--masterwork": 0.9552, "holy-chest-plate--prototype": 0.87, "holy-chest-plate--shoddy": 0.88, "holy-chest-plate--specialist": 0.94,
+    "holy-chest-plate--standard": 0.9, "mercenary-plate--high": 0.93, "mercenary-plate--masterwork": 0.97, "mercenary-plate--prototype": 0.88, "mercenary-plate--shoddy": 0.89,
+    "mercenary-plate--specialist": 0.95, "mercenary-plate--standard": 0.91, "rusted-hive-shirt--high": 0.97, "rusted-hive-shirt--masterwork": 0.97, "rusted-hive-shirt--prototype": 0.97,
+    "rusted-hive-shirt--shoddy": 0.97, "rusted-hive-shirt--specialist": 0.97, "rusted-hive-shirt--standard": 0.97, "rusty-chain-shirt--high": 0.97, "rusty-chain-shirt--masterwork": 0.97,
+    "rusty-chain-shirt--prototype": 0.97, "rusty-chain-shirt--shoddy": 0.97, "rusty-chain-shirt--specialist": 0.97, "rusty-chain-shirt--standard": 0.97, "rusty-chainmail--high": 0.97,
+    "rusty-chainmail--masterwork": 0.97, "rusty-chainmail--prototype": 0.97, "rusty-chainmail--shoddy": 0.97, "rusty-chainmail--specialist": 0.97, "rusty-chainmail--standard": 0.97,
+    "samurai-armour--high": 0.9, "samurai-armour--masterwork": 0.94, "samurai-armour--prototype": 0.85, "samurai-armour--shoddy": 0.86, "samurai-armour--specialist": 0.92,
+    "samurai-armour--standard": 0.88, "samurai-boots--high": 0.96, "samurai-boots--prototype": 0.9, "samurai-boots--shoddy": 0.92, "samurai-boots--specialist": 0.98,
+    "samurai-boots--standard": 0.94, "samurai-legplates--high": 0.94, "samurai-legplates--masterwork": 0.9751, "samurai-legplates--prototype": 0.887, "samurai-legplates--shoddy": 0.9,
+    "samurai-legplates--specialist": 0.96, "samurai-legplates--standard": 0.92, "traders-wooden-backpack": 0.9, "unholy-chest-plate--high": 0.92, "unholy-chest-plate--masterwork": 0.9552,
+    "unholy-chest-plate--prototype": 0.87, "unholy-chest-plate--shoddy": 0.88, "unholy-chest-plate--specialist": 0.94, "unholy-chest-plate--standard": 0.9, "wooden-backpack": 0.9,
+    "wooden-sandals": 1.05
+  };
+  Object.keys(DATA.armors).forEach(function(id) { var rec = DATA.armors[id]; rec.combatSpeed = Object.prototype.hasOwnProperty.call(ARMOR_COMBAT_SPEED, id) ? ARMOR_COMBAT_SPEED[id] : 1; });
 
   // Ranged equipment reference catalog, parsed from the same pinned wiki commit. Kept separate from the melee combat table.
   var RANGED_WEAPON_DATA = {

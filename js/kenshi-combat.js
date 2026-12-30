@@ -128,6 +128,49 @@
   }
   function freshLimb(value, max, part, toughness) { return { value: value, max: max, status: getLimbStatus(value, max, part, toughness), wounds: freshWounds() }; }
 
+  /** Product of the combat-speed multipliers of every worn armour piece. Hats are forced to 1 by the source rule. */
+  function armorCombatSpeedProduct(armorNames) {
+    var product = 1;
+    (armorNames || []).forEach(function(name) {
+      var armor = Data.getArmor(name); if (!armor) return;
+      if (armor.equipSlot === '头盔' || armor.slot === '头部') return;
+      product *= Math.max(0, num(armor.combatSpeed, 1));
+    });
+    return round4(product);
+  }
+
+  /**
+   * Local automatic encumbrance from carried weight:
+   *   capacity = 1.2 * effective Strength + 15
+   *   loadFactor = clamp((capacity - 0.05*weight) / (0.95*weight), 0, 1), or 1 at zero weight.
+   * Original "encumbrance %" for move gates is 100 * (1 - loadFactor): zero while within
+   * capacity, 50% at about 190% of capacity, and capped at 100% under extreme overload.
+   * The formula comes from 1.0.68 reverse-engineering / in-game checks. Synthetic units without
+   * carriedWeight keep their explicit loadFactor/loadPercent for backwards-compatible tests.
+   */
+  function encumbranceForUnit(unit) {
+    if (!unit || unit.carriedWeight === null || unit.carriedWeight === undefined || !Number.isFinite(Number(unit.carriedWeight))) {
+      var fallbackFactor = clamp(num(unit && unit.loadFactor, 1), 0, 1);
+      return { computed: false, weight: null, capacity: null, loadPercent: num(unit && unit.loadPercent, (1 - fallbackFactor) * 100), encumbrancePercent: num(unit && unit.loadPercent, (1 - fallbackFactor) * 100), loadFactor: fallbackFactor };
+    }
+    var weight = Math.max(0, Number(unit.carriedWeight));
+    var strength = Math.max(0.1, num(unit.attributes && unit.attributes['力量'], 0.1));
+    var capacity = 1.2 * strength + 15;
+    var loadPercent = capacity > 0 ? weight / capacity * 100 : 0;
+    var loadFactor = weight <= 0 ? 1 : clamp((capacity - 0.05 * weight) / (0.95 * weight), 0, 1);
+    var encumbrancePercent = (1 - loadFactor) * 100;
+    return { computed: true, weight: round4(weight), capacity: round4(capacity), weightRatioPercent: round4(loadPercent), loadPercent: round4(encumbrancePercent), encumbrancePercent: round4(encumbrancePercent), loadFactor: round4(loadFactor) };
+  }
+  function syncComputedEncumbrance(unit) {
+    if (!unit) return unit;
+    var load = encumbranceForUnit(unit);
+    if (!load.computed) return unit;
+    unit.carriedWeight = load.weight; unit.carryCapacity = load.capacity;
+    unit.loadPercent = load.encumbrancePercent; unit.encumbrancePercent = load.encumbrancePercent;
+    unit.weightRatioPercent = load.weightRatioPercent; unit.loadFactor = load.loadFactor; unit.loadSource = 'computed';
+    return unit;
+  }
+
   function unitFromState(state) {
     if (!state || !state['角色信息'] || !state['身体部位状态']) throw new Error('当前没有可进入战斗的角色');
     var info = state['角色信息'];
@@ -191,23 +234,24 @@
         if (skills[n] !== undefined) skills[n] = Math.round(skills[n] * hungerFactors[n] * 10000) / 10000;
       });
     }
-    var loadText = String(state['生命状态'] && state['生命状态']['负重状态'] || '');
-    var loadMatch = loadText.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
-    var loadPercent = loadMatch && Number(loadMatch[2]) > 0 ? Math.max(0, Number(loadMatch[1]) / Number(loadMatch[2]) * 100) : 0;
     var armors = [];
     var armorObj = eq['护甲'] || {};
     (Data.ARMOR_SLOTS || ['头盔', '铠甲', '裤子', '衬衫', '鞋子']).forEach(function(slot) {
       var n = armorObj[slot];
       if (n && !/^无/.test(n) && Data.hasArmor(n)) armors.push(n);
     });
+    var loadInfo = ItemMeta && ItemMeta.carriedWeight ? ItemMeta.carriedWeight(state) : null;
+    var armorSpeed = armorCombatSpeedProduct(armors);
     var playerUnit = {
       id: 'player', team: 'player', name: String(info['姓名'] || '流浪者'), race: race,
       weaponName: String(weaponName), weaponRecord: playerWeapon, weaponSkillName: playerWeaponSkill || '武术', armorNames: armors,
       attributes: attrs, skills: skills, limbs: limbs, defeated: false,
-      combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null, loadPercent: loadPercent,
+      combatSpeedMultiplier: pack ? num(pack.combatSpeed, 1) : 1, backpackName: pack ? pack.name : null,
+      armorCombatSpeedMultiplier: armorSpeed, carriedWeight: loadInfo ? loadInfo.totalWeight : null, loadWeightBreakdown: loadInfo,
       prostheticLimbs: state['装备状态'] && state['装备状态']['机械假肢'] && typeof state['装备状态']['机械假肢'] === 'object' ? clone(state['装备状态']['机械假肢']) : {}
     };
     prepareInjuryStats(playerUnit, Nutrition ? Nutrition.hungerOf(state) : 250);
+    syncComputedEncumbrance(playerUnit);
     resetStagger(playerUnit);
     return playerUnit;
   }
@@ -250,15 +294,19 @@
       limbs[part].max = max; limbs[part].value = value; limbs[part].status = getLimbStatus(value, max, part, attrs['韧性']);
       if (saved.wounds) limbs[part].wounds = normalizeWounds(saved.wounds, Math.max(0, max - value));
     });
+    var enemyLoadInfo = def.animal === true || !ItemMeta || !ItemMeta.loadoutWeight ? null : ItemMeta.loadoutWeight(def);
+    var enemyArmorSpeed = def.animal === true ? 1 : armorCombatSpeedProduct(def.armors || []);
     var enemyUnit = {
       id: 'enemy', team: 'enemy', name: String(def.name || def.title || '对手'), race: def.race,
       title: def.title || def.name || '对手', threat: def.threat || 1, difficultyLabel: def.difficultyLabel || '',
       description: def.description || '', weaponName: String(def.weapon || '赤手空拳'), weaponSkillName: def.animal === true ? '近战攻击' : (enemyWeaponSkill || '武术'), armorNames: (def.armors || []).slice(),
       attributes: attrs, skills: skills, limbs: limbs, defeated: false, ai: clone(def.ai || {}), weaponRecord: enemyWeaponRecord,
       animal: def.animal === true, animalWeapon: def.animalWeapon || '', animalWeaponMaker: def.animalWeaponMaker || '', partLabels: def.partLabels && typeof def.partLabels === 'object' ? clone(def.partLabels) : null, loadPercent: num(def.loadPercent, 0),
+      armorCombatSpeedMultiplier: enemyArmorSpeed, carriedWeight: enemyLoadInfo ? enemyLoadInfo.totalWeight : null, loadWeightBreakdown: enemyLoadInfo,
       prostheticLimbs: def.prostheticLimbs && typeof def.prostheticLimbs === 'object' ? clone(def.prostheticLimbs) : {}
     };
     prepareInjuryStats(enemyUnit, enemyHunger);
+    syncComputedEncumbrance(enemyUnit);
     resetStagger(enemyUnit);
     return enemyUnit;
   }
@@ -383,29 +431,37 @@
 
   /**
    * Local turn-based adaptation of original attack speed / block speed.
-   * Only currently available inputs are included: Dexterity, the effective skill used by this
-   * action, weapon required Strength, and the equipped backpack's combat-speed multiplier.
-   * Armor combat-speed modifiers and automatic encumbrance are not in the current data/runtime;
-   * using a neutral load factor of 1 is deliberate and disclosed, not an original-formula omission.
+   * Inputs: Dexterity, the effective skill used by this action, weapon required Strength
+   * (Martial Arts = 80% of effective Martial Arts when unarmed), worn armour + backpack
+   * combat-speed multipliers, and automatically computed carried-weight encumbrance.
    */
   function speedTempoFor(unit, role) {
-    var skillName = role === 'attack' ? (isUnarmedUnit(unit) ? '武术' : '近战攻击') : (isUnarmedUnit(unit) ? '闪避' : '近战防御');
+    var unarmed = isUnarmedUnit(unit);
+    var skillName = role === 'attack' ? (unarmed ? '武术' : '近战攻击') : (unarmed ? '闪避' : '近战防御');
     var strength = Math.max(0, num(unit.attributes && unit.attributes['力量'], 1));
     var dexterity = clamp(num(unit.attributes && unit.attributes['敏捷'], 1), 0, 100);
     var skill = clamp(num(unit.skills && unit.skills[skillName], 1), 0, 100);
     var weapon = weaponRecordOf(unit);
-    var requiredStrength = (!isUnarmedUnit(unit) && weapon && !weapon.missing) ? Math.max(0, num(weapon.strengthRequired, 0)) : 0;
+    var requiredStrength = unarmed ? 0.8 * clamp(num(unit.skills && unit.skills['武术'], 1), 0, 100) : ((weapon && !weapon.missing) ? Math.max(0, num(weapon.strengthRequired, 0)) : 0);
     var strengthShortfall = Math.max(0, requiredStrength - strength);
     var strengthSpeedFactor = Math.min(1, 0.1 + clamp(strengthShortfall / 20, 0, 1));
-    var loadFactor = 1; // Automatic encumbrance is not wired yet; neutral means no load penalty.
-    var gearSpeed = Math.max(0, num(unit.combatSpeedMultiplier, 1));
+    var encumbrance = encumbranceForUnit(unit);
+    var loadFactor = encumbrance.loadFactor;
+    var backpackSpeed = Math.max(0, num(unit.combatSpeedMultiplier, 1));
+    var armorSpeed = Math.max(0, num(unit.armorCombatSpeedMultiplier, 1));
+    var gearSpeed = backpackSpeed * armorSpeed;
     var speedBase = (0.5 + 0.5 * Math.min(loadFactor + 0.5, 1) * (1 - strengthSpeedFactor)) * gearSpeed;
     var normalizedSkill = clamp((0.6 * dexterity + 0.4 * skill) / 100, 0, 1);
     var tempo = round4((speedBase / TUNING.speedBaseReference) * (0.5 + normalizedSkill));
     return {
       applies: true, role: role, skillName: skillName, skillValue: skill, dexterity: dexterity, strength: strength,
       requiredStrength: requiredStrength, strengthShortfall: strengthShortfall, strengthSpeedFactor: round4(strengthSpeedFactor),
-      loadFactor: loadFactor, gearSpeedMultiplier: round4(gearSpeed), speedBase: round4(speedBase), tempo: tempo
+      requirementSource: unarmed ? 'martial-arts-80pct' : (requiredStrength > 0 ? 'weapon' : 'none'),
+      loadFactor: loadFactor, loadPercent: encumbrance.loadPercent, encumbrancePercent: encumbrance.loadPercent,
+      weightRatioPercent: encumbrance.computed ? encumbrance.weightRatioPercent : null,
+      carriedWeight: encumbrance.weight, carryCapacity: encumbrance.capacity,
+      backpackSpeedMultiplier: round4(backpackSpeed), armorSpeedMultiplier: round4(armorSpeed), gearSpeedMultiplier: round4(gearSpeed),
+      speedBase: round4(speedBase), tempo: tempo
     };
   }
   function speedTempoProfile(unit) {
@@ -930,7 +986,7 @@
    */
   function martialMovesForUnit(unit) {
     if (!unit || unit.animal || !WeaponMoves || typeof WeaponMoves.allMartialMoves !== 'function' || !isUnarmedUnit(unit)) return [];
-    var skill = num(unit.skills && unit.skills['武术'], 1), load = num(unit.loadPercent, 0);
+    var skill = num(unit.skills && unit.skills['武术'], 1), encumbrance = encumbranceForUnit(unit), load = encumbrance.computed ? encumbrance.loadPercent : num(unit.loadPercent, 0);
     return WeaponMoves.allMartialMoves().filter(function(m) {
       return m.enabled && skill >= num(m.minSkill, -1000) && skill <= num(m.maxSkill, 9999) && load <= num(m.maxWeight, 0) && m.limbs.every(function(l) { return martialLimbUsable(unit, l); });
     });
@@ -1130,7 +1186,7 @@
     lines.push('重要部位昏迷线：我方 ' + thresholdOf(battle.player) + '；敌方 ' + thresholdOf(battle.enemy) + (battle.ally ? '；同伴 ' + thresholdOf(battle.ally) : '') + '（头部/躯干/腹部任何一处 ≤ 此值才昏迷；低于 −max 才死亡）');
     function staggerOf(unit) { return round2((unit.stagger && unit.stagger.threshold) || staggerThreshold(unit.attributes && unit.attributes['韧性'])); }
     lines.push('失衡阈值（韧性×0.52）：我方 ' + staggerOf(battle.player) + '；敌方 ' + staggerOf(battle.enemy) + (battle.ally ? '；同伴 ' + staggerOf(battle.ally) : '') + '（失衡判定=单次最终伤害+攻击方武器重量×' + TUNING.staggerWeightFactor + '，最高+' + TUNING.maxStaggerWeightBonus + '；达到阈值会跳过下一个完整回合；触发后 ' + TUNING.staggerImmunityRounds + ' 回合内免疫再次失衡）');
-    lines.push('命中速度修正：攻击节奏与防御节奏按敏捷、当前有效攻防技能、武器需求力量与背包速度计算；节奏差×10个百分点，最高±8个百分点，加入命中后再限制到5%～95%。需求力量不足不再直接扣命中；护甲速度、自动负重、徒手力量速度与动物速度尚未接入。');
+    lines.push('命中速度修正：攻击节奏与防御节奏按敏捷、当前有效攻防技能、武器/徒手需求力量、护甲与背包速度，以及按实际穿戴和携带物品自动计算的负重得到；节奏差×10个百分点，最高±8个百分点，加入命中后再限制到5%～95%。需求力量不足不直接扣命中；动物不参与。');
     return lines.join('\n');
   }
 
@@ -1143,6 +1199,7 @@
     rawDamageParts: rawDamageParts, rawMartialDamageParts: rawMartialDamageParts, armorDamageParts: armorDamageParts, damageResistanceFor: damageResistanceFor, weaponRecordOf: weaponRecordOf,
     weaponBleedMultiplier: weaponBleedMultiplier, staggerThreshold: staggerThreshold, weaponStaggerBonus: weaponStaggerBonus, staggerAttackPower: staggerAttackPower, resetStagger: resetStagger, ensureStagger: ensureStagger, isStaggerPending: isStaggerPending,
     speedTempoFor: speedTempoFor, speedTempoProfile: speedTempoProfile, speedHitDetails: speedHitDetails,
+    encumbranceForUnit: encumbranceForUnit, armorCombatSpeedProduct: armorCombatSpeedProduct,
     hitChanceFor: hitChanceFor, hitChanceDetails: hitChanceDetails, isUnarmedUnit: isUnarmedUnit, martialMovesForUnit: martialMovesForUnit,
     armorRecoilProfile: armorRecoilProfile, fistInjuryMultiplierFor: fistInjuryMultiplierFor, martialRecoilFor: martialRecoilFor
   };

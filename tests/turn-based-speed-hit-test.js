@@ -4,6 +4,7 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const C = require(path.join(root, 'js', 'kenshi-combat.js'));
 const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
+const IM = require(path.join(root, 'js', 'kenshi-item-meta.js'));
 const close = (actual, expected, eps = 1e-12) => assert.ok(Math.abs(actual - expected) < eps, actual + ' != ' + expected);
 
 const neutralWeapon = {
@@ -27,7 +28,9 @@ function unit(opts) {
       '近战攻击': attack, '近战防御': defense, '闪避': opts.dodge === undefined ? defense : opts.dodge,
       '武术': opts.martial === undefined ? attack : opts.martial, '武器技能': attack
     },
-    combatSpeedMultiplier: opts.gear === undefined ? 1 : opts.gear
+    combatSpeedMultiplier: opts.gear === undefined ? 1 : opts.gear,
+    armorCombatSpeedMultiplier: opts.armorGear === undefined ? 1 : opts.armorGear,
+    carriedWeight: opts.carriedWeight
   };
 }
 function battle(attacker, defender, round) {
@@ -93,7 +96,94 @@ const profile = C.speedTempoProfile(unarmed);
 assert.ok(profile.applies);
 assert.strictEqual(profile.attack.skillName, '武术'); assert.strictEqual(profile.attack.skillValue, 20);
 assert.strictEqual(profile.defense.skillName, '闪避'); assert.strictEqual(profile.defense.skillValue, 10, 'armed melee defense 99 must not leak into unarmed defense tempo');
-assert.strictEqual(profile.attack.requiredStrength, 0);
+assert.strictEqual(profile.attack.requiredStrength, 16, 'unarmed Strength requirement is 80% of effective Martial Arts');
+assert.strictEqual(profile.attack.requirementSource, 'martial-arts-80pct');
+assert.strictEqual(profile.defense.requiredStrength, 16, 'unarmed defense tempo uses the same Martial Arts strength requirement');
+const unarmedShort = C.speedTempoFor(unit({ attack: 1, martial: 50, strength: 20, weapon: D.getWeapon('赤手空拳') }), 'attack');
+close(unarmedShort.requiredStrength, 40); close(unarmedShort.strengthShortfall, 20); close(unarmedShort.strengthSpeedFactor, 1); close(unarmedShort.speedBase, 0.5);
+
+// Armor speed data, armor-product use, and backpack x armor multiplication.
+assert.strictEqual(D.VERSION, 'combat-prototype-0.3-online-armor-speed');
+const armorRecords = Object.values(D.ARMORS);
+assert.strictEqual(armorRecords.length, 613);
+assert.strictEqual(armorRecords.filter(a => typeof a.combatSpeed === 'number' && Number.isFinite(a.combatSpeed) && a.combatSpeed > 0).length, 613, 'every armor record exposes a numeric combatSpeed');
+assert.strictEqual(armorRecords.filter(a => a.combatSpeed !== 1).length, 146);
+assert.strictEqual(D.getArmor('samurai-armour--standard').combatSpeed, 0.88);
+assert.strictEqual(D.getArmor('samurai-armour--masterwork').combatSpeed, 0.94);
+assert.strictEqual(D.getArmor('crab-armour--masterwork').combatSpeed, 0.9453);
+assert.strictEqual(D.getArmor('chain-shirt--standard').combatSpeed, 0.97);
+assert.strictEqual(D.getArmor('assassins-rags').combatSpeed, 1.1);
+assert.strictEqual(D.getArmor('wooden-sandals').combatSpeed, 1.05);
+assert.ok(armorRecords.filter(a => a.equipSlot === '头盔').every(a => a.combatSpeed === 1), 'headgear never changes combat speed');
+const armorBody = D.getArmor('samurai-armour--standard').name, armorShirt = D.getArmor('chain-shirt--standard').name, armorHat = D.getArmor('tin-can--masterwork').name;
+close(C.armorCombatSpeedProduct([armorBody, armorShirt, armorHat]), 0.8536);
+const armoredTempo = C.speedTempoProfile(unit({ dex: 100, attack: 100, defense: 100, armorGear: 0.8536 })).attack;
+close(armoredTempo.armorSpeedMultiplier, 0.8536); close(armoredTempo.gearSpeedMultiplier, 0.8536); close(armoredTempo.tempo, 1.2804);
+const bothGear = C.speedTempoProfile(unit({ dex: 100, attack: 100, defense: 100, gear: 0.8, armorGear: 0.8536 })).attack;
+close(bothGear.backpackSpeedMultiplier, 0.8); close(bothGear.armorSpeedMultiplier, 0.8536); close(bothGear.gearSpeedMultiplier, 0.6829);
+
+// Automatic carried weight and load factor.
+const emptyEquipment = { '装备状态': { '武器': { '主武器': '无装备', '副武器': '无装备' }, '护甲': { '头盔': '无', '铠甲': '无', '裤子': '无', '衬衫': '无', '鞋子': '无' }, '背包': '无' }, '物品栏': [] };
+assert.strictEqual(IM.carriedWeight(emptyEquipment).totalWeight, 0);
+const packed = JSON.parse(JSON.stringify(emptyEquipment));
+packed['装备状态']['背包'] = '木质背包';
+const katana = D.getWeapon('katana--catun-no-1');
+packed['物品栏'] = ['铁板:2', katana.name + ':1'];
+const packedWeight = IM.carriedWeight(packed);
+close(packedWeight.contentsRawWeight, 4 + katana.weight);
+close(packedWeight.contentsEffectiveWeight, 2 + katana.weight * 0.25, 1e-9);
+close(packedWeight.totalWeight, 4 + 2 + katana.weight * 0.25, 1e-9);
+assert.strictEqual(packedWeight.weightReduction, 0.5);
+const worn = JSON.parse(JSON.stringify(emptyEquipment));
+worn['装备状态']['武器']['主武器'] = katana.name;
+worn['装备状态']['护甲']['铠甲'] = armorBody;
+worn['物品栏'] = ['铁板:2'];
+const wornWeight = IM.carriedWeight(worn);
+close(wornWeight.weaponsWeight, katana.weight); close(wornWeight.armorWeight, 20.25); close(wornWeight.totalWeight, katana.weight + 20.25 + 4, 1e-9);
+assert.strictEqual(wornWeight.weightReduction, 0);
+
+const zeroLoad = C.encumbranceForUnit({ carriedWeight: 0, attributes: { '力量': 20 } });
+assert.strictEqual(zeroLoad.capacity, 39); assert.strictEqual(zeroLoad.loadFactor, 1); assert.strictEqual(zeroLoad.encumbrancePercent, 0);
+const atCapacity = C.encumbranceForUnit({ carriedWeight: 39, attributes: { '力量': 20 } });
+assert.strictEqual(atCapacity.loadFactor, 1); assert.strictEqual(atCapacity.encumbrancePercent, 0); assert.strictEqual(atCapacity.weightRatioPercent, 100);
+const twice = C.encumbranceForUnit({ carriedWeight: 78, attributes: { '力量': 20 } });
+close(twice.loadFactor, 0.4737, 1e-4); close(twice.encumbrancePercent, 52.6316, 1e-4); close(twice.weightRatioPercent, 200);
+const extreme = C.encumbranceForUnit({ carriedWeight: 780, attributes: { '力量': 20 } });
+assert.strictEqual(extreme.loadFactor, 0); assert.strictEqual(extreme.encumbrancePercent, 100);
+
+// Full unit integration: real state weight, capacity, load factor, armor products, and derived states.
+function loadState(inventory, armor) {
+  const limbs = {};
+  D.LIMB_ORDER.forEach((p, i) => { limbs[p] = { value: D.RACES['绿原之子'].limbHp[i], max: D.RACES['绿原之子'].limbHp[i], status: '正常' }; });
+  function attr(v) { return { value: v, xp: 0 }; }
+  const armorSlots = { '头盔': '无', '铠甲': '无', '裤子': '无', '衬衫': '无', '鞋子': '无' };
+  Object.assign(armorSlots, armor || {});
+  return {
+    '角色信息': { '姓名': '负重测试', '种族': '绿原之子' }, '生命状态': { '健康值': '100.0/100.0', '饱食度': '250.0/250.0', '疲劳度': '0.0/100.0' },
+    '身体部位状态': limbs,
+    '装备状态': { '武器': { '主武器': '赤手空拳', '副武器': '无装备', '当前使用': '赤手空拳' }, '护甲': armorSlots, '背包': '无' },
+    '属性与技能': { '基础属性': { '力量': attr(20), '敏捷': attr(50), '韧性': attr(50), '感知': attr(50), '智力': attr(1), '魅力': attr(1) }, '战斗技能': { '近战攻击': attr(50), '近战防御': attr(50), '闪避': attr(50), '武术': attr(5) }, '运动技能': { '奔跑': attr(10) }, '武器技能': {} },
+    '物品栏': inventory || []
+  };
+}
+const heavyUnit = C.unitFromState(loadState(['布料:78']));
+close(heavyUnit.carriedWeight, 78); close(heavyUnit.carryCapacity, 39); close(heavyUnit.loadFactor, 0.4737, 1e-4); close(heavyUnit.loadPercent, 52.6316, 1e-4); close(heavyUnit.weightRatioPercent, 200);
+assert.strictEqual(heavyUnit.loadSource, 'computed');
+const heavyTempo = C.speedTempoProfile(heavyUnit).attack;
+close(heavyTempo.loadFactor, 0.4737, 1e-4); close(heavyTempo.weightRatioPercent, 200);
+assert.ok(heavyTempo.tempo < C.speedTempoProfile(C.unitFromState(loadState([]))).attack.tempo, 'computed load lowers the speed base');
+const armoredUnit = C.unitFromState(loadState([], { '铠甲': armorBody, '衬衫': armorShirt, '头盔': armorHat }));
+close(armoredUnit.armorCombatSpeedMultiplier, 0.8536);
+assert.strictEqual(armoredUnit.carriedWeight, 20.25 + 6.75 + 6.25);
+const enemyUnit = C.unitFromEnemy({
+  id: 'loadout-test', name: '负载敌人', title: '测试', race: '绿原之子', weapon: katana.name, armors: [armorBody, armorShirt, armorHat], threat: 1,
+  attributes: { '力量': 50, '敏捷': 50, '韧性': 50, '感知': 50, '智力': 1, '魅力': 1 },
+  skills: { '近战攻击': 50, '近战防御': 50, '躲闪': 50, '武术': 50, '武器技能': 50 }, ai: {}
+});
+close(enemyUnit.armorCombatSpeedMultiplier, 0.8536);
+close(enemyUnit.carriedWeight, katana.weight + 20.25 + 6.75 + 6.25, 1e-9);
+assert.strictEqual(enemyUnit.carriedWeight > 0, true);
+assert.strictEqual(enemyUnit.loadSource, 'computed');
 
 // A target already locked by full-turn stagger cannot defend; the local speed correction is not applied against it.
 const slow = unit({ dex: 0, attack: 0, defense: 0 }), fast = unit({ dex: 100, attack: 100, defense: 100 });
@@ -115,7 +205,7 @@ const combatSrc = fs.readFileSync(path.join(root, 'js', 'kenshi-combat.js'), 'ut
 const appSrc = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
 assert.ok(!combatSrc.includes("num(weapon.strengthRequired, 0) - num(attacker.attributes['力量'], 1)) * 0.005"), 'legacy strength-to-hit direct penalty is removed');
 assert.ok(combatSrc.includes('speedHitPerTempo: 0.10') && combatSrc.includes('maxSpeedHitModifier: 0.08'));
-assert.ok(appSrc.includes('battle-tempo-line') && appSrc.includes('命中速度修正') && appSrc.includes('护甲速度与自动负重尚未接入'), 'battle UI exposes tempo values and the current data boundary');
-assert.ok(combatSrc.includes('命中速度修正：攻击节奏与防御节奏') && combatSrc.includes('需求力量不足不再直接扣命中'), 'battle report explains the local adaptation');
+assert.ok(appSrc.includes('battle-tempo-line') && appSrc.includes('护甲速度 ×') && appSrc.includes('自动负重'), 'battle UI exposes tempo, armor speed and automatic load');
+assert.ok(combatSrc.includes('命中速度修正：攻击节奏与防御节奏') && combatSrc.includes('需求力量不足不直接扣命中') && combatSrc.includes('自动计算的负重'), 'battle report explains the local adaptation and its current inputs');
 
-console.log('TURN-BASED SPEED -> HIT TESTS PASSED! - normalized tempo difference, +-8pp cap, strength only through speed base, animal/stagger exclusions, and UI/report contracts');
+console.log('TURN-BASED SPEED -> HIT TESTS PASSED! - normalized tempo difference, armor/backpack gear products, automatic encumbrance, unarmed 80% Strength requirement, animal/stagger exclusions, and UI/report contracts');

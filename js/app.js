@@ -2218,7 +2218,7 @@ function syncLastAssistantSnapshot(state) {
     if (!pack) return '';
     return '<div class="panel-card backpack-effect-card"><div class="panel-title"><span>背包装备效果 · ' + esc(pack.name) + '</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">占用 ' + esc(pack.space) + ' · 背包空间 ' + esc(pack.capacity) + '</span></div>' +
       '<div class="limb-mod-list">' + Backpacks.bonusTexts(pack).map(function(t) { return '<span class="limb-mod-tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
-      '<div class="form-hint">近战攻击/防御的平减值与躲闪乘区已作用于战斗有效技能；战斗速度、潜行乘区、负重清除、空间与堆叠为角色卡/属性表数据，尚未在战斗或负重引擎中结算。</div></div>';
+      '<div class="form-hint">近战攻击/防御平减值、躲闪乘区与战斗速度已作用于战斗；负重清除参与战斗自动负重的背包内容减重估算。潜行乘区、空间与堆叠仍为角色卡/属性表数据；战斗自动负重不改写叙事「负重状态」。</div></div>';
   }
 
   function renderNutritionSummary(s) {
@@ -3153,10 +3153,15 @@ function syncLastAssistantSnapshot(state) {
     var tempoHtml = '';
     if (tempoProfile && tempoProfile.applies) {
       var tempoAttack = tempoProfile.attack, tempoDefense = tempoProfile.defense;
-      var tempoStrength = tempoAttack.requiredStrength > 0
-        ? '武器需求力量 <b>' + esc(tempoAttack.requiredStrength) + '</b>（当前力量 ' + esc(tempoAttack.strength) + (tempoAttack.strengthShortfall > 0 ? '，不足 ' + esc(tempoAttack.strengthShortfall) : '，已满足') + '）'
-        : '无武器需求力量';
-      tempoHtml = '<div class="battle-collapse-line battle-tempo-line">速度节奏：攻击 <b>' + esc(tempoAttack.tempo.toFixed(3)) + '</b>（' + esc(tempoAttack.skillName) + ' ' + esc(Math.round(tempoAttack.skillValue * 100) / 100) + '） · 防御 <b>' + esc(tempoDefense.tempo.toFixed(3)) + '</b>（' + esc(tempoDefense.skillName) + ' ' + esc(Math.round(tempoDefense.skillValue * 100) / 100) + '）· ' + tempoStrength + ' · 背包速度 ×' + esc(tempoAttack.gearSpeedMultiplier.toFixed(2)) + '。命中速度修正按双方节奏差计算（±8个百分点封顶）；护甲速度与自动负重尚未接入。</div>';
+      var tempoStrength = tempoAttack.requirementSource === 'martial-arts-80pct'
+        ? '徒手需求力量 <b>' + esc(Math.round(tempoAttack.requiredStrength * 100) / 100) + '</b>（武术×80%；当前力量 ' + esc(Math.round(tempoAttack.strength * 100) / 100) + (tempoAttack.strengthShortfall > 0 ? '，不足 ' + esc(Math.round(tempoAttack.strengthShortfall * 100) / 100) : '，已满足') + '）'
+        : (tempoAttack.requiredStrength > 0
+          ? '武器需求力量 <b>' + esc(tempoAttack.requiredStrength) + '</b>（当前力量 ' + esc(Math.round(tempoAttack.strength * 100) / 100) + (tempoAttack.strengthShortfall > 0 ? '，不足 ' + esc(Math.round(tempoAttack.strengthShortfall * 100) / 100) : '，已满足') + '）'
+          : '无需求力量门槛');
+      var tempoLoad = tempoAttack.carriedWeight === null || tempoAttack.carriedWeight === undefined
+        ? '负重未计算'
+        : '负重 <b>' + esc(tempoAttack.carriedWeight) + ' / ' + esc(tempoAttack.carryCapacity) + ' kg</b>（重量占用 ' + esc(Math.round(tempoAttack.weightRatioPercent * 10) / 10) + '%，负重百分比 ' + esc(Math.round(tempoAttack.encumbrancePercent * 10) / 10) + '%，负荷系数 ' + esc(tempoAttack.loadFactor.toFixed(3)) + '）';
+      tempoHtml = '<div class="battle-collapse-line battle-tempo-line">速度节奏：攻击 <b>' + esc(tempoAttack.tempo.toFixed(3)) + '</b>（' + esc(tempoAttack.skillName) + ' ' + esc(Math.round(tempoAttack.skillValue * 100) / 100) + '） · 防御 <b>' + esc(tempoDefense.tempo.toFixed(3)) + '</b>（' + esc(tempoDefense.skillName) + ' ' + esc(Math.round(tempoDefense.skillValue * 100) / 100) + '）· ' + tempoStrength + ' · ' + tempoLoad + ' · 护甲速度 ×' + esc(tempoAttack.armorSpeedMultiplier.toFixed(3)) + ' · 背包速度 ×' + esc(tempoAttack.backpackSpeedMultiplier.toFixed(2)) + '。命中速度修正按双方节奏差计算（±8个百分点封顶）；动物不参与。</div>';
     }
     var badges = '';
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
@@ -3256,7 +3261,7 @@ function syncLastAssistantSnapshot(state) {
     var speedInfoView = hitDetail.speed || null;
     var speedModifierPct = Math.round((Number(hitDetail.speedHitModifier) || 0) * 1000) / 10;
     var speedHint = speedInfoView && speedInfoView.applies
-      ? ' 速度项：攻击节奏 <b>' + esc((Math.round(speedInfoView.attackTempo * 1000) / 1000).toFixed(3)) + '</b> 对 防御节奏 <b>' + esc((Math.round(speedInfoView.defenseTempo * 1000) / 1000).toFixed(3)) + '</b>，命中速度修正 <b>' + (speedModifierPct >= 0 ? '+' : '') + esc(speedModifierPct) + ' 个百分点</b>（只计入敏捷、有效攻防、武器需求力量与背包速度；护甲速度和自动负重尚未接入）。'
+      ? ' 速度项：攻击节奏 <b>' + esc((Math.round(speedInfoView.attackTempo * 1000) / 1000).toFixed(3)) + '</b> 对 防御节奏 <b>' + esc((Math.round(speedInfoView.defenseTempo * 1000) / 1000).toFixed(3)) + '</b>，命中速度修正 <b>' + (speedModifierPct >= 0 ? '+' : '') + esc(speedModifierPct) + ' 个百分点</b>（计入敏捷、有效攻防、武器/徒手需求力量、护甲与背包速度、按实际装备物品计算的自动负重；动物不参与）。'
       : ' 本次不应用速度命中修正（' + esc(speedInfoView && speedInfoView.reason === 'staggered' ? '目标失衡，无法防守' : '动物或缺少参战单位') + '）。';
     var actionSkillName = b.player.weaponSkillName || '武术';
     var actionSkillValue = actionSkillName === '武术' ? b.player.skills['武术'] : b.player.skills['武器技能'];
@@ -4177,10 +4182,10 @@ function syncLastAssistantSnapshot(state) {
           row('切割抵抗', pct((a.resist || {}).cut)) + row('钝击抵抗', pct((a.resist || {}).blunt)) +
           row('穿刺抵抗', pct((a.resist || {}).pierce)) + row('切割抵抗效率', a.cutEfficiency === null || a.cutEfficiency === undefined ? '100%（未显示时默认）' : pct(a.cutEfficiency)) +
           row('护甲覆盖', cov) + row('材质', materialLabel) + row('拳头保护', pct(fistProtection) + '（反伤系数 ×' + rawFistMult + '）') + row('重量', String(a.weight) + ' kg') +
-          row('基础价值', String(a.value) + ' 开币') + row('品级', window.KenshiLocale ? window.KenshiLocale.armorGradeLabel(a.grade) : (a.quality || a.grade || '—')) +
+          row('战斗速度', esc(Math.round((a.combatSpeed === undefined ? 1 : Number(a.combatSpeed)) * 1000) / 1000) + '×') + row('基础价值', String(a.value) + ' 开币') + row('品级', window.KenshiLocale ? window.KenshiLocale.armorGradeLabel(a.grade) : (a.quality || a.grade || '—')) +
           '</div>';
         html += modifierSection(window.KenshiItemMeta ? window.KenshiItemMeta.armorModifiers(a) : [], '抵抗数值为正时是防护增益：按覆盖部位降低对应类型的伤害；切割抵抗效率决定被挡下的切割伤害转化为钝击的比例。');
-        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照（rev ' + esc(a.revision || '—') + '）。切割抵抗效率决定被切割抗性挡下的部分有多少转为钝击伤害。拳头保护只减免徒手武术攻击造成的自伤反伤，不是普通攻击减伤。</div>';
+        html += '<div class="equip-detail-note">数据读取自在线 Wiki 装备库快照（rev ' + esc(a.revision || '—') + '）；战斗速度取自同快照品级表的 Combat speed effect（头装备固定为 1）。切割抵抗效率决定被切割抗性挡下的部分有多少转为钝击伤害。拳头保护只减免徒手武术攻击造成的自伤反伤，不是普通攻击减伤。</div>';
       } else if (info.kind === 'limb') {
         var limb = info.record || (window.KenshiLimbs && window.KenshiLimbs.get(name));
         if (titleEl) titleEl.textContent = limb.name + ' · ' + limb.slot;
@@ -4201,7 +4206,7 @@ function syncLastAssistantSnapshot(state) {
           row('战斗速度', pack.combatSpeed.toFixed(2) + 'x') + row('潜行', pack.stealthMultiplier.toFixed(2) + 'x') + row('躲闪', pack.dodgeMultiplier.toFixed(2) + 'x') +
           '</div>';
         html += '<div class="limb-detail-bonuses">' + window.KenshiBackpacks.bonusTexts(pack).map(function(t) { return '<span class="limb-mod-tag">' + esc(t) + '</span>'; }).join('') + '</div>';
-        html += '<div class="equip-detail-note">数据来自你提供的背包属性表。当前引擎已读取：近战攻击/防御平减值、躲闪乘区；战斗速度、潜行、负重清除、背包空间与堆叠暂为展示数据，尚未在战斗/负重/容器引擎中结算。</div>';
+        html += '<div class="equip-detail-note">数据来自你提供的背包属性表。战斗已读取：近战攻击/防御平减值、躲闪乘区、战斗速度，以及负重清除对自动负重中背包内容重量的减少。当前把扁平物品栏视为已装备背包的内容（仅战斗内计算，不改写叙事负重文本）；潜行乘区、背包空间与堆叠仍为展示数据，容器格位尚未接入。</div>';
       } else {
         if (titleEl) titleEl.textContent = info.name;
         var genericLabel = info.record && info.record.categoryLabel ? info.record.categoryLabel : (window.KenshiItemMeta && window.KenshiItemMeta.KIND_LABELS[info.kind] || '物品');

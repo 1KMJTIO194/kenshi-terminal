@@ -14,12 +14,17 @@ const W = {window:{},globalThis:{}};vm.runInNewContext(fs.readFileSync(path.join
 const app=fs.readFileSync(path.join(root,'js','app.js'),'utf8'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const clone=x=>JSON.parse(JSON.stringify(x));
 function setSkill(s,name,value){const e=Skills.findSkill(s,name);assert.ok(e,'skill exists '+name);e.value=value;e.xp=0;}
-function martialState(skill,loadText){
+function martialState(skill,loadKg){
   const s=Skills.migrateState(YAML.parse(W.window.KENSHI_INITVAR_YAML));s['角色信息']['种族']='绿原之子';s['角色信息']['姓名']='赤手拳师';
   for(const [k,v] of [['力量',20],['敏捷',20],['韧性',20],['感知',20],['智力',5],['魅力',5]])setSkill(s,k,v);
   for(const [k,v] of [['近战攻击',20],['近战防御',20],['躲闪',20],['武术',skill],['奔跑',20],['游泳',10]])setSkill(s,k,v);
   s['装备状态']['武器']['主武器']='赤手空拳';s['装备状态']['武器']['当前使用']='赤手空拳';
-  s['生命状态']['饱食度']='250.0/250.0';s['生命状态']['营养状态']='正常';if(loadText)s['生命状态']['负重状态']=loadText.replace(/\s*kg\s*$/i,' kg');return s;
+  s['装备状态']['护甲']={'头盔':'无','铠甲':'无','裤子':'无','衬衫':'无','鞋子':'无'};s['装备状态']['背包']='无';
+  s['生命状态']['饱食度']='250.0/250.0';s['生命状态']['营养状态']='正常';
+  // Moves are gated by automatically computed encumbrance, not the narrative 负重状态 text.
+  s['物品栏']=[];s['物品资料']={'测试负重':{'类别':'杂物','单重':0,'基础价值':1,'描述':'测试'}};
+  if(loadKg){s['物品资料']['测试负重']['单重']=loadKg;s['物品栏']=['测试负重:1'];}
+  return s;
 }
 const names=(s)=>C.martialMovesForUnit(C.unitFromState(s)).map(m=>m.name);
 
@@ -37,19 +42,20 @@ assert.deepStrictEqual(names(martialState(5)),['烂拳','低扫踢']);assert.dee
 assert.deepStrictEqual(names(martialState(20)),['烂拳','低扫踢','掌推']);assert.deepStrictEqual(names(martialState(21)),['低扫踢','掌推'],'烂拳 discarded above武术20');
 assert.deepStrictEqual(names(martialState(25)),['低扫踢','掌推','二连击']);assert.deepStrictEqual(names(martialState(30)),['低扫踢','掌推','二连击','飞踢']);
 assert.deepStrictEqual(names(martialState(35)),['低扫踢','掌推','二连击','飞踢','中段二连拳']);assert.deepStrictEqual(names(martialState(45)),['低扫踢','掌推','二连击','飞踢','中段二连拳','超级踢']);
-assert.deepStrictEqual(names(martialState(55,'0.0/35.0 kg')),['低扫踢','掌推','二连击','飞踢','中段二连拳','超级踢','飞膝']);
-// Max encumbrance: 飞踢<=50%, 超级踢<=40%, 飞膝 only at0%; others always.
-assert.ok(names(martialState(35,'17.5/35.0 kg')).includes('飞踢'),'exactly50% allows飞踢');assert.ok(!names(martialState(35,'17.6/35.0 kg')).includes('飞踢'),'above50% blocks飞踢');
-assert.ok(names(martialState(45,'14.0/35.0 kg')).includes('超级踢'),'exactly40% allows超级踢');assert.ok(!names(martialState(45,'14.1/35.0 kg')).includes('超级踢'),'above40% blocks超级踢');
-assert.ok(!names(martialState(55,'0.1/35.0 kg')).includes('飞膝'));assert.ok(names(martialState(55,'0.0/35.0 kg')).includes('飞膝'));
+assert.deepStrictEqual(names(martialState(55)),['低扫踢','掌推','二连击','飞踢','中段二连拳','超级踢','飞膝']);
+// Effective Strength 20 => capacity 39kg. Original encumbrance % = 100*(1-loadFactor):
+// 飞踢 <=50%, 超级踢 <=40%, 飞膝 only at 0%; these are overload thresholds, not weight/capacity ratios.
+assert.ok(names(martialState(35,74.0)).includes('飞踢'),'just below 50% encumbrance allows飞踢');assert.ok(!names(martialState(35,74.5)).includes('飞踢'),'above50% blocks飞踢');
+assert.ok(names(martialState(45,62.5)).includes('超级踢'),'just below 40% encumbrance allows超级踢');assert.ok(!names(martialState(45,63.5)).includes('超级踢'),'above40% blocks超级踢');
+assert.ok(!names(martialState(55,40)).includes('飞膝'),'above capacity creates encumbrance and blocks 飞膝');assert.ok(names(martialState(55,0)).includes('飞膝'));
 // Required limbs: disabled/missing limbs make only dependent moves unavailable.
 let sL= martialState(30);sL['身体部位状态']['左臂']={value:0,max:100,status:'残废'};assert.deepStrictEqual(names(sL),['低扫踢','飞踢'],'without left arm: no拳/掌/二连/中段; kicks remain');
 let sLeg= martialState(5);sLeg['身体部位状态']['左腿']={value:0,max:100,status:'残废'};assert.deepStrictEqual(names(sLeg),['烂拳'],'without left leg low sweep unavailable');
 let sL5=martialState(5);sL5['身体部位状态']['左臂']={value:0,max:100,status:'残废'};assert.deepStrictEqual(names(sL5),['低扫踢'],'without left arm at5: low sweep remains');
-let sRL=martialState(45,'0.0/35.0 kg');sRL['身体部位状态']['右腿']={value:-10,max:100,status:'残废'};assert.ok(!names(sRL).includes('超级踢')&&!names(sRL).includes('飞膝'),'right leg needed for super kick/flying knee');
+let sRL=martialState(45);sRL['身体部位状态']['右腿']={value:-10,max:100,status:'残废'};assert.ok(!names(sRL).includes('超级踢')&&!names(sRL).includes('飞膝'),'right leg needed for super kick/flying knee');
 
 // Player can execute each unlocked move by official name; multi-strike moves create separate rolls with source percentages.
-let s=martialState(35);let b=C.createBattle(s,'hungry_bandit',{seed:1});assert.strictEqual(b.player.weaponSkillName,'武术');assert.ok(Math.abs(b.player.loadPercent-100*5.5/35)<1e-9);
+let s=martialState(35);let b=C.createBattle(s,'hungry_bandit',{seed:1});assert.strictEqual(b.player.weaponSkillName,'武术');assert.strictEqual(b.player.loadPercent,0);assert.strictEqual(b.player.loadFactor,1);assert.strictEqual(b.player.weightRatioPercent,0);
 // v0.36 official independent Martial Arts base damage (not the generic unarmed prototype formula).
 let officialParts=C.rawMartialDamageParts(b.player,b.enemy);let expectedBase=(0.25+0.0075*35)*(0.8*20+20+10);let expectedCut=expectedBase*3/500*35;
 assert.ok(Math.abs(officialParts.baseBeforePenalty-expectedBase)<1e-10,'base=(0.25+0.0075×武术)×(0.8×韧性+力量+10)');assert.ok(Math.abs(officialParts.cut-expectedCut)<1e-10);assert.ok(Math.abs(officialParts.blunt-(expectedBase-expectedCut))<1e-10);assert.strictEqual(officialParts.mechanicalPenalty,1);
@@ -66,7 +72,7 @@ let mid=C.playerAction(b,'move:中段二连拳','躯干').log.filter(e=>e.actor=
 // Low sweep is forbidden from hitting the head even when player aims there.
 let lowParts=[];for(let seed=1;seed<=35;seed++){let bb=C.createBattle(s,'hungry_bandit',{seed});let rr=C.playerAction(bb,'move:低扫踢','头部');let ll=rr.log.filter(e=>e.actor==='player'&&e.moveName==='低扫踢');for(const x of ll)lowParts.push(x.part);}assert.ok(lowParts.length>=35);assert.ok(lowParts.every(p=>p!=='头部'),'低扫踢 never targets head: '+[...new Set(lowParts)]);
 let s45=martialState(45);let b45=C.createBattle(s45,'hungry_bandit',{seed:2});let superKick=C.playerAction(b45,'move:超级踢','躯干').log.filter(e=>e.actor==='player'&&e.kind==='attack');assert.strictEqual(superKick.length,1);assert.strictEqual(superKick[0].moveCoefficient,180);
-let s55=martialState(55,'0.0/35.0 kg');let b55=C.createBattle(s55,'hungry_bandit',{seed:2});let knee=C.playerAction(b55,'move:飞膝','躯干').log.filter(e=>e.actor==='player'&&e.kind==='attack');assert.strictEqual(knee.length,2);assert.deepStrictEqual(knee.map(e=>e.moveCoefficient),[100,150]);
+let s55=martialState(55);let b55=C.createBattle(s55,'hungry_bandit',{seed:2});let knee=C.playerAction(b55,'move:飞膝','躯干').log.filter(e=>e.actor==='player'&&e.kind==='attack');assert.strictEqual(knee.length,2);assert.deepStrictEqual(knee.map(e=>e.moveCoefficient),[100,150]);
 assert.strictEqual(C.martialMovesForUnit(C.unitFromEnemy(AC.buildEnemyDef({姓名:'骨犬',关系类型:'敌对野兽',位置:'枢纽城',健康:100,饱食:250},{relationIndex:0}))).length,0,'animals keep their own natural-weapon path, not human Martial Arts moves');
 assert.ok(app.includes('martialMovesForUnit(b.player)')&&app.includes('当前武术等级、负重占用或可用肢体没有符合的已启用招式'));assert.ok(!app.includes('徒手招式表未收录')&&!app.includes('本地普通攻击')&&!app.includes('本地重击原型'));
 
