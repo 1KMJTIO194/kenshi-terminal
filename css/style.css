@@ -374,9 +374,12 @@ body {
 .limb-name { font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 4px; }
 .limb-track { height: 16px; background: #0e0c0b; border: 1px solid #3a322c; position: relative; overflow: hidden; }
 .limb-fill { height: 100%; transition: width 0.2s ease; }
+.wound-track { height: 7px; margin-top: 3px; background: #0e0c0b; border: 1px solid #3a322c; position: relative; overflow: hidden; }
 .cut-seg { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .cut-seg.cut-treated { background: var(--yellow); }
 .cut-seg.cut-untreated { background: var(--red); }
+.cut-seg.injury-blunt { background: #a9794f; }
+.cut-seg.injury-untyped { background: #6f665b; }
 .cut-seg.cut-treated + .cut-seg.cut-untreated { box-shadow: inset 1px 0 0 rgba(255,255,255,.4); }
 .limb-warn { margin-left: 4px; font-family: var(--mono); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; cursor: help; }
 .limb-warn-warn { color: var(--yellow); }
@@ -388,6 +391,8 @@ body {
 .limb-legend .swatch-health { background: linear-gradient(90deg, var(--green) 0 33%, var(--yellow) 33% 66%, var(--red) 66%); }
 .limb-legend .swatch-untreated-cut { background: var(--red); }
 .limb-legend .swatch-treated-cut { background: var(--yellow); }
+.limb-legend .swatch-blunt { background: #a9794f; }
+.limb-legend .swatch-untyped { background: #6f665b; }
 .limb-legend .swatch-other { background: #3a322c; }
 .limb-legend-note { flex-basis: 100%; }
 .limb-val {
@@ -1014,10 +1019,11 @@ body.pre-game .app-container, body.pre-game .ai-chat-bar, body.pre-game .mobile-
 .battle-health-track b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: .67rem; color: #f1e7d4; text-shadow: 0 1px 2px #000; }
 .battle-limb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 11px; margin-top: 9px; }
 .battle-limb { display: grid; grid-template-columns: 46px 1fr auto; column-gap: 4px; row-gap: 2px; align-items: center; padding: 3px 0; border-bottom: 1px dotted var(--border-dim); font-size: .71rem; }
-.bl-name { color: var(--text-secondary); }
-.bl-value { color: var(--text); font-family: var(--mono); text-align: right; font-size: .67rem; }
-.bl-state { color: var(--green); font-size: .65rem; min-width: 28px; text-align: right; }
-.bl-track { grid-column: 1 / -1; height: 3px; background: #17130f; overflow: hidden; border-radius: 1px; position: relative; }
+.bl-name { color: var(--text-secondary); grid-column: 1; grid-row: 1; }
+.bl-value { color: var(--text); font-family: var(--mono); text-align: right; font-size: .67rem; grid-column: 2; grid-row: 1; }
+.bl-state { color: var(--green); font-size: .65rem; min-width: 28px; text-align: right; grid-column: 3; grid-row: 1; }
+.bl-track { grid-column: 1 / -1; grid-row: 2; height: 3px; background: #17130f; overflow: hidden; border-radius: 1px; position: relative; }
+.battle-limb .wound-track { grid-column: 1 / -1; grid-row: 3; height: 3px; margin-top: 0; border: 0; border-radius: 1px; background: #17130f; }
 .bl-fill { height: 100%; background: var(--green); }
 .battle-limb.hurt .bl-state { color: var(--yellow); }
 .battle-limb.hurt .bl-fill { background: var(--yellow); }
