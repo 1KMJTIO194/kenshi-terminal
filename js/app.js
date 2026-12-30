@@ -3139,13 +3139,19 @@ function syncLastAssistantSnapshot(state) {
     var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';
     var stagger = unit.stagger || (C.ensureStagger ? C.ensureStagger(unit) : null);
     var staggerLine = C.staggerThreshold ? C.staggerThreshold(unit.attributes['韧性']) : Math.round((Number(unit.attributes['韧性']) || 0) * 0.52 * 10000) / 10000;
-    var staggerHtml = '<div class="battle-collapse-line battle-stagger-line">失衡阈值 <b>' + esc(Math.round(staggerLine * 100) / 100) + '</b>（韧性×0.52）· 单次命中最终伤害达到阈值会使目标失去下一次行动；触发后 2 回合内免疫再次失衡' + (stagger && stagger.skipActions > 0 ? ' · <b>当前失衡：下一次行动将被跳过</b>' : '') + '。</div>';
+    var staggerActive = C.isStaggerPending ? C.isStaggerPending(unit, battle ? battle.round : 0) : !!(stagger && stagger.skipRound >= (battle ? battle.round : 0));
+    var staggerWeapon = C.weaponRecordOf ? C.weaponRecordOf(unit) : (unit.weaponRecord || null);
+    var staggerWeight = staggerWeapon && staggerWeapon.id !== 'unarmed' && !staggerWeapon.missing ? Math.max(0, Number(staggerWeapon.weight) || 0) : 0;
+    var staggerBonus = C.weaponStaggerBonus ? C.weaponStaggerBonus(staggerWeapon) : Math.round(staggerWeight * 0.5 * 10000) / 10000;
+    var staggerHtml = isAnimalUnit
+      ? '<div class="battle-collapse-line battle-stagger-line">动物不参与本地失衡规则；失衡阈值仅对遵循该规则的人形单位生效。</div>'
+      : '<div class="battle-collapse-line battle-stagger-line">失衡阈值 <b>' + esc(Math.round(staggerLine * 100) / 100) + '</b>（韧性×0.52）· 失衡判定 = 单次最终伤害 + 武器重量×0.5（当前武器 ' + esc(Math.round(staggerWeight * 100) / 100) + ' kg → +' + esc(Math.round(staggerBonus * 100) / 100) + '）；达到阈值会令目标跳过下一个完整回合，触发后 2 回合内免疫再次失衡' + (staggerActive ? ' · <b>当前失衡：下一个回合将整回合无法行动</b>' : '') + '。</div>';
     var injuryAdjust = window.KenshiInjury ? window.KenshiInjury.adjustmentMap(unit, unit.hunger) : {};
     var injuryNames = Object.keys(injuryAdjust).filter(function(n) { return ['力量', '敏捷', '感知', '近战攻击', '近战防御', '武术', '游泳'].indexOf(n) !== -1; });
     var injuryHtml = injuryNames.length ? '<div class="battle-injury-line">当前伤势减益（已计入上方有效属性/技能）：' + injuryNames.map(function(n) { return esc(n) + ' ×' + esc(Math.round(injuryAdjust[n] * 1000) / 1000); }).join(' · ') + '</div>' : '';
     var badges = '';
     if (unit.defeated) badges += '<span class="battle-flag down">已倒下</span>';
-    else if (stagger && stagger.skipActions > 0) badges += '<span class="battle-flag counter">失衡</span>';
+    else if (staggerActive) badges += '<span class="battle-flag counter">失衡</span>';
     var gearHtml = isAnimalUnit
       ? '<div class="battle-gear"><div><span>天生武器</span><b>' + esc(weaponLabel) + '（本地天生武器公式）</b></div><div><span>武器制造者</span><b>' + esc(unit.animalWeaponMaker || '未知') + '</b></div></div><div class="battle-armor"><span>天然躯体</span>' + esc(armorLabel) + '</div>'
       : '<div class="battle-gear"><div><span>' + (generatedWeapon ? '武器 · 物品资料' : '武器 · 在线图鉴') + '</span><b title="' + esc(weaponLegacy ? '存档显示名：' + weaponLegacy : weaponLabel) + '">' + esc(weaponLabel) + '</b></div><div><span>伤害基值</span><b>' + esc(weapon.damage) + '</b></div><div><span>攻击加成</span><b>' + (Number(weapon.attackBonus) >= 0 ? '+' : '') + esc(weapon.attackBonus || 0) + '</b></div><div><span>重量</span><b>' + esc(weapon.weight) + ' kg</b></div></div><div class="battle-armor"><span>护甲</span>' + esc(armorLabel) + ' · 拳头保护 ' + fistProtection + '%</div>';

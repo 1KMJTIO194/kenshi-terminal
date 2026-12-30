@@ -92,45 +92,89 @@ const reloaded = C.unitFromState(saved);
 assert.strictEqual(reloaded.limbs[victimHit.part].wounds.bleedFactor, 1.2, 'unit reload keeps the weapon bleed factor');
 close(reloaded.limbs[victimHit.part].wounds.bleed, savedWounds.bleed, 1e-9, 'unit reload keeps current bleeding rate');
 
-// 2. Stagger threshold = Toughness * 0.52; a hit at the threshold skips the target's next action.
+// 2. Stagger check = final damage + weapon weight * 0.5; threshold = Toughness * 0.52.
 close(C.staggerThreshold(50), 26); close(C.staggerThreshold(100), 52); close(C.staggerThreshold(0), 0);
+assert.strictEqual(C.weaponStaggerBonus(D.getWeapon('katana--catun-no-1')), 1.2, 'Katana Catun No.1 weighs 2.4 kg -> +1.2 stagger');
+assert.strictEqual(C.weaponStaggerBonus(D.getWeapon('fragment-axe--meitou')), 36, '72 kg Fragment Axe -> +36 stagger');
+assert.strictEqual(C.weaponStaggerBonus(D.getWeapon('赤手空拳')), 0, 'unarmed has no weapon-weight stagger bonus');
+assert.strictEqual(C.weaponStaggerBonus({ id: 'test-overweight', weight: 500 }), 50, 'local weight bonus is capped at +50');
 const strong = makeState({ weapon: 'katana--catun-no-1', '力量': 100, '韧性': 100, '近战攻击': 100, '武士刀': 100, '近战防御': 1 });
 let staggerBattle = build(strong, dummyEnemy());
 const triggerRoundsByDefender = { enemy: [], player: [] };
 for (let i = 0; i < 12 && staggerBattle.status === 'active'; i++) {
   staggerBattle = C.playerAction(staggerBattle, 'attack', '躯干');
   staggerBattle.log.forEach(entry => {
-    if (entry.kind === 'stagger' && entry.text.includes('失衡：单次最终伤害') && !triggerRoundsByDefender[entry.defender].includes(entry.round)) {
+    if (entry.kind === 'stagger' && entry.text.includes('失衡：失衡判定值') && !triggerRoundsByDefender[entry.defender].includes(entry.round)) {
       triggerRoundsByDefender[entry.defender].push(entry.round);
       assert.strictEqual(entry.threshold, entry.defender === 'enemy' ? 0.52 : 52, 'log reports the defender-specific threshold');
-      assert.ok(entry.damage >= entry.threshold, 'only final damage reaching the threshold triggers stagger');
+      close(entry.staggerPower, entry.damage + entry.weaponStaggerBonus, 1e-9, 'stagger power = final damage + weapon weight bonus');
+      assert.ok(entry.weaponWeight > 0 && entry.weaponStaggerBonus > 0, 'weapon weight enters the stagger metadata');
+      assert.ok(entry.staggerPower >= entry.threshold, 'only the weight-adjusted stagger value reaching the threshold triggers stagger');
+      assert.ok(entry.skipRound >= entry.round, 'trigger records the turn in which the target is locked out');
     }
   });
 }
 assert.ok(triggerRoundsByDefender.enemy.length >= 2, 'enemy is staggered by qualifying player hits');
-assert.ok(staggerBattle.log.some(e => e.unit === 'enemy' && e.kind === 'stagger' && e.text.includes('失去本次行动')), 'staggered enemy loses its action');
+assert.ok(staggerBattle.log.some(e => e.unit === 'enemy' && e.kind === 'stagger' && e.text.includes('跳过本回合（整回合无法行动）')), 'a staggered enemy skips its whole turn');
 for (const id of ['enemy', 'player']) {
   const rounds = triggerRoundsByDefender[id];
   for (let i = 1; i < rounds.length; i++) assert.ok(rounds[i] - rounds[i - 1] >= 3, id + ' re-stagger cooldown skips the following two rounds: ' + rounds.join(','));
 }
 
-// Pending stagger skips the player's own action but still lets ally/enemy act.
+// Decisive weight case: a 72 kg Fragment Axe adds +36. The hit's final damage is below the
+// 52 threshold, but damage + weight bonus reaches it, so the target is staggered only because of weight.
+const heavyState = makeState({ weapon: 'fragment-axe--meitou', '力量': 100, '韧性': 100, '近战攻击': 100, '近战防御': 1 });
+heavyState['属性与技能']['武器技能']['重型武器'] = { value: 100, xp: 0 };
+let heavyBattle = C.createBattleWithEnemyDef(heavyState, dummyEnemy({
+  armors: ['crab-armour--masterwork'],
+  attributes: { '力量': 1, '韧性': 100, '敏捷': 1, '感知': 1, '智力': 1, '魅力': 1 },
+  skills: { '近战攻击': 1, '近战防御': 1, '躲闪': 1, '武术': 1, '武士刀': 1, '奔跑': 1 }
+}), { seed: 1 });
+inflate(heavyBattle.player); inflate(heavyBattle.enemy);
+let heavyProof = null;
+for (let i = 0; i < 20 && heavyBattle.status === 'active' && !heavyProof; i++) {
+  const before = heavyBattle.log.length;
+  heavyBattle = C.playerAction(heavyBattle, 'attack', '躯干');
+  const newEntries = heavyBattle.log.slice(before);
+  const hit = newEntries.find(e => e.actor === 'player' && e.hit && e.damage && e.text.includes('「分段斧 · 铭刃」'));
+  const trigger = newEntries.find(e => e.kind === 'stagger' && e.attacker === 'player' && e.defender === 'enemy' && e.text.includes('失衡：失衡判定值'));
+  if (hit && trigger) heavyProof = { hit, trigger };
+}
+assert.ok(heavyProof, 'the 72 kg Fragment Axe lands a qualifying heavy-weapon hit');
+assert.ok(heavyProof.hit.damage < heavyProof.trigger.threshold, 'final damage alone is below the toughness threshold');
+assert.ok(heavyProof.trigger.staggerPower >= heavyProof.trigger.threshold, 'damage plus weight bonus reaches the threshold');
+assert.ok(heavyProof.trigger.weaponWeight === 72 && heavyProof.trigger.weaponStaggerBonus === 36, '72 kg weapon contributes +36 stagger');
+
+// Pending stagger locks the player's entire next turn, then naturally expires after that round.
 let skipBattle = build(strong, dummyEnemy());
-C.resetStagger(skipBattle.player); skipBattle.player.stagger.skipActions = 1;
+C.resetStagger(skipBattle.player); skipBattle.player.stagger.skipRound = skipBattle.round;
 let beforeLog = skipBattle.log.length;
 skipBattle = C.playerAction(skipBattle, 'attack', '躯干');
 let newLogs = skipBattle.log.slice(beforeLog);
-assert.ok(newLogs.some(e => e.unit === 'player' && e.kind === 'stagger' && e.text.includes('失去本次行动')), 'staggered player consumes the lost action');
+assert.ok(newLogs.some(e => e.unit === 'player' && e.kind === 'stagger' && e.text.includes('跳过本回合（整回合无法行动）')), 'staggered player skips the whole turn');
 assert.ok(!newLogs.some(e => e.actor === 'player' && (e.kind === 'attack' || e.kind === 'power')), 'staggered player does not attack');
-assert.strictEqual(skipBattle.player.stagger.skipActions, 0);
+assert.strictEqual(skipBattle.player.stagger.lastSkipRound, 1);
+assert.strictEqual(skipBattle.player.lastTurnRound, 1);
+assert.strictEqual(C.isStaggerPending(skipBattle.player, skipBattle.round), false, 'one full-round lock covers exactly the next turn, not the following round');
 
 let enemySkipBattle = build(strong, dummyEnemy());
-C.resetStagger(enemySkipBattle.enemy); enemySkipBattle.enemy.stagger.skipActions = 1;
+C.resetStagger(enemySkipBattle.enemy); enemySkipBattle.enemy.stagger.skipRound = enemySkipBattle.round;
 beforeLog = enemySkipBattle.log.length;
 enemySkipBattle = C.playerAction(enemySkipBattle, 'attack', '躯干');
 newLogs = enemySkipBattle.log.slice(beforeLog);
-assert.ok(newLogs.some(e => e.unit === 'enemy' && e.kind === 'stagger' && e.text.includes('失去本次行动')), 'enemy consumes its pending stagger');
+assert.ok(newLogs.some(e => e.unit === 'enemy' && e.kind === 'stagger' && e.text.includes('跳过本回合（整回合无法行动）')), 'enemy skips the whole turn');
 assert.ok(!newLogs.some(e => e.actor === 'enemy' && (e.kind === 'attack' || e.kind === 'power')), 'staggered enemy does not attack');
+assert.strictEqual(C.isStaggerPending(enemySkipBattle.enemy, enemySkipBattle.round), false, 'enemy stagger does not carry into the round after its skipped turn');
+
+// Active battles saved with the old skipActions field still skip once instead of losing the debuff.
+let legacyBattle = build(strong, dummyEnemy());
+C.resetStagger(legacyBattle.player); delete legacyBattle.player.stagger.skipRound;
+legacyBattle.player.stagger.skipActions = 1;
+let legacyLogLength = legacyBattle.log.length;
+legacyBattle = C.playerAction(legacyBattle, 'attack', '躯干');
+const legacyLogs = legacyBattle.log.slice(legacyLogLength);
+assert.ok(legacyLogs.some(e => e.unit === 'player' && e.kind === 'stagger' && e.text.includes('旧版失衡状态')), 'legacy skipActions state is still consumed as one skipped turn');
+assert.ok(!legacyLogs.some(e => e.actor === 'player' && (e.kind === 'attack' || e.kind === 'power')), 'legacy pending skip blocks the player attack');
 
 // The local stagger rule is humanoid-only so animal natural-weapon turns stay intact.
 let animalBattle = C.createBattleWithEnemyDef(strong, dummyEnemy({
@@ -189,6 +233,6 @@ blockedState['生命状态']['失血状态'] = '失血昏迷';
 assert.throws(() => C.createBattleWithEnemyDef(blockedState, dummyEnemy(), { seed: 1 }), /失血昏迷/, 'blood-loss coma blocks entering the trial battle');
 
 const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
-assert.ok(app.includes('battle-stagger-line') && app.includes('失衡阈值') && app.includes('当前失衡：下一次行动将被跳过'), 'battle unit cards disclose the local stagger rule');
+assert.ok(app.includes('battle-stagger-line') && app.includes('失衡阈值') && app.includes('失衡判定 = 单次最终伤害 + 武器重量×0.5') && app.includes('当前失衡：下一个回合将整回合无法行动'), 'battle unit cards disclose the weight system and full-turn skip');
 assert.ok(app.includes('失血昏迷') && app.includes('失血状态'), 'health panel displays the blood-loss coma/death marker');
-console.log('COMBAT MECHANICS EXPANSION TESTS PASSED! - weapon bleed factors persist through wounds/reload, stagger skips actions with a 2-round immunity, and blood volume has coma/death/recovery rules');
+console.log('COMBAT MECHANICS EXPANSION TESTS PASSED! - weapon bleed factors persist, stagger adds weapon weight*0.5 and locks one full turn with a 2-round immunity, and blood volume has coma/death/recovery rules');
