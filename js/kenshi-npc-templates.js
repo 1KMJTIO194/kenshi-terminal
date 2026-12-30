@@ -1487,7 +1487,7 @@
       "page": "js/kenshi-lorebook-rolebook.js#entry-1165",
       "title": "角色 - 漂流者（Drifter）",
       "entryId": 1165,
-      "version": "user-detailed-v13-npc-combat-templates"
+      "version": "user-detailed-v14-bounty-town-npcs"
     },
     "fcsType": "OT_ADVENTURER",
     "genderChanceFemale": 0.5,
@@ -1794,8 +1794,8 @@
     ],
     "localBoundaries": [
       "P4单体无本地种族数据，不生成",
-      "4%联合城悬赏未自动写入角色信息",
-      "NPC战斗中升级、NPC购物与酒吧小队雇佣未模拟",
+      "4%联合城悬赏已由模板掷骰并持久化；活捉全额、尸体半额，仅可在联合城控制城镇移交（本地原型省略押送）",
+      "NPC战斗成长与本地队伍共享资金购物已接入；酒吧小队雇佣未接入",
       "五件套护甲槽为本地装备池；无品级衣物沿用原记录"
     ]
   },
@@ -1826,7 +1826,7 @@
       "page": "js/kenshi-lorebook-rolebook.js#entry-1166",
       "title": "角色 - 酒吧赏金猎人（Bar bounty hunter）",
       "entryId": 1166,
-      "version": "user-detailed-v13-npc-combat-templates"
+      "version": "user-detailed-v14-bounty-town-npcs"
     },
     "fcsType": "OT_ADVENTURER",
     "genderChanceFemale": 0.65,
@@ -2057,7 +2057,7 @@
     "localBoundaries": [
       "P4单体无本地种族数据，不生成",
       "65%女性只在本模板首次生成角色档案时使用；有明示性别则优先明示",
-      "NPC战斗中升级、酒吧小队编制与城镇自动生成未模拟",
+      "已纳入城镇动态酒馆小队编制（枢纽城、叛军基地、中继站，3～4人，每日刷新）；NPC战斗成长已接入",
       "五件套护甲槽为本地装备池；无品级衣物沿用原记录"
     ]
   }

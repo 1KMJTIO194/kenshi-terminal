@@ -238,6 +238,18 @@
     });
     var weapon = weaponName(weaponId);
     var skills = completeSkills(skillBase, attrs, template.id, weaponId);
+    // v0.82: Drifter has a 4% United Cities bounty of 2,000-4,000 Cats. Roll after every
+    // other template draw so adding this feature does not shift existing stats/gear rolls.
+    var bounty = null;
+    if (template.bounty) {
+      var spec = template.bounty;
+      var chance = clamp(numeric(spec.chance, 0), 0, 1);
+      var bountyMin = Math.max(0, Math.round(numeric(spec.min, 0)));
+      var bountyMax = Math.max(bountyMin, Math.round(numeric(spec.max, bountyMin)));
+      if (rng.next() < chance) {
+        bounty = { '派系': String(spec.faction || '联合城'), '金额': bountyMin + Math.round(rng.next() * (bountyMax - bountyMin)), '状态': 'active', '来源': 'template-bounty' };
+      }
+    }
     var relType = clip(relation['关系类型'], 16) || '陌生人';
     var desc = String(relation['描述'] || '');
     var def = {
@@ -250,6 +262,7 @@
       generatorSeed: seed, templateId: template.id, templateTitle: template.title, templateVersion: Templates.VERSION,
       profileSource: 'wiki-archetype-template'
     };
+    if (bounty) def.bounty = bounty;
     applyRelationEquipment(def, relation);
     return def;
   }
@@ -487,6 +500,7 @@
       var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
       else { classifyProfileSource(upgraded, r); r['战斗档案'] = upgraded; r['战斗档案'].relationIndex = i; r['战斗档案'].generated = false; }
+      if (r['战斗档案'] && r['战斗档案'].bounty && !r['悬赏']) r['悬赏'] = clone(r['战斗档案'].bounty);
       if (hubBartender && r['战斗档案']) applyRelationVitals(r['战斗档案'], r);
       if (!r['性别'] && r['战斗档案'] && /^(男|女)$/.test(String(r['战斗档案'].gender || ''))) r['性别'] = r['战斗档案'].gender;
       ensureRelationGender(r, r['战斗档案'] && r['战斗档案'].race);

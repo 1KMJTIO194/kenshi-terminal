@@ -394,6 +394,13 @@
       }
       if (!__timeSettled) { if (window.KenshiMedical && window.KenshiMedical.applyTimePassage) this.stat_data = window.KenshiMedical.applyTimePassage(previous, this.stat_data); }
       if (!__timeSettled && window.KenshiBleeding && window.KenshiMedical && previous && previous['角色信息'] && this.stat_data['角色信息']) { var bleedPrevM=window.KenshiMedical.parseTimeMinutes(previous['角色信息']['时间']); var bleedNextM=window.KenshiMedical.parseTimeMinutes(this.stat_data['角色信息']['时间']); if(bleedPrevM!==null&&bleedNextM!==null&&bleedNextM>bleedPrevM) this.stat_data=window.KenshiBleeding.tick(this.stat_data,(bleedNextM-bleedPrevM)); } if(window.KenshiMedical&&window.KenshiMedical.syncVitals)this.stat_data=window.KenshiMedical.syncVitals(this.stat_data);
+      if (window.KenshiTownDynamics && this.stat_data && this.stat_data['城镇动态']) {
+        try {
+          var townResult = window.KenshiTownDynamics.syncCurrentTown(this.stat_data, {});
+          if (townResult && townResult.state) this.stat_data = townResult.state;
+          this.lastTownEvent = townResult || null;
+        } catch (townError) { console.warn('[TownDynamics]', townError); }
+      }
       window.stat_data = this.stat_data;
       if (!silent) bus.emit('vars:changed', this.stat_data);
     };
@@ -1026,7 +1033,7 @@
         this.activeId = list[0].id;
       }
       var active = this.getActive();
-      if (active) varMgr.setState(active.stat_data, true);
+      if (active) { active.stat_data = bootstrapLocalTownState(active.stat_data); varMgr.setState(active.stat_data, true); }
       return active;
     };
 
@@ -1056,6 +1063,7 @@
         var openingSummaryResult = window.KenshiStorySummary.appendEntry(initVars, openingSummary);
         if (openingSummaryResult.ok) initVars = openingSummaryResult.state;
       }
+      initVars = bootstrapLocalTownState(initVars);
       var session = {
         id: id,
         title: (character && character.name ? character.name + ' · ' : '') + (opening ? opening.title : '流浪者') + ' · ' + new Date().toLocaleDateString('zh-CN'),
@@ -1091,6 +1099,7 @@
       if (!target) return null;
       this.activeId = id;
       localStorage.setItem(STORAGE_PREFIX + 'active_session', id);
+      target.stat_data = bootstrapLocalTownState(target.stat_data);
       varMgr.setState(target.stat_data, true);
       bus.emit('session:changed', target);
       return target;
@@ -1119,7 +1128,7 @@
       for (var i = s.messages.length - 1; i >= 0; i--) {
         if (s.messages[i].variablesAfter) { lastVars = s.messages[i].variablesAfter; break; }
       }
-      if (lastVars) varMgr.setState(lastVars, true);
+      if (lastVars) { lastVars = bootstrapLocalTownState(lastVars); varMgr.setState(lastVars, true); }
       await this.saveSession(s);
       bus.emit('session:changed', s);
     };
@@ -1838,7 +1847,18 @@
   // Manual state-changing actions must also refresh the latest rollback/snapshot view,
   // not only the live varMgr state and session.stat_data.
   function recordLocalReceipt(kind, summary, data) { try { var s=chatMgr.getActive(); if(!s||!window.KenshiLocalReceipts)return; var st=varMgr.getState(); window.KenshiLocalReceipts.record(s,{at:(st['角色信息']&&st['角色信息']['时间'])||'',kind:kind,summary:summary,data:data||{}}); chatMgr.saveSession(s).catch(function(){}); } catch(e){} }
+function bootstrapLocalTownState(state, options) {
+    if (!window.KenshiTownDynamics || !state || typeof state !== 'object' || !state['角色信息']) return state;
+    try {
+      var result = window.KenshiTownDynamics.bootstrap(state, options || {});
+      return result && result.state ? result.state : state;
+    } catch (e) { console.warn('[TownDynamics bootstrap]', e); return state; }
+}
 function syncLastAssistantSnapshot(state) {
+    // The live state may contain automatic local changes (for example town dynamics)
+    // applied inside varMgr.setState after the caller built its own state object.
+    var live = varMgr.getState();
+    if (live && typeof live === 'object' && live['角色信息']) state = live;
     var s = chatMgr.getActive();
     if (!s || !Array.isArray(s.messages)) return;
     for (var i = s.messages.length - 1; i >= 0; i--) {
@@ -2691,6 +2711,40 @@ function syncLastAssistantSnapshot(state) {
     return result;
   }
 
+  function renderTownDynamicsPanel(state, facts) {
+    var TD = window.KenshiTownDynamics;
+    if (!TD || !facts || !facts.place) return '';
+    var view = TD.summary(state);
+    if (!view || !view.ok) return '';
+    var bar = view.bar;
+    var html = '<div class="panel-card town-dynamics-card"><div class="panel-title"><span>本地城镇动态 · 自动生成</span><span class="mvu-badge ok">本地原型 · 自动结算</span></div>';
+    html += '<div class="battle-stat-line">城镇 <b>' + esc(view.townName) + '</b> · 控制派系 <b>' + esc(view.controlFaction) + '</b> · 酒馆小队 <b>' + esc(bar ? bar.members.length + ' 人' : '未生成') + '</b> · 店铺 <b>' + esc(view.merchants.length) + '</b> · 本地守卫 <b>' + esc(view.guards.length) + '</b> · 本地居民 <b>' + esc(view.residents.length) + '</b></div>';
+    if (view.generated) {
+      if (bar) {
+        html += '<div class="form-hint">酒馆小队「' + esc(bar.name) + '」：' + bar.members.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') + '。</div>';
+        html += '<div class="form-hint">队伍资金 <b>' + esc(bar.funds) + '</b> 开币（初始 ' + esc(bar.initialFunds) + '）· 已采购 ' + esc(bar.shoppingCount) + ' 次；当前小队成员共享资金，同一小队内用尽不补充。</div>';
+        if (bar.purchases.length) html += '<div class="form-hint">最近采购：' + bar.purchases.map(function(p) { return esc(p['成员']) + ' → ' + esc(p['物品']) + '（' + esc(p['商人']) + '，' + esc(p['价格']) + '开币）'; }).join('；') + '。</div>';
+      }
+      if (view.merchants.length) html += '<div class="form-hint">当前可交易店铺：' + view.merchants.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') + '。</div>';
+      if (view.events.length) html += '<div class="form-hint">最近城镇动态：' + view.events.slice(-3).map(esc).join('；') + '。</div>';
+    } else {
+      html += '<div class="form-hint">尚未生成本地常驻居民、守卫、商铺和酒馆小队；进入城镇会自动生成。</div>';
+    }
+    if (view.isUnitedCities) {
+      if (view.claimables.length) {
+        html += '<div class="form-hint">联合城悬赏：以下已制服的悬赏目标可直接移交。本地原型省略押送与笼舍流程；活捉全额、尸体半额，当前同伴不能移交。</div><div class="location-npc-actions">' +
+          view.claimables.map(function(c) { return '<button type="button" class="location-act-btn" onclick="ST.ui.claimBounty(' + c.index + ')" title="本地城镇移交流程简化：目标须已昏迷或死亡；活捉全额、尸体半额">移交 ' + esc(c.name) + ' · +' + esc(c.payout) + ' 开币（' + (c.dead ? '尸体半额' : '活捉全额') + '）</button>'; }).join('') + '</div>';
+      } else {
+        html += '<div class="form-hint">联合城悬赏：当前没有已制服且尚未领取的有效悬赏目标。</div>';
+      }
+    } else {
+      html += '<div class="form-hint">联合城悬赏只能在联合城控制的城镇移交（例如恒城、巴克镇等）；本地原型省略押送流程。</div>';
+    }
+    html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.syncTown()" title="本地原型：重新生成当前城镇的酒馆小队，并让本地队伍按日周期采购一次；不推进游戏时间">推进本地酒馆动态</button></div>';
+    html += '<div class="form-hint">本地自动生成仅覆盖地图中的城镇与枢纽城/叛军基地/中继站；酒吧小队每日刷新，常驻居民/守卫不随机刷新。采购使用队伍共享资金并真实扣减本地商人库存；常驻居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。</div></div>';
+    return html;
+  }
+
   function renderLocation() {
     var el = document.getElementById('locationContent');
     if (!el) return;
@@ -2734,6 +2788,14 @@ function syncLastAssistantSnapshot(state) {
       var npcTypeLabel = npcRole ? npcRole.label : '未分类';
       var merchantInfo = !isAnimal && window.KenshiMerchants ? window.KenshiMerchants.identifyMerchant(r) : null;
       var isTempEncounter = !!r['临时遭遇'];
+      var localGenerated = !!(r['本地生成'] && typeof r['本地生成'] === 'object');
+      var bounty = r['悬赏'] && typeof r['悬赏'] === 'object' ? r['悬赏'] : null;
+      var bountyText = '';
+      if (bounty) {
+        if (bounty['状态'] === 'active') bountyText = esc(String(bounty['派系'] || '联合城')) + ' ' + esc(bounty['金额'] || 0) + ' 开币（有效；活捉全额 / 尸体半额）';
+        else if (bounty['状态'] === 'claimed') bountyText = '已领取 ' + esc(bounty['领取金额'] || 0) + ' 开币（' + esc(bounty['领取方式'] || '已移交') + '）';
+        else bountyText = esc(bounty['状态'] || '未知状态');
+      }
       var profile = r['战斗档案'];
       if (profile && Npc && typeof Npc.upgradeProfile === 'function') { try { profile = Npc.upgradeProfile(profile); } catch (e) {} }
       if ((!profile || (Npc && !Npc.validate(profile).ok)) && Npc && !isAnimal) {
@@ -2787,10 +2849,12 @@ function syncLastAssistantSnapshot(state) {
           '<div class="map-npc-head"><span class="map-npc-name">' + esc(name) + '</span>' +
             '<span class="social-type" style="color:' + color + ';border-color:' + color + ';">' + esc(type) + '</span>' +
             (isTempEncounter ? '<span class="encounter-badge">临时遭遇</span>' : '') +
+            (localGenerated ? '<span class="encounter-badge">本地生成</span>' : '') +
             (merchantInfo ? '<span class="encounter-badge merchant-badge">' + esc(merchantInfo.label) + ' · 可交易</span>' : '') +
             '<span class="map-npc-affinity" style="color:' + color + ';">好感 ' + val + '</span></div>' +
           '<div class="map-npc-desc">' + esc(desc) + '</div>' +
           (!isAnimal ? '<div class="map-npc-detail"><span>派系</span>' + esc(npcFaction) + '</div><div class="map-npc-detail"><span>类型</span>' + esc(npcTypeLabel) + '</div>' : '') +
+          (bountyText ? '<div class="map-npc-detail"><span>悬赏</span>' + bountyText + '</div>' : '') +
           '<div class="map-npc-detail"><span>性别</span>' + esc(npcGender) + '</div>' +
           (looks ? '<div class="map-npc-detail"><span>外貌</span>' + esc(looks) + '</div>' : '') +
           (thought ? '<div class="map-npc-detail"><span>此刻所想</span>' + esc(thought) + '</div>' : '') +
@@ -2880,6 +2944,7 @@ function syncLastAssistantSnapshot(state) {
       else { hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>建筑 · '+esc(hbRoom)+'</span></div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'leave\')">离开建筑</button></div>' + (hbRoom==='酒吧' ? '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'露营床\')">租露营床 25/天×4</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'床\')">租床 50/天×8</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'骨人修理床\')">租骨人修理床 200/天</button></div>'+(hbState['任务与声望']&&hbState['任务与声望']['阵营声望']?'<div class="form-hint">与酒吧所属忍者商人结盟（声望≥75）时床位免费，程序会自动免单。</div>':'') : (hbRoom==='小棚屋' ? '<div class="form-hint">枢纽城这间小棚屋里的普通床可免费使用，恢复倍率×8：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'shackSleep\')">睡棚屋床1小时（免费×8）</button></div>' : '')) + (hbStay ? '<div class="form-hint">已租：'+esc(hbStay['类型'])+' · 恢复倍率×'+esc(hbStay['倍率'])+' · 到期：'+esc(window.KenshiMedical.formatTimeMinutes(hbStay['租到']))+(hbStay['免费']?' · 免费':'')+'</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'sleep\')">睡觉1小时</button></div>' : (hbRoom==='小棚屋' ? '' : '<div class="form-hint">尚未租用床位。</div>')) + '</div>'; }
     }
     var tradeAdvisoryHtml = renderTradeAdvisory(s);
+    var townDynamicsHtml = renderTownDynamicsPanel(s, facts);
     el.innerHTML =
       '<div class="map-hero">' +
         '<div class="map-radar"><div class="map-radar-ring"></div><div class="map-pin">◈</div></div>' +
@@ -2889,7 +2954,7 @@ function syncLastAssistantSnapshot(state) {
           '<div class="map-weather-line">' + esc(settingLine) + '</div>' +
           '<div class="map-metrics"><span><b>' + here.length + '</b> 当前位置NPC</span><span><b>' + located.length + '</b> 已记录位置</span><span><b>' + unknown + '</b> 位置未明</span></div>' +
         '</div>' +
-      '</div>' + hubPanelHtml + tradeAdvisoryHtml +
+      '</div>' + hubPanelHtml + townDynamicsHtml + tradeAdvisoryHtml +
       (showingEnvironment ? environmentModeHtml : peopleModeHtml);
   }
 
@@ -3144,12 +3209,13 @@ function syncLastAssistantSnapshot(state) {
       allyResult = '<div class="battle-ally-result">助战同伴：<b>' + esc(battle.ally.name) + '</b> · ' + (battle.ally.defeated ? '倒下' : '仍在场') + ' · 健康 ' + allyHp.toFixed(1) + '%</div>';
     }
     var xpHtml = battle.xpSummary ? '<div class="battle-xp-result">技能成长：' + esc(battle.xpSummary) + '</div><div class="battle-stats-note">经验规则：每级固定100点，当前技能值 = value + xp/100。获得量 = 公开基础量 B=0.075 × 事件系数 × 强敌倍率 × 种族倍率 × ((101−当前技能值)/101)² × 100；速度变慢来自递减系数，不是升级所需点数变多。</div>' : '';
+    var npcXpHtml = battle.npcXpSummary ? '<div class="battle-xp-result">NPC成长：' + esc(battle.npcXpSummary) + '</div>' : '';
     var actions = '';
     if (!battle.applied) actions += '<button type="button" class="btn btn-primary" onclick="ST.ui.finalizeCurrentBattle()">应用战斗结果</button>';
     else actions += '<button type="button" class="btn btn-accent" onclick="ST.ui.leaveBattle()">返回剧情</button>';
     actions += '<button type="button" class="btn btn-outline" onclick="ST.ui.rematchBattle()">再战此对手</button><button type="button" class="btn btn-outline" onclick="ST.ui.clearBattleResult()">更换对手</button>';
     return '<div class="battle-result ' + tone + '"><div class="battle-result-kicker">TRIAL COMPLETE</div><h3>' + esc(label) + '</h3><p>' + esc(battle.enemy.name) + ' · 共 ' + esc(battle.roundsPlayed) + ' 回合 · ' + (battle.applied ? '结果已写入当前存档' : '结果尚未写入') + '</p>' +
-      '<div class="battle-result-limbs">' + limbs + '</div>' + allyResult + xpHtml + '<div class="btn-row battle-result-actions">' + actions + '</div></div>' +
+      '<div class="battle-result-limbs">' + limbs + '</div>' + allyResult + xpHtml + npcXpHtml + '<div class="btn-row battle-result-actions">' + actions + '</div></div>' +
       renderPostBattleInteraction(battle) +
       '<div class="panel-card"><div class="panel-title"><span>战斗记录</span></div><div class="battle-log" id="battleLog">' + battle.log.map(function(e) { return '<div class="battle-log-line ' + esc(e.actor) + ' ' + esc(e.kind) + '">' + esc(e.text).replace(/\n/g, '<br>') + '</div>'; }).join('') + '</div></div>';
   }
@@ -3273,19 +3339,32 @@ function syncLastAssistantSnapshot(state) {
         else xpResult = null;
       } catch (e) { console.warn('[Battle XP]', e); xpResult = null; }
     }
+    var npcXpResult = null;
+    if (window.KenshiNpcProgression) {
+      try {
+        npcXpResult = window.KenshiNpcProgression.applyBattleXP(newState, battle);
+        if (npcXpResult && npcXpResult.ok && npcXpResult.results.length) {
+          newState = npcXpResult.state;
+          if (npcXpResult.enemyDef) battle.enemyDef = npcXpResult.enemyDef;
+          if (npcXpResult.allyDef) battle.allyDef = npcXpResult.allyDef;
+          battle.npcXpSummary = npcXpResult.summary;
+        } else npcXpResult = null;
+      } catch (e) { console.warn('[NPC Battle XP]', e); npcXpResult = null; }
+    }
     var battleSummary = '试炼场战斗：' + window.KenshiCombat.resultLabel(battle.status) + '（' + battle.enemy.name + '，' + battle.roundsPlayed + ' 回合）';
     var battleSummaryAppend = window.KenshiStorySummary ? window.KenshiStorySummary.appendEntry(newState, battleSummary) : { ok: false };
     if (battleSummaryAppend.ok) newState = battleSummaryAppend.state;
     varMgr.setState(newState, true);
     var report = window.KenshiCombat.formatReport(battle);
     if (xpResult && xpResult.awards && xpResult.awards.length) report += '\n\n【技能成长】\n' + xpResult.summary;
+    if (npcXpResult && npcXpResult.summary) report += '\n\n【NPC成长】\n' + npcXpResult.summary;
     battle.applied = true;
     session.messages.push({
       role: 'assistant', content: report, raw: report,
       sum: battleSummary,
       summaryRecorded: !!battleSummaryAppend.ok,
       summaryIndex: battleSummaryAppend.index,
-      variablesAfter: window.Kenshi_MVUEngine.deepClone(newState), timestamp: Date.now(),
+      variablesAfter: window.Kenshi_MVUEngine.deepClone(varMgr.getState()), timestamp: Date.now(),
       generatedBy: 'combat-engine', combatReport: true
     });
     try { await chatMgr.saveSession(session); } catch (e) { console.warn('[Battle] chat save failed:', e); }
@@ -4973,6 +5052,37 @@ function syncLastAssistantSnapshot(state) {
     var HB=window.KenshiHubServices; if(!HB){showToast('枢纽城服务模块未加载','err');return;}
     var r=kind==='enter'?HB.enter(varMgr.getState(),arg):(kind==='leave'?{ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'}:(kind==='rent'?HB.rentBed(varMgr.getState(),arg):(kind==='sleep'?HB.sleepOneHour(varMgr.getState()):(kind==='shackSleep'?HB.sleepShackBed(varMgr.getState()):{ok:false,message:'未知操作'}))));
     if(r.state)varMgr.setState(r.state); if(r.ok)recordLocalReceipt('建筑.'+kind,r.message,{kind:kind,arg:arg||null}); if((kind==='sleep'||kind==='shackSleep')&&r.ok)renderAll(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
+  };
+
+  window.ST.ui.syncTown = async function() {
+    if (isGenerating) { showToast('AI 正在生成剧情，请稍后再推进本地城镇动态', 'err'); return; }
+    if (activeBattleInProgress()) { showToast('战斗进行中，无法推进本地城镇动态', 'err'); return; }
+    var TD = window.KenshiTownDynamics;
+    if (!TD) { showToast('城镇动态模块尚未加载', 'err'); return; }
+    var result = TD.syncCurrentTown(varMgr.getState(), { force: true });
+    if (!result || !result.ok) { showToast(result && result.reason === 'not-supported-town' ? '当前位置不是可自动生成的城镇' : '无法推进本地城镇动态', 'err'); return; }
+    varMgr.setState(result.state, false);
+    syncLastAssistantSnapshot(varMgr.getState());
+    var summary = result.events && result.events.length ? result.events[result.events.length - 1] : (result.placeName + '本地城镇动态已刷新。');
+    recordLocalReceipt('城镇.本地刷新', summary, { place: result.placeName || '', cycles: result.cycle === undefined ? null : result.cycle });
+    try { await chatMgr.saveSession(chatMgr.getActive()); } catch (e) { showToast('本地城镇已刷新，但写入存档失败：' + e.message, 'err'); }
+    renderAll();
+    showToast(summary, 'ok');
+  };
+
+  window.ST.ui.claimBounty = async function(index) {
+    if (isGenerating) { showToast('AI 正在生成剧情，请稍后移交悬赏', 'err'); return; }
+    if (activeBattleInProgress()) { showToast('战斗进行中，无法移交悬赏', 'err'); return; }
+    var TD = window.KenshiTownDynamics;
+    if (!TD) { showToast('城镇动态模块尚未加载', 'err'); return; }
+    var result = TD.claimBounty(varMgr.getState(), index);
+    if (!result || !result.ok) { showToast((result && result.message) || '无法移交悬赏', 'err'); return; }
+    varMgr.setState(result.state, false);
+    syncLastAssistantSnapshot(varMgr.getState());
+    recordLocalReceipt('悬赏.移交', result.message, { name: result.name, faction: '联合城', payout: result.payout, dead: result.dead, location: result.location });
+    try { await chatMgr.saveSession(chatMgr.getActive()); } catch (e) { showToast('悬赏已结算，但写入存档失败：' + e.message, 'err'); }
+    renderAll();
+    showToast(result.message, 'ok');
   };
 
   window.ST.ui.splintLimb = function(part) {
