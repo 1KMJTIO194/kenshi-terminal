@@ -1,9 +1,9 @@
 # AI 交接文档 · Kenshi 大陆 · 废土终端
 
 > 编写日期：2026-12-31
-> 应用版本：**v0.100**（tag `v0.100`，P0-1 第一步：盗贼塔会员/床位/训练/忍者商人商店/赃物标记）
-> 交接文档：**v0.101**（随 v0.100 一并更新）
-> 本交接文档与 v0.100 应用代码均为**本地状态，尚未上传**；远程 `main` 停在 **v0.97**（`f9709c9`）。
+> 应用版本：**v0.102**（tag `v0.102`，P0-2：城镇动态 schema v2——居民小队绑定建筑、酒吧小队绑定城镇整体、旧档迁移）
+> 交接文档：**v0.103**（随 v0.102 一并更新）
+> 本交接文档与 v0.102 应用代码均为**本地状态，尚未上传**；远程 `main` 停在 **v0.97**（`f9709c9`）。
 > 接手前请先读本文档，再读同目录的 [REMAINING_WORK.md](REMAINING_WORK.md)。
 
 ## 1. 给接手 AI 的优先事项
@@ -12,8 +12,8 @@
 2. **不要自行编造游戏数据。** 这个项目的用户会持续提供 Kenshi Wiki / 世界书资料。没有来源的数值只能标注为“本地原型/暂定规则/未知”，或先向用户确认。已有数据见 [kenshi-shinobi-thieves.js](js/kenshi-shinobi-thieves.js)、[kenshi-town-taxonomy.js](js/kenshi-town-taxonomy.js)、[kenshi-trade-cultures.js](js/kenshi-trade-cultures.js)。
 3. **不要把“数据已录入”说成“机制已实现”。** 当前最容易误解的两块：
    - 忍者小偷/盗贼塔：v0.100 已接入会员、塔内免费床、本地简化训练设施、塔内忍者商人 50% 商店（12h 补货、收违禁品与赃物）与赃物标记；但塔内常驻 NPC（小偷头头/小偷/忍者警卫/忍者商人/整形外科医生行会）、酒吧小队（小偷/小偷销赃犯/忍者）、野外流浪刺客仍未生成，整形外科服务未接入，详见第 7.1/7.6 节。
-   - 城镇分类/小队模型：数据模型已完成，但 `KenshiTownDynamics` 仍使用原来的本地生成、刷新原型，未迁移到建筑绑定/城镇整体绑定模型，也没有逐城镇覆盖数据。
-4. **每次改动运行全量测试。** 当前 79 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
+   - 城镇分类/小队模型：v0.102 已把 `KenshiTownDynamics` 迁到 schema v2——居民小队按建筑绑定（酒保→酒吧、杂货店主→杂货店、警卫→城镇守备、居民→小型住宅，后两者中的建筑为逻辑建筑）、酒吧小队绑定城镇整体（保留每日刷新原型）、旧档自动迁移、`isSupportedTown` 按分类判定（默认仍只生成 `major-town` 与特殊三城）。**仍没有**：逐城镇覆盖数据（`覆盖: null`/`not-captured`）、次要前哨/巢穴自动生成、野外小队生成、逻辑建筑可进入，详见第 7.7 节与 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)。
+4. **每次改动运行全量测试。** 当前 81 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
 5. **上传需要用户明确说“上传”。** 仓库带有阻止所有推送的本地 `pre-push` 钩子；只在用户明确授权后推送，不要删除/修改钩子，不要擅自用 `--no-verify`。详见第 11 节。
 
 ## 2. 仓库、线上地址与当前 Git 状态
@@ -24,13 +24,13 @@
 | GitHub 仓库 | <https://github.com/1KMJTIO194/kenshi-terminal> |
 | 线上（GitHub Pages） | <https://1kmjtio194.github.io/kenshi-terminal/> |
 | 当前分支 | `feature/world-map-xp` |
-| 应用 HEAD | tag `v0.100`（P0-1 第一步：盗贼塔机制，本地） |
-| 文档 HEAD | tag `v0.101`（交接/存留文档同步，本地） |
+| 应用 HEAD | tag `v0.102`（P0-2：城镇动态 schema v2 绑定模型，本地） |
+| 文档 HEAD | tag `v0.103`（交接/存留文档同步，本地） |
 | 本地 `main` | `f9709c9`（v0.97） |
 | `origin/main` | `f9709c9`（v0.97） |
 | 工作区 | 交接文档提交后应为干净状态 |
 
-分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用、v0.99 交接文档以及 v0.100 应用 / v0.101 交接文档都没有上传。不要 force-push，不要覆盖远程历史。
+分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用、v0.99 交接文档、v0.100 应用 / v0.101 交接文档以及 v0.102 应用 / v0.103 交接文档都没有上传。不要 force-push，不要覆盖远程历史。
 
 ## 3. 项目定位与工作方式
 
@@ -69,7 +69,7 @@ foreach ($f in $tests) {
 $bad -join ', '
 ```
 
-截至交接：**79 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
+截至交接：**81 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
 
 ### 本地运行
 
@@ -147,7 +147,7 @@ js/app.js
 
 AI 负责叙事和允许的 MVU 更新；本地模块负责战斗、交互、交易、医疗、建筑等。不要用 AI 提示词替代本地结算，也不要在本地函数里偷偷调用 API。用户对“AI 重复发经验/编数值”很敏感。
 
-## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.100）
+## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.102）
 
 这是当前项目最需要小心接续的部分。链路：
 
@@ -157,6 +157,7 @@ WorldData (261 地点, 70 区域)
   → TownProfiles.resolve (默认 → 地点派系 → 城镇 → 酒吧所属派系政策)
   → app.js renderTownBuildingPanel (建筑面板)
   → HubServices (进入/离开/租床/睡觉/棚屋床)
+  → TownDynamics v2 (v0.102：按分类开关生成；居民小队绑定建筑、酒吧小队绑定城镇整体)
   → ThievesGuild (v0.100：盗贼塔入会/免费床/训练/忍者商人商店/赃物标记)
 ```
 
@@ -201,7 +202,7 @@ WorldData (261 地点, 70 区域)
   - `townProfile/factionProfile/profile/buildings/layers/warnings`
   - `layers` 顺序：`default` → `faction` → `town` → `bar-owner-faction`（若适用）。
 - `BUILDINGS` 与 `TOWNS`、`FACTIONS` 导出的是副本；修改返回值不应污染源数据。
-- 城镇/派系档案目前只驱动建筑面板和 HubServices 的床位/棚屋规则；**没有迁移 NPC 生成、城镇动态、贸易市场**。
+- 城镇/派系档案目前驱动建筑面板、HubServices 的床位/棚屋规则、`KenshiThievesGuild` 的塔判定，以及 `KenshiTownDynamics` 的分类（经 `settlement`/Taxonomy）与 `BUILDINGS` 名称（v0.102 仅用于绑定标签）；**没有迁移**：NPC 生成数量/种类/绑定配置、显式城镇档案内容、贸易市场。
 - 详细字段见 [docs/town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[docs/hub-remove-residence-v0.94.md](docs/hub-remove-residence-v0.94.md)。
 
 ### 7.4 `js/kenshi-hub-services.js`（v0.3）
@@ -236,19 +237,18 @@ WorldData (261 地点, 70 区域)
 - 赃物标记：顶层 `state['赃物标记'] = {物品名: 件数}`。`KenshiThievery.stealFromNpc` 成功时 +1；普通 `KenshiMerchants` 商人（非 shinobi）拒收（`code:'stolen'`，`tradeView` 行 `blockedReason:'stolen'`）；shinobi 商人与塔内商店收购后按件清除。
 - 数据未给出的数值均为明确标注的本地原型；完整说明与未接入项见 [docs/thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)。
 
-### 7.7 `js/kenshi-town-dynamics.js`（v0.82 原型，仍是独立旧模型）
+### 7.7 `js/kenshi-town-dynamics.js`（v0.102 schema v2：居民绑定建筑、酒吧绑定城镇）
 
-当前行为（与 v0.98 数据模型不同，接手时不要混淆）：
+依赖：`WorldData`、`CombatNpc`、`Merchants`、`NpcRoles`、`TownTaxonomy`、`TownProfiles`（后两者 v0.102 新增，只读）。完整规则见 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)。
 
-- `isSupportedTown(place)`：只支持 `place.type === 2` 或 `SPECIAL_BAR_TOWNS`（`枢纽城、叛军基地、中继站`）。
-- `syncCurrentTown(state, {force?})`：
-  - 首次到达支持城镇：`generateBaseTown` 生成酒保、杂货店主、常驻守卫 2–4、居民 1–3；常驻小队进 `城镇动态.城镇[id].常驻小队`，`可刷新: false`。
-  - `refreshBarSquad`：对支持城镇生成每日酒吧小队；3 个特殊城镇为“漂流者 + 酒吧赏金猎人”，其余为普通酒客；旧酒吧小队成员被替换，除非是同伴/被制服/不可刷新。
-  - `simulateShopping`：常驻居民/酒吧小队按共享资金到本地商店购买，扣商人库存、加商人现金、写进 NPC 物品栏。
-  - 悬赏、NPC 成长通过其他函数接入。
-- 状态 `state['城镇动态']`（`ensureDynamic`）：`版本`、`城镇`（按 place id）、`小队`（按 squad id）、`最近事件`、`悬赏记录`。
-- 关系 `本地生成` 字段包括 `编号/城镇/城镇名/小队/种类/角色/周期/可刷新`；小队对象包括 `编号/种类/名称/城镇/城镇名/派系/成员/资金/初始资金/创建周期` 等。
-- 未迁移：建筑绑定、城镇居民 vs 酒吧小队的模型、逐城镇覆盖、区域卸载持久化语义（现实现是每天替换，不是原版刷新机制）、安全/犯罪/押送、完整 NPC 与商队、酒吧小队雇佣等。详见 [REMAINING_WORK.md](REMAINING_WORK.md) 和 [docs/npc-town-dynamics-v0.82.md](docs/npc-town-dynamics-v0.82.md)。
+- **生成范围与分类开关**：`GENERATION_POLICY = { autoSubcategories:['major-town'], explicitPlaces:[枢纽城,叛军基地,中继站] }`；`isSupportedTown(place, options)` 按 `Taxonomy.classify().subcategory.id` 判定，默认仍是 27 个 `type===2` 城镇 + 特殊三城。`options.allowSubcategories` / `options.explicitPlaces` 可显式开启次要前哨/巢穴；`syncCurrentTown / runNpcShopping / summary / bootstrap` 都透传 options。
+- **城镇记录** `城镇[id]` 新增 `分类`（`{子分类,标签,暂定,来源,分类说明}`）、`覆盖: null`、`覆盖状态: 'not-captured'`、`模型版本: 2`；`常驻小队` 为四支建筑绑定小队 id：`merchant:<id>:bartender`、`merchant:<id>:general`、`guard:<id>:static`、`resident:<id>:static`。
+- **小队绑定字段**：居民小队 `绑定类型:'building'`、`绑定对象` 为 `bar`/`general-store`/`town-guard`/`small-residence`、`绑定对象名称` 为 酒吧/杂货店/城镇守备/小型住宅、`绑定建筑` 为注册表 id（`bar`/`small-residence`）或 `null`（`general-store`/`town-guard` 是 `LOGICAL_BUILDINGS` 逻辑建筑，不可进入）、`漫游:false`、`随城镇刷新:false`、`区域卸载保留:true`；酒吧小队 `绑定类型:'town'`、`绑定对象: place.id`、`绑定对象名称: 城镇名`、`绑定建筑:null`、`漫游:true`、`随城镇刷新:true`、`区域卸载保留:true`、`刷新语义:'每日刷新原型'`。
+- **生成**：`generateBaseTown` 为酒保、杂货店主、警卫（2–4）、居民（1–3）各建独立小队；酒保/杂货店/警卫小队 `资金=0`，居民小队持有居民共享资金（只减不增）。关系 `本地生成` 新增 `绑定类型/绑定对象/绑定对象名称`；`种类` 为 `merchant`/`guard`/`resident`（不再产生 `town`），酒吧成员仍为 `bar`。
+- **刷新与采购**：`refreshBarSquad` 保留每日刷新原型（特殊三城漂流者+酒吧赏金猎人，其余酒客）；`simulateShopping` 只处理 `bar`/`resident`（兼容旧 `town`）小队。
+- **旧档迁移（v1→v2）**：`ensureDynamic` 内 `migrateDynamic`：城镇补分类/覆盖；旧 `bar` 小队补绑定；旧混合 `town:<id>:static` 小队按成员角色拆为四支小队（只改 `本地生成.小队/种类/绑定*`，不新增/删除 NPC；居民小队继承旧小队的资金、初始资金、上次购物周期、购物次数、购物记录；无法归类的成员留在旧小队并写 `迁移备注`）；旧酒保/杂货店关系补建小队记录（`迁移来源:'v1-relation'`）；所有 `本地生成` 关系补绑定字段；迁移幂等。
+- **summary** 新增 `classification`、`coverage`、`coverageStatus`、`residentSquads[]`、`bar.binding`；**面板** `renderTownDynamicsPanel` 显示城镇分类/覆盖、`城镇居民小队（绑定建筑）：…`、酒馆小队 `（绑定城镇整体：<城镇> · 每日刷新原型）`。
+- **仍未接入**：逐城镇覆盖数据、默认生成次要前哨/巢穴、野外小队（`wilderness` 绑定）、逻辑建筑进入、原版“城镇整体刷新”语义、犯罪/押送、商队；P0-1 剩余 NPC（A/B/C）可直接复用本 schema：塔内 NPC 用 `building`/`thieves-tower`、酒吧小偷/销赃犯/忍者用 `town` 绑定小队、流浪刺客用 `wilderness`。
 
 ## 8. 其他核心模块与工作流
 
@@ -290,11 +290,12 @@ WorldData (261 地点, 70 区域)
   - `tests/thieves-guild-test.js` / `thieves-guild-ui-test.js`：盗贼塔入会/床/训练/忍者商人 50% 商店/12h 补货/赃物标记与面板 handler；
   - `tests/lookup-lore-test.js` / `npc-opening-expansion-test.js`：世界书版本、条目长度与静态文案断言（改世界书要同步）；
   - `tests/limb-cut-ui-test.js`：状态页/战斗卡血条、红黄切割段、伤口文字、骨人蓝/有机绿；
-  - `tests/town-dynamics-test.js` / `town-dynamics-ui-test.js`：旧城镇动态；
+  - `tests/town-dynamics-test.js` / `town-dynamics-ui-test.js`：城镇 NPC 生成、酒吧每日刷新、采购、联合城悬赏；
+  - `tests/town-binding-test.js` / `town-binding-ui-test.js`：城镇动态 schema v2、分类开关、居民建筑绑定、酒吧城镇绑定、居民小队采购、v1→v2 迁移与面板（改 TownDynamics 必跑）；
   - `tests/merchant-trade-test.js` / `vendor-restock-test.js`：商人交易与 Hub 酒吧刷新；
   - `tests/medical-*`、`tests/combat-*` 等。
 - 修改共享函数、数据字段或 UI 文案后，除新测试外要检查既有测试的静态字符串断言；测试有源码断言时更新它们不是可选步骤。
-- 文档中测试数量：README 当前写 **79 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
+- 文档中测试数量：README 当前写 **81 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
 
 ## 10. 开发约定与风格
 
@@ -306,12 +307,12 @@ WorldData (261 地点, 70 区域)
 - **脚本顺序与测试**：新增模块先写 UMD，更新 `index.html`，更新或新增测试；所有脚本按 HTML 顺序加载。
 - **README**：保持压缩；功能详细记录放 `docs/development-stages.md` 或具体 `docs/*.md`，README 加链接，不重新塞回长段落。
 - **历史文档**：旧阶段文档保留历史口径，不批量改写；新版本用新 doc 说明当前状态。必要时在旧 doc 顶部加“vX 后续”注记（已有先例）。
-- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.100、handoff v0.101。建议继续 v0.101+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
+- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.102、handoff v0.103。建议继续 v0.103+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
 - **上传**：仅用户明确“上传”时。
 
 ## 11. 上传规则（GitHub Pages）
 
-当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98/v0.99/v0.100/v0.101 均未上传，远程 `main` 仍 v0.97。
+当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98–v0.103 均未上传，远程 `main` 仍 v0.97。
 
 只有用户明确说“上传”后：
 
@@ -328,8 +329,9 @@ WorldData (261 地点, 70 区域)
 ## 12. 当前已完成的关键线索（便于快速导航）
 
 - [README.md](README.md)：压缩后的功能概览、环境/部署/测试。
-- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制。
+- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制、v0.102 城镇动态绑定。
 - [docs/thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)：v0.100 盗贼塔会员/床位/训练/忍者商人 50% 商店/赃物标记规则与未接入项。
+- [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)：v0.102 城镇动态 schema v2（分类开关、居民建筑绑定、酒吧城镇绑定、旧档迁移）。
 - [docs/town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)：城镇/派系档案。
 - [docs/shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)：忍者小偷数据档案。
 - [docs/town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)：城镇分类与小队模型。
@@ -338,4 +340,4 @@ WorldData (261 地点, 70 区域)
 
 ## 13. 下一步建议
 
-按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-1 已在 v0.100 完成第一步（会员/床位/训练/忍者商人商店/赃物标记），剩余是塔内/酒吧/野外 NPC 实体与整形外科服务——NPC 实体依赖 P0-2 的绑定 schema，所以下一步优先 P0-2。每次开始一项前先和用户确认未定义的设计细节，不要用臆造数值推进。
+按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-2 的 schema/绑定/迁移已在 v0.102 完成（见 7.7）；下一步接入 P0-1 剩余 NPC（A/B/C）：塔内常驻 NPC 绑定 `thieves-tower`、酒吧小偷/小偷销赃犯/忍者进入城镇绑定的酒吧小队、野外流浪刺客用 `wilderness` 绑定。整形外科服务需要用户先定规则；逐城镇覆盖数据仍待用户提供。每次开始一项前先和用户确认未定义的设计细节，不要用臆造数值推进。
