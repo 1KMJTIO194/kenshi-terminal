@@ -8,7 +8,7 @@ const N = require(path.join(root, 'js', 'kenshi-combat-npc.js'));
 const clone = x => JSON.parse(JSON.stringify(x));
 
 // 1. Schema / policy / binding constants.
-assert.strictEqual(T.VERSION, 'town-dynamics-0.2');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.3');
 assert.strictEqual(T.SCHEMA_VERSION, 2);
 assert.deepStrictEqual(Array.from(T.GENERATION_POLICY.autoSubcategories), ['major-town']);
 assert.deepStrictEqual(Array.from(T.GENERATION_POLICY.explicitPlaces), ['枢纽城', '叛军基地', '中继站']);
@@ -186,11 +186,11 @@ assert.ok(shopResident['资金'] < 10000, 'resident squad funds decrease by purc
 assert.strictEqual(shop.state['城镇动态']['小队']['guard:' + pid + ':static']['资金'], 0, 'guard squad never shops');
 
 // 7. v1 → v2 migration: split the legacy mixed 'town' squad without regenerating members.
-const current = T.syncCurrentTown(baseState('大沙漠 - 恒城')).state;
+const current = T.syncCurrentTown(baseState('边境之地 - 枢纽城')).state;
 const curView = T.summary(current);
 const hp = curView.placeId, curDyn = current['城镇动态'];
 const legacyTown = {
-  '名称': '恒城', '控制派系': curView.controlFaction, '首次生成周期': curDyn['城镇'][hp]['首次生成周期'], '最近周期': curDyn['城镇'][hp]['最近周期'],
+  '名称': '枢纽城', '控制派系': curView.controlFaction, '首次生成周期': curDyn['城镇'][hp]['首次生成周期'], '最近周期': curDyn['城镇'][hp]['最近周期'],
   '常驻小队': ['town:' + hp + ':static'], '酒吧小队': curDyn['城镇'][hp]['酒吧小队'], '酒吧周期': curDyn['城镇'][hp]['酒吧周期'],
   '酒吧代次': curDyn['城镇'][hp]['酒吧代次'], '本地生成': true
 };
@@ -207,12 +207,12 @@ const guardMembers = curDyn['小队']['guard:' + hp + ':static'], residentMember
 const legacyBar = clone(curDyn['小队'][legacyTown['酒吧小队']]);
 ['绑定类型', '绑定对象', '绑定对象名称', '绑定建筑', '漫游', '随城镇刷新', '区域卸载保留', '刷新语义'].forEach(k => delete legacyBar[k]);
 const legacyMixed = {
-  '编号': 'town:' + hp + ':static', '种类': 'town', '名称': '恒城居民小队', '城镇': hp, '城镇名': '恒城', '派系': legacyTown['控制派系'],
+  '编号': 'town:' + hp + ':static', '种类': 'town', '名称': '枢纽城居民小队', '城镇': hp, '城镇名': '枢纽城', '派系': legacyTown['控制派系'],
   '成员': guardMembers['成员'].concat(residentMembers['成员']), '成员名称': guardMembers['成员名称'].concat(residentMembers['成员名称']),
   '资金': residentMembers['资金'], '初始资金': residentMembers['初始资金'], '上次购物周期': residentMembers['上次购物周期'],
   '购物次数': residentMembers['购物次数'], '购物记录': clone(residentMembers['购物记录']), '创建周期': legacyTown['首次生成周期']
 };
-const legacyState = clone(baseState('大沙漠 - 恒城'));
+const legacyState = clone(baseState('边境之地 - 枢纽城'));
 legacyState['人际关系'] = legacyRelations;
 legacyState['城镇动态'] = { '版本': 1, '城镇': { [hp]: legacyTown }, '小队': { ['town:' + hp + ':static']: legacyMixed, [legacyBar['编号']]: legacyBar }, '最近事件': ['旧版事件'], '悬赏记录': [] };
 const legacySnapshot = clone(legacyState);

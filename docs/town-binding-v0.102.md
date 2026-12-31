@@ -1,5 +1,7 @@
 # v0.102：城镇动态 schema v2 —— 城镇居民绑定建筑 / 酒吧小队绑定城镇
 
+> **v0.104 后续**：P0-1 剩余 A/B/C 已在本 schema 上接入——塔内常驻 NPC 用 `building`/`thieves-tower`；控制派系城镇额外并存的「忍者小偷酒吧小队」用 `town` 绑定；野外流浪刺客用 `wilderness` 绑定（`城镇动态.野外[regionId]` 记录每日 35% 判定）。详见 [thieves-npcs-v0.104.md](thieves-npcs-v0.104.md)。本文“A/B/C 留到下一轮/野外小队尚未生成”等句子保留 v0.102 当时口径。
+>
 > 应用版本：v0.102
 > 关联资料：[town-taxonomy-model-v0.98.md](town-taxonomy-model-v0.98.md)、[npc-town-dynamics-v0.82.md](npc-town-dynamics-v0.82.md)、[town-faction-profiles-v0.93.md](town-faction-profiles-v0.93.md)、[thieves-guild-v0.100.md](thieves-guild-v0.100.md)
 

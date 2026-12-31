@@ -53,6 +53,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(text.includes('居民小队 → 小型住宅'), 'resident squad bound to 小型住宅');
   assert.ok(text.includes('酒馆小队「漂流者酒吧小队」（绑定城镇整体：枢纽城 · 每日刷新原型）'), 'bar squad labelled as town-bound daily-refresh prototype');
   assert.ok(!text.includes('绑定建筑：未登记') && !text.includes('→ 未登记'), 'no squad shows an unregistered binding');
+  assert.ok(!text.includes('小偷酒吧小队「'), 'Hub (non-controller faction) shows no thieves bar squad');
 
   // 3. Manual refresh keeps binding fields on the new bar squad and on all resident squads.
   const oldBarId = view.bar.id;
@@ -81,6 +82,8 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(text.includes('恒城警卫小队 → 城镇守备（逻辑建筑）'), 'Heng guard squad rendered with binding');
   assert.ok(text.includes('恒城居民小队 → 小型住宅'), 'Heng resident squad rendered with binding');
   assert.ok(text.includes('酒馆小队「恒城酒馆客人」（绑定城镇整体：恒城 · 每日刷新原型）'), 'non-special bar squad is town-bound');
+  assert.ok(hengView.thievesBar && hengView.thievesBarEligible, 'Heng (United Cities) gets the coexisting thieves bar squad');
+  assert.ok(text.includes('小偷酒吧小队「恒城忍者小偷酒吧小队」（绑定城镇整体：恒城 · 每日刷新原型）'), 'Heng panel shows the coexisting thieves bar squad');
   assert.deepStrictEqual(errs, [], 'no runtime errors');
   dom.window.close();
   console.log('TOWN BINDING UI TESTS PASSED! - schema v2 panel shows classification/coverage, per-building resident squad bindings, town-bound bar squads across refresh and other towns');

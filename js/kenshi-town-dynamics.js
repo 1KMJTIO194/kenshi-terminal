@@ -4,6 +4,10 @@
    v0.102 (schema v2): reads KenshiTownTaxonomy (town subcategory, building-bound resident
    vs town-bound bar squads) and binds every generated squad to a building or the whole town;
    still a local prototype, not an exact FCS world simulation.
+   v0.104 (P0-1 A/B/C on the same schema v2, additive fields): Shinobi Thieves tower residents
+   (threshold: entering a Thieves' Tower; bound to building thieves-tower), an extra town-bound
+   「忍者小偷酒吧小队」 in major towns controlled by the 6 recorded controller factions, and
+   每日每区域 35% 概率 wilderness 流浪刺客 squads (bindingType wilderness, target = region).
    Source anchors:
    - User worldbook 分类:城镇: broad town definition, building-bound resident squads,
      roaming bar squads bound to the whole town, per-town coverage (not captured yet).
@@ -16,11 +20,11 @@
      Drifters. This module maps that to a local 3-4 member roster.
    These are local prototypes, not an exact FCS world simulation. */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-combat-npc.js'), require('./kenshi-merchants.js'), require('./kenshi-npc-roles.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-town-profiles.js'));
-  else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles);
-})(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-combat-npc.js'), require('./kenshi-merchants.js'), require('./kenshi-npc-roles.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-town-profiles.js'), require('./kenshi-shinobi-thieves.js'));
+  else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles, root.KenshiShinobiThieves);
+})(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles, Shinobi) {
   'use strict';
-  var VERSION = 'town-dynamics-0.2';
+  var VERSION = 'town-dynamics-0.3';
   var SCHEMA_VERSION = 2;
   var STATE_KEY = '城镇动态';
   var SPECIAL_BAR_TOWNS = ['枢纽城', '叛军基地', '中继站'];
@@ -49,6 +53,31 @@
     guard: { kind: 'guard', squadKey: 'static', label: '守卫', suffix: '警卫小队', bindingType: 'building', bindingTarget: 'town-guard', bindingBuilding: null, bindingLabel: '城镇守备' },
     resident: { kind: 'resident', squadKey: 'static', label: '居民', suffix: '居民小队', bindingType: 'building', bindingTarget: 'small-residence', bindingBuilding: 'small-residence', bindingLabel: '小型住宅' }
   };
+  // v0.104 (P0-1 A/B/C): Shinobi Thieves identities and local prototype generation rules.
+  // Data source: js/kenshi-shinobi-thieves.js (TOWER.residents / WILD_REGIONS / BAR_SQUAD_CONTROLLERS).
+  var THIEVES_FACTION = '忍者小偷';
+  var TOWER_BUILDING_ID = 'thieves-tower';
+  var TOWER_SQUAD_KIND = 'tower';
+  var THIEVES_BAR_KIND = 'thieves-bar';
+  var WILD_SQUAD_KIND = 'wild';
+  var WILD_CHANCE = 0.35; // user-confirmed local prototype: once per region per game day
+  var WILD_SIZE = [2, 3]; // local prototype: the reference gives no member count for 流浪刺客
+  var TOWER_ROLE_IDS = { '小偷头头': 'thieves_leader', '小偷': 'thief', '忍者警卫': 'ninja_guard', '忍者商人': 'shinobi_trader', '整形外科医生行会': 'surgeon_guild' };
+  var THIEVES_BAR_ROLE_IDS = { '小偷': 'thief', '小偷销赃犯': 'fence', '忍者': 'ninja' };
+  var WILD_ROLE_IDS = { '流浪刺客': 'wandering_assassin' };
+  var TOWER_RESIDENT_TEXT = {
+    '小偷头头': { description: '盗贼塔的小偷头头，负责办理入会；不歧视种族、性别或技能。', thought: '打量着塔门进来的陌生人，盘算对方值不值得拉拢。' },
+    '小偷': { description: '盗贼塔里听候差遣的小偷。', thought: '靠着墙，目光扫过门口。' },
+    '忍者警卫': { description: '盗贼塔的忍者警卫，把守塔内楼层。', thought: '站在阴影里，留意每一层楼梯的动静。' },
+    '忍者商人': { description: '盗贼塔的忍者商人；收购违禁品与赃物，也出售塔内库存。', thought: '清点着货箱，盘算今天的进项。' },
+    '整形外科医生行会': { description: '盗贼塔的整形外科医生行会成员；本地暂无外貌改造服务。', thought: '整理着工具，等待需要改头换面的客人。' }
+  };
+  var THIEVES_BAR_TEXT = {
+    '小偷': { description: '酒馆里的忍者小偷成员（小偷），在人群里留意下手的目标。', thought: '和酒馆里的人交换着眼色。' },
+    '小偷销赃犯': { description: '在酒馆里替忍者小偷销赃的惯犯；本地原型仅作酒馆常客，不提供通用商店。', thought: '压低声音，和生面孔保持距离。' },
+    '忍者': { description: '酒馆里的忍者小偷成员（忍者），安静地坐在角落。', thought: '端着酒碗，视线不离门口。' }
+  };
+  var WILD_TEXT = { '流浪刺客': { description: '荒野中游荡的流浪刺客（忍者小偷成员；本地概率遭遇原型）。', thought: '潜伏在暗处，观察路过的旅人。' } };
   // Generation scope: only major towns (place.type === 2, provisional taxonomy mapping) and the
   // three explicitly listed special places auto-generate town NPCs. minor-outpost / nest places
   // generate only when explicitly enabled through options (allowSubcategories / explicitPlaces).
@@ -412,14 +441,14 @@
 
   function buildBaseRelation(state, place, spec, ctx) {
     var template = templateFor(spec.roleId);
-    var race = raceForRole(spec.roleId, place, ctx.rng);
+    var race = spec.race || raceForRole(spec.roleId, place, ctx.rng);
     var name = generatedName(race, ctx.rng, ctx.used);
     var rel = {
       '姓名': name, '关系类型': spec.relationType || '酒客', '好感度': spec.favor === undefined ? 0 : spec.favor,
       '描述': spec.description || ('本地城镇生成的' + roleLabelOf(spec.roleId) + '。'),
-      '位置': place.name.zh, '健康': 100, '饱食': 250,
+      '位置': spec.location || place.name.zh, '健康': 100, '饱食': 250,
       '想法': spec.thought || '观察着来往的旅人与酒客。',
-      '来源': '本地城镇生成'
+      '来源': spec.source || '本地城镇生成'
     };
     rel['派系'] = spec.faction || (place.faction && place.faction.zh) || '未知';
     rel['类型'] = spec.roleId;
@@ -590,6 +619,259 @@
     return true;
   }
 
+  // ---- v0.104: Shinobi Thieves (A) tower residents / (B) thieves bar squad / (C) wild assassins ----
+  function shinobiData() { return Shinobi && typeof Shinobi === 'object' ? Shinobi : null; }
+  function thievesRacePick(rng) {
+    var data = shinobiData();
+    var list = data && Array.isArray(data.RACE_WEIGHTS) ? data.RACE_WEIGHTS : [];
+    var weights = list.map(function(r) { return [clean(r && r.race), num(r && r.weight, 0)]; }).filter(function(x) { return x[0] && x[1] > 0; });
+    if (!weights.length) return weightedPick(rng, RACE_WEIGHTS['默认']);
+    return weightedPick(rng, weights);
+  }
+  function applyThievesSquadBinding(squad, type, target, targetName, building) {
+    squad['绑定类型'] = type;
+    squad['绑定对象'] = target || '';
+    squad['绑定对象名称'] = targetName || target || '';
+    squad['绑定建筑'] = building === undefined ? null : building;
+    squad['漫游'] = type !== 'building';
+    squad['随城镇刷新'] = type === 'town';
+    squad['区域卸载保留'] = true;
+    if (type === 'town') squad['刷新语义'] = '每日刷新原型';
+    if (type === 'wilderness') squad['刷新语义'] = '每日概率刷新原型（35%）';
+    return squad;
+  }
+  function currentTowerBuilding(state) {
+    if (!Profiles || typeof Profiles.resolve !== 'function') return null;
+    var room = clean(state && state['场景状态'] && state['场景状态']['当前建筑']);
+    if (!room) return null;
+    var resolved = null;
+    try { resolved = Profiles.resolve(state); } catch (e) { return null; }
+    var found = null;
+    (resolved && resolved.buildings || []).forEach(function(b) { if (b && b.name === room && b.kind === 'thieves-guild') found = b; });
+    return found;
+  }
+  function towerResidentList(state, placeId) {
+    var dyn = state && state[STATE_KEY] || {};
+    var townRec = dyn['城镇'] && dyn['城镇'][placeId];
+    var squadId = townRec && townRec['塔内小队'];
+    if (!squadId) return [];
+    var rels = Array.isArray(state['人际关系']) ? state['人际关系'] : [];
+    return rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === squadId; }).map(function(r) {
+      var roleId = r['本地生成']['角色'] || roleIdOf(r);
+      return { name: r['姓名'], roleId: roleId, roleLabel: roleLabelOf(roleId), relationType: r['关系类型'] || '', description: r['描述'] || '', position: r['位置'] || '' };
+    });
+  }
+  function towerResidentSpecs(data, rng) {
+    var tower = data && data.TOWER && data.TOWER.residents && data.TOWER.residents.tower || [];
+    var specs = [];
+    tower.forEach(function(entry) {
+      var roleName = clean(entry && entry.role);
+      var roleId = TOWER_ROLE_IDS[roleName];
+      if (!roleId) return;
+      var n = 0;
+      if (typeof entry.count === 'number') n = entry.count;
+      else if (entry.count && typeof entry.count === 'object') n = rng.int(num(entry.count.min, 0), num(entry.count.max, 0));
+      for (var i = 0; i < n; i++) {
+        var text = TOWER_RESIDENT_TEXT[roleName] || {};
+        specs.push({ roleId: roleId, relationType: roleName, leader: !!entry.leader, favor: 0, description: text.description || ('盗贼塔里的' + roleName + '。'), thought: text.thought || '', race: thievesRacePick(rng) });
+      }
+    });
+    return specs;
+  }
+  /** (A) Spawn the tower's resident NPCs the first time the player is inside a Thieves' Tower.
+   *  Idempotent; bindingType 'building' / target+建筑 'thieves-tower'. Pure (input is cloned). */
+  function ensureTowerResidents(inputState) {
+    var out = clone(inputState || {});
+    var place = currentPlace(out);
+    var building = currentTowerBuilding(out);
+    var data = shinobiData();
+    if (!building || !place || !data || typeof data.isTowerTown !== 'function' || !data.isTowerTown(place.name.zh)) {
+      return { ok: false, reason: 'not-tower', changed: false, created: false, state: out, members: [] };
+    }
+    var cycle = dayCycle(out);
+    if (cycle === null) return { ok: false, reason: 'invalid-time', changed: false, created: false, state: out, members: [] };
+    var dyn = ensureDynamic(out);
+    var townRec = dyn['城镇'][place.id];
+    if (!townRec) {
+      if (!isSupportedTown(place)) return { ok: false, reason: 'not-supported-town', changed: false, created: false, state: out, members: [] };
+      generateBaseTown(out, place, cycle, dyn, []);
+      townRec = dyn['城镇'][place.id];
+    }
+    var squadId = 'tower:' + place.id + ':static';
+    var existingNames = towerResidentList(out, place.id);
+    if (existingNames.length && dyn['小队'][squadId]) {
+      townRec['塔内小队'] = squadId;
+      if (!Array.isArray(townRec['常驻小队'])) townRec['常驻小队'] = [];
+      if (townRec['常驻小队'].indexOf(squadId) === -1) townRec['常驻小队'].push(squadId);
+      return { ok: true, changed: false, created: false, state: out, squadId: squadId, members: existingNames, towerName: building.name };
+    }
+    var rng = rngFor(hash('tower-residents|' + place.id));
+    var used = collectUsedNames(out);
+    var towerName = building.name || '盗贼塔';
+    var specs = towerResidentSpecs(data, rng);
+    var ctx = { rng: rng, used: used, cycle: cycle, ordinal: 'static', kind: TOWER_SQUAD_KIND, squadId: squadId, refreshable: false, place: place, index: 0, binding: { type: 'building', target: TOWER_BUILDING_ID, label: towerName } };
+    var members = specs.map(function(spec) {
+      var rel = appendRelation(out, Object.assign({ faction: THIEVES_FACTION, favor: 0, source: '盗贼塔生成', location: place.name.zh + ' · ' + towerName }, spec), ctx);
+      return { id: rel['本地生成']['编号'], name: rel['姓名'], roleId: spec.roleId, roleLabel: roleLabelOf(spec.roleId), leader: !!spec.leader };
+    });
+    var rec = {
+      '编号': squadId, '种类': TOWER_SQUAD_KIND, '名称': place.name.zh + '盗贼塔常驻小队', '城镇': place.id, '城镇名': place.name.zh,
+      '派系': THIEVES_FACTION, '成员': members.map(function(m) { return m.id; }), '成员名称': members.map(function(m) { return m.name; }),
+      '资金': 0, '初始资金': 0, '上次购物周期': null, '购物次数': 0, '购物记录': [], '创建周期': cycle
+    };
+    applyThievesSquadBinding(rec, 'building', TOWER_BUILDING_ID, towerName, TOWER_BUILDING_ID);
+    dyn['小队'][squadId] = rec;
+    townRec['塔内小队'] = squadId;
+    if (!Array.isArray(townRec['常驻小队'])) townRec['常驻小队'] = [];
+    if (townRec['常驻小队'].indexOf(squadId) === -1) townRec['常驻小队'].push(squadId);
+    addEvent(dyn, place.name.zh + '：盗贼塔常驻小队生成（' + members.map(function(m) { return m.roleLabel + '·' + m.name; }).join('、') + '）。');
+    if (Npc && Npc.ensureRelationProfiles) out = Npc.ensureRelationProfiles(out);
+    return { ok: true, changed: true, created: true, state: out, squadId: squadId, members: towerResidentList(out, place.id), towerName: towerName };
+  }
+  function towerResidentsView(state) {
+    var place = currentPlace(state);
+    if (!place) return { ok: false, members: [] };
+    var dyn = state && state[STATE_KEY] || {};
+    var townRec = dyn['城镇'] && dyn['城镇'][place.id] || null;
+    var squadId = townRec && townRec['塔内小队'];
+    var sq = squadId && dyn['小队'] && dyn['小队'][squadId];
+    if (!sq) return { ok: false, members: [] };
+    return { ok: true, id: squadId, name: sq['名称'], towerName: sq['绑定对象名称'] || '盗贼塔', binding: squadBindingView(sq), members: towerResidentList(state, place.id) };
+  }
+  function thievesBarEligible(place) {
+    var data = shinobiData();
+    if (!place || !data || typeof data.isBarSquadController !== 'function') return false;
+    var faction = clean(place.faction && place.faction.zh);
+    return !!faction && data.isBarSquadController(faction);
+  }
+  /** (B) Extra town-bound 「忍者小偷酒吧小队」 in towns whose controlling faction is one of the
+   *  6 recorded controller factions. Coexists with the default bar squad; daily refresh prototype. */
+  function ensureThievesBarSquad(state, place, cycle, force, dyn, events) {
+    if (!thievesBarEligible(place)) return false;
+    var townRec = dyn['城镇'] && dyn['城镇'][place.id];
+    if (!townRec) return false;
+    var previous = townRec['帮派酒吧小队'];
+    var need = force === true || !previous || num(townRec['帮派酒吧周期'], -Infinity) < cycle;
+    if (!need) return false;
+    var data = shinobiData();
+    var roleNames = data && data.TOWER && data.TOWER.residents && data.TOWER.residents.bar || [];
+    var relations = state['人际关系'] = Array.isArray(state['人际关系']) ? state['人际关系'] : [];
+    if (previous) {
+      state['人际关系'] = relations = relations.filter(function(r) {
+        var meta = r && r['本地生成'];
+        if (!meta || meta['城镇'] !== place.id || meta['种类'] !== THIEVES_BAR_KIND || meta['小队'] !== previous) return true;
+        return barRelationPreserved(r);
+      });
+      delete dyn['小队'][previous];
+    }
+    var ordinal = Math.max(0, Math.floor(num(townRec['帮派酒吧代次'], 0))) + 1;
+    var squadId = 'thieves-bar:' + place.id + ':' + cycle + ':' + ordinal;
+    var rng = rngFor(hash('thieves-bar|' + place.id + '|' + cycle + '|' + ordinal + (force === true ? '|force' : '')));
+    var used = collectUsedNames(state);
+    var specs = [];
+    roleNames.forEach(function(roleName) {
+      var name = clean(roleName);
+      var roleId = THIEVES_BAR_ROLE_IDS[name];
+      if (!roleId) return;
+      var text = THIEVES_BAR_TEXT[name] || {};
+      specs.push({ roleName: name, roleId: roleId, relationType: name, description: text.description || (place.name.zh + '酒馆里的' + name + '。'), thought: text.thought || '和酒馆里的人交换着眼色。' });
+    });
+    if (!specs.length) return false;
+    // Local prototype composition: one of each recorded bar role (小偷 / 小偷销赃犯 / 忍者) + 0–1 extra 小偷.
+    if (rng.int(0, 1) === 1) {
+      var extra = specs[0];
+      specs.push({ roleName: extra.roleName, roleId: extra.roleId, relationType: extra.relationType, description: extra.description, thought: extra.thought });
+    }
+    specs.forEach(function(spec) { spec.race = thievesRacePick(rng); });
+    var ctx = { rng: rng, used: used, cycle: cycle, ordinal: ordinal, kind: THIEVES_BAR_KIND, squadId: squadId, refreshable: true, place: place, index: 0, binding: { type: 'town', target: place.id, label: place.name.zh } };
+    var members = specs.map(function(spec) {
+      var rel = appendRelation(state, Object.assign({ faction: THIEVES_FACTION, favor: 0, source: '本地城镇生成' }, spec), ctx);
+      return { id: rel['本地生成']['编号'], name: rel['姓名'], roleId: spec.roleId };
+    });
+    var squad = {
+      '编号': squadId, '种类': THIEVES_BAR_KIND, '名称': place.name.zh + '忍者小偷酒吧小队',
+      '城镇': place.id, '城镇名': place.name.zh, '派系': THIEVES_FACTION,
+      '成员': members.map(function(m) { return m.id; }), '成员名称': members.map(function(m) { return m.name; }),
+      '资金': 0, '初始资金': 0, '上次购物周期': null, '购物次数': 0, '购物记录': [], '创建周期': cycle, '刷新代次': ordinal
+    };
+    applyThievesSquadBinding(squad, 'town', place.id, place.name.zh, null);
+    dyn['小队'][squadId] = squad;
+    townRec['帮派酒吧小队'] = squadId;
+    townRec['帮派酒吧周期'] = cycle;
+    townRec['帮派酒吧代次'] = ordinal;
+    townRec['最近周期'] = cycle;
+    var text = place.name.zh + '：忍者小偷酒吧小队刷新（' + members.map(function(m) { return m.name + '·' + roleLabelOf(m.roleId); }).join('、') + '）。';
+    addEvent(dyn, text);
+    if (Array.isArray(events)) events.push(text);
+    return true;
+  }
+  /** (C) Daily per-region 35% roll for 流浪刺客 at non-town places inside the 7 recorded wild regions.
+   *  One roll per region per game day (idempotent); a hit spawns 2–3 members bound to the region. */
+  function syncWilderness(inputState, options) {
+    options = options || {};
+    var next = clone(inputState || {});
+    var data = shinobiData();
+    if (!data || typeof data.isWildRegion !== 'function' || !World || typeof World.findPlaceForLocation !== 'function') {
+      return { ok: false, reason: 'no-data', changed: false, state: next, members: [] };
+    }
+    var located = World.findPlaceForLocation(next['角色信息'] && next['角色信息']['位置']);
+    var region = located && located.region || null;
+    var place = located && located.place || null;
+    var regionName = region && region.name && region.name.zh || '';
+    if (!region || !data.isWildRegion(regionName)) return { ok: true, reason: 'not-wild-region', changed: false, state: next, region: regionName, members: [] };
+    if (!place || isSupportedTown(place)) return { ok: true, reason: 'not-wild-place', changed: false, state: next, region: regionName, members: [] };
+    var cycle = dayCycle(next);
+    if (cycle === null) return { ok: false, reason: 'invalid-time', changed: false, state: next, region: regionName, members: [] };
+    var dyn = ensureDynamic(next);
+    if (!dyn['野外'] || typeof dyn['野外'] !== 'object') dyn['野外'] = {};
+    var rec = dyn['野外'][region.id];
+    if (rec && rec['周期'] === cycle && options.force !== true) {
+      return { ok: true, reason: 'already-rolled', changed: false, hit: rec['命中'] === true, spawned: false, state: next, region: regionName, regionId: region.id, cycle: cycle, squadId: rec['小队'] || null, members: [] };
+    }
+    var previous = rec && rec['小队'] || null;
+    if (previous) {
+      var relations = next['人际关系'] = Array.isArray(next['人际关系']) ? next['人际关系'] : [];
+      next['人际关系'] = relations.filter(function(r) {
+        var meta = r && r['本地生成'];
+        if (!meta || meta['种类'] !== WILD_SQUAD_KIND || meta['小队'] !== previous) return true;
+        return barRelationPreserved(r);
+      });
+      delete dyn['小队'][previous];
+    }
+    var ordinal = Math.max(0, Math.floor(num(rec && rec['代次'], 0))) + 1;
+    var rng = rngFor(hash('wild|' + region.id + '|' + cycle + '|' + (options.force === true ? 'force' : 'normal')));
+    var hit = rng.next() < WILD_CHANCE;
+    var squadId = null, members = [];
+    if (hit) {
+      var wildNames = data.TOWER && data.TOWER.residents && data.TOWER.residents.wild || [];
+      var roleName = clean(wildNames[0]) || '流浪刺客';
+      var roleId = WILD_ROLE_IDS[roleName] || 'wandering_assassin';
+      var count = rng.int(WILD_SIZE[0], WILD_SIZE[1]);
+      squadId = 'wild:' + region.id + ':' + cycle + ':' + ordinal;
+      var used = collectUsedNames(next);
+      var wildText = WILD_TEXT[roleName] || {};
+      var ctx = { rng: rng, used: used, cycle: cycle, ordinal: ordinal, kind: WILD_SQUAD_KIND, squadId: squadId, refreshable: true, place: place, index: 0, binding: { type: 'wilderness', target: regionName, label: regionName } };
+      for (var i = 0; i < count; i++) {
+        var rel = appendRelation(next, { roleId: roleId, relationType: roleName, favor: 0, faction: THIEVES_FACTION, source: '本地野外生成', description: wildText.description || (regionName + '荒野中游荡的' + roleName + '。'), thought: wildText.thought || '', race: thievesRacePick(rng) }, ctx);
+        members.push({ id: rel['本地生成']['编号'], name: rel['姓名'], roleId: roleId, roleLabel: roleLabelOf(roleId) });
+      }
+      var squad = {
+        '编号': squadId, '种类': WILD_SQUAD_KIND, '名称': regionName + '流浪刺客', '城镇': '', '城镇名': regionName,
+        '区域': regionName, '区域id': region.id, '派系': THIEVES_FACTION,
+        '成员': members.map(function(m) { return m.id; }), '成员名称': members.map(function(m) { return m.name; }),
+        '资金': 0, '初始资金': 0, '上次购物周期': null, '购物次数': 0, '购物记录': [], '创建周期': cycle, '刷新代次': ordinal
+      };
+      applyThievesSquadBinding(squad, 'wilderness', regionName, regionName, null);
+      dyn['小队'][squadId] = squad;
+      addEvent(dyn, regionName + '：野外遭遇' + roleName + '小队×' + count + '（每日35%概率本地原型，绑定区域）。');
+      if (Npc && Npc.ensureRelationProfiles) next = Npc.ensureRelationProfiles(next);
+    }
+    dyn = ensureDynamic(next);
+    if (!dyn['野外'] || typeof dyn['野外'] !== 'object') dyn['野外'] = {};
+    dyn['野外'][region.id] = { '区域': regionName, '区域id': region.id, '周期': cycle, '代次': ordinal, '命中': hit, '小队': squadId };
+    return { ok: true, reason: hit ? 'spawned' : 'miss', changed: true, hit: hit, spawned: hit, state: next, region: regionName, regionId: region.id, cycle: cycle, squadId: squadId, memberNames: members.map(function(m) { return m.name; }), members: members };
+  }
+
   var ITEM_CATEGORIES = [
     ['splint', /夹板/],
     ['firstaid', /急救包/],
@@ -704,9 +986,14 @@
     if (needBar) {
       if (refreshBarSquad(next, place, cycle, options.force === true, dyn, events)) changed = true;
     }
+    if (ensureThievesBarSquad(next, place, cycle, options.force === true, dyn, events)) changed = true;
     var shopping = simulateShopping(next, place, cycle, { force: options.force === true });
     next = shopping.state;
     if (shopping.events.length) events = events.concat(shopping.events);
+    if (currentTowerBuilding(next)) {
+      var towerRes = ensureTowerResidents(next);
+      if (towerRes && towerRes.ok && towerRes.state) { next = towerRes.state; if (towerRes.created) changed = true; }
+    }
     if (changed || options.force === true) {
       if (Npc && Npc.ensureRelationProfiles) next = Npc.ensureRelationProfiles(next);
     }
@@ -830,13 +1117,21 @@
       var squadMembers = rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === townRec['酒吧小队']; }).map(member);
       bar = { id: squad['编号'], name: squad['名称'], faction: squad['派系'], funds: num(squad['资金'], 0), initialFunds: num(squad['初始资金'], 0), members: squadMembers, lastShoppingCycle: squad['上次购物周期'], shoppingCount: num(squad['购物次数'], 0), purchases: Array.isArray(squad['购物记录']) ? squad['购物记录'].slice(-4) : [], binding: squadBindingView(squad) };
     }
+    var thievesBar = null;
+    if (townRec && townRec['帮派酒吧小队'] && dyn['小队'] && dyn['小队'][townRec['帮派酒吧小队']]) {
+      var thSquad = dyn['小队'][townRec['帮派酒吧小队']];
+      var thMembers = rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === townRec['帮派酒吧小队']; }).map(member);
+      thievesBar = { id: thSquad['编号'], name: thSquad['名称'], faction: thSquad['派系'], members: thMembers, cycle: townRec['帮派酒吧周期'], binding: squadBindingView(thSquad) };
+    }
     return {
       ok: true, supported: true, generated: !!townRec, placeId: place.id, townName: place.name.zh, cycle: dayCycle(state),
       classification: classificationView(place, townRec),
       coverage: townRec ? (townRec['覆盖'] === undefined ? null : townRec['覆盖']) : null,
       coverageStatus: townRec && townRec['覆盖状态'] ? townRec['覆盖状态'] : 'not-captured',
       controlFaction: place.faction && place.faction.zh || '未知', isUnitedCities: isUnitedCitiesPlace(place),
-      merchants: merchants, guards: guards, residents: residents, residentSquads: residentSquads, bar: bar,
+      thievesBarEligible: thievesBarEligible(place),
+      merchants: merchants, guards: guards, residents: residents, residentSquads: residentSquads, bar: bar, thievesBar: thievesBar,
+      towerResidents: townRec && townRec['塔内小队'] ? { ok: true, squadId: townRec['塔内小队'], members: towerResidentList(state, place.id) } : null,
       events: Array.isArray(dyn['最近事件']) ? dyn['最近事件'].slice(-8) : [],
       claimables: claimableBounties(state)
     };
@@ -846,7 +1141,10 @@
     VERSION: VERSION, SCHEMA_VERSION: SCHEMA_VERSION, STATE_KEY: STATE_KEY, SPECIAL_BAR_TOWNS: SPECIAL_BAR_TOWNS.slice(),
     SHOPPER_RULES: clone(SHOPPER_RULES), GENERATION_POLICY: clone(GENERATION_POLICY), LOGICAL_BUILDINGS: clone(LOGICAL_BUILDINGS),
     RESIDENT_SQUAD_RULES: clone(RESIDENT_SQUAD_RULES),
+    TOWER_BUILDING_ID: TOWER_BUILDING_ID, TOWER_SQUAD_KIND: TOWER_SQUAD_KIND, THIEVES_BAR_KIND: THIEVES_BAR_KIND, WILD_SQUAD_KIND: WILD_SQUAD_KIND,
+    WILD_CHANCE: WILD_CHANCE, WILD_SIZE: WILD_SIZE.slice(),
     isSupportedTown: isSupportedTown, isUnitedCitiesPlace: isUnitedCitiesPlace, currentPlace: currentPlace, dayCycle: dayCycle, itemCategory: itemCategory,
+    thievesBarEligible: thievesBarEligible, ensureTowerResidents: ensureTowerResidents, towerResidents: towerResidentsView, syncWilderness: syncWilderness,
     classificationOf: function(place) { return classificationView(place, null); },
     bootstrap: bootstrap, syncCurrentTown: syncCurrentTown, runNpcShopping: runNpcShopping, summary: summary,
     claimableBounties: claimableBounties, claimBounty: claimBounty, isIncapacitated: isIncapacitated

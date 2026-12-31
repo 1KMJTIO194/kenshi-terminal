@@ -1,5 +1,7 @@
 # v0.100：忍者小偷 / 盗贼塔本地规则接入（P0-1 第一步）
 
+> **v0.104 后续**：塔内常驻 NPC（小偷头头/小偷/忍者警卫/忍者商人/整形外科医生行会）已在进入盗贼塔时生成并绑定建筑；忍者商人的 50% 商店仍只走本面板，塔内人物不建立通用 `交易档案`；整形外科服务仍未接入。详见 [thieves-npcs-v0.104.md](thieves-npcs-v0.104.md)。本文“塔内 NPC 未生成”等句子保留 v0.100 当时口径。
+>
 > 应用版本：v0.100
 > 关联资料：[shinobi-thieves-data-v0.95.md](shinobi-thieves-data-v0.95.md)、[town-faction-profiles-v0.93.md](town-faction-profiles-v0.93.md)、[town-taxonomy-model-v0.98.md](town-taxonomy-model-v0.98.md)
 

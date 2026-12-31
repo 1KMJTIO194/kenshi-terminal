@@ -399,6 +399,11 @@
           var townResult = window.KenshiTownDynamics.syncCurrentTown(this.stat_data, {});
           if (townResult && townResult.state) this.stat_data = townResult.state;
           this.lastTownEvent = townResult || null;
+          if (window.KenshiTownDynamics.syncWilderness) {
+            var wildResult = window.KenshiTownDynamics.syncWilderness(this.stat_data, {});
+            if (wildResult && wildResult.changed && wildResult.state) this.stat_data = wildResult.state;
+            this.lastWildEvent = wildResult || null;
+          }
         } catch (townError) { console.warn('[TownDynamics]', townError); }
       }
       window.stat_data = this.stat_data;
@@ -2753,6 +2758,10 @@ function syncLastAssistantSnapshot(state) {
         html += '<div class="form-hint">队伍资金 <b>' + esc(bar.funds) + '</b> 开币（初始 ' + esc(bar.initialFunds) + '）· 已采购 ' + esc(bar.shoppingCount) + ' 次；当前小队成员共享资金，同一小队内用尽不补充。</div>';
         if (bar.purchases.length) html += '<div class="form-hint">最近采购：' + bar.purchases.map(function(p) { return esc(p['成员']) + ' → ' + esc(p['物品']) + '（' + esc(p['商人']) + '，' + esc(p['价格']) + '开币）'; }).join('；') + '。</div>';
       }
+      if (view.thievesBar) {
+        var thBind = view.thievesBar.binding && view.thievesBar.binding.type ? '（绑定' + esc(view.thievesBar.binding.typeLabel) + '：' + esc(view.thievesBar.binding.targetName) + ' · 每日刷新原型）' : '';
+        html += '<div class="form-hint">小偷酒吧小队「' + esc(view.thievesBar.name) + '」' + thBind + '：' + view.thievesBar.members.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') + '。</div>';
+      }
       if (view.residentSquads && view.residentSquads.length) {
         html += '<div class="form-hint">城镇居民小队（绑定建筑）：' + view.residentSquads.map(function(q) {
           var bindName = q.binding && q.binding.targetName ? q.binding.targetName : '未登记';
@@ -2776,7 +2785,7 @@ function syncLastAssistantSnapshot(state) {
       html += '<div class="form-hint">联合城悬赏只能在联合城控制的城镇移交（例如恒城、巴克镇等）；本地原型省略押送流程。</div>';
     }
     html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.syncTown()" title="本地原型：重新生成当前城镇的酒馆小队，并让本地队伍按日周期采购一次；不推进游戏时间">推进本地酒馆动态</button></div>';
-    html += '<div class="form-hint">本地自动生成仅覆盖主要城镇（地图 type=2，暂定分类）与枢纽城/叛军基地/中继站；次要前哨/巢穴默认不生成，需显式开启。城镇居民小队绑定建筑（酒保→酒吧、杂货店主→杂货店、守卫→城镇守备、居民→小型住宅，后两类中的杂货店/守备是逻辑建筑、不可进入），酒吧小队绑定城镇整体、每日刷新一次（本地原型），离开城镇不会移除已生成小队；常驻居民/守卫不随机刷新。采购使用队伍共享资金并真实扣减本地商人库存；居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。逐城镇覆盖数据未采集；原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。</div></div>';
+    html += '<div class="form-hint">本地自动生成仅覆盖主要城镇（地图 type=2，暂定分类）与枢纽城/叛军基地/中继站；次要前哨/巢穴默认不生成，需显式开启。城镇居民小队绑定建筑（酒保→酒吧、杂货店主→杂货店、守卫→城镇守备、居民→小型住宅，后两类中的杂货店/守备是逻辑建筑、不可进入），酒吧小队绑定城镇整体、每日刷新一次（本地原型），离开城镇不会移除已生成小队；常驻居民/守卫不随机刷新。控制派系属于忍者小偷酒吧小队控制派系名单（死猫村、帝国平民、沙克王国、科技猎手、圣国、联合城；当前世界快照实际为沙克王国、联合城、圣国、科技猎手）的城镇会额外生成一支并存的「忍者小偷酒吧小队」（小偷/小偷销赃犯/忍者，绑定城镇整体、每日刷新）；进入盗贼塔时另生成塔内常驻 NPC，野外流浪刺客按区域每日 35% 概率本地原型触发。采购使用队伍共享资金并真实扣减本地商人库存；居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。逐城镇覆盖数据未采集；原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。</div></div>';
     return html;
   }
 
@@ -2826,7 +2835,14 @@ function syncLastAssistantSnapshot(state) {
       }
       html += '<div class="form-hint">整形外科医生行会：资料已录入为会员服务，但本游戏没有外貌改造系统，暂未接入。</div>';
     }
-    html += '<div class="form-hint">盗贼塔资料：第一层桌凳；第二层暗杀人形模型×1、训练模型×2、锁匠训练盒×2；第三层床×3；顶楼许多露营床。塔内常驻 NPC（小偷头头、小偷、忍者警卫、忍者商人、整形外科医生行会）目前以设施与服务接口呈现，尚未生成实体人物关系。</div>';
+    var TD = window.KenshiTownDynamics;
+    var residents = TD && TD.towerResidents ? TD.towerResidents(state) : null;
+    if (residents && residents.ok && residents.members.length) {
+      html += '<div class="form-hint">塔内常驻 NPC（进入盗贼塔时生成到人际关系，绑定建筑：' + esc(residents.towerName || '盗贼塔') + '，不随机刷新）：' + residents.members.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') + '。</div>';
+    } else {
+      html += '<div class="form-hint">塔内常驻 NPC（小偷头头、小偷、忍者警卫、忍者商人、整形外科医生行会）尚未生成；进入盗贼塔时由本地程序生成。</div>';
+    }
+    html += '<div class="form-hint">盗贼塔资料：第一层桌凳；第二层暗杀人形模型×1、训练模型×2、锁匠训练盒×2；第三层床×3；顶楼许多露营床。忍者商人的交易仍只走本面板的 50% 商店（塔内人物不走通用商人档案）；整形外科医生行会的服务未接入。</div>';
     return html;
   }
 

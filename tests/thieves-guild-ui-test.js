@@ -40,9 +40,22 @@ const clone = x => JSON.parse(JSON.stringify(x));
   let cur = w.ST.varMgr.getState();
   assert.strictEqual(cur['场景状态']['当前建筑'], '盗贼塔');
   assert.ok(cur['盗贼塔'] && cur['盗贼塔']['城镇']['恒城']['商店'], 'entering the tower initializes the persistent Ninja Trader shelf');
+  // v0.104: entering the tower also spawns its resident NPCs once, bound to building thieves-tower.
+  const towerNpcs = cur['人际关系'].filter(r => r['本地生成'] && r['本地生成']['种类'] === 'tower');
+  const roleCount = id => towerNpcs.filter(r => r['类型'] === id).length;
+  assert.strictEqual(roleCount('thieves_leader'), 1, 'tower has one 小偷头头');
+  assert.ok(roleCount('thief') >= 3 && roleCount('thief') <= 5, 'tower has 3-5 小偷');
+  assert.ok(roleCount('ninja_guard') >= 2 && roleCount('ninja_guard') <= 3, 'tower has 2-3 忍者警卫');
+  assert.strictEqual(roleCount('shinobi_trader'), 1, 'tower has one 忍者商人');
+  assert.strictEqual(roleCount('surgeon_guild'), 1, 'tower has one 整形外科医生行会');
+  assert.ok(towerNpcs.every(r => r['派系'] === '忍者小偷' && r['位置'] === '恒城 · 盗贼塔' && r['本地生成']['绑定类型'] === 'building' && r['本地生成']['绑定对象'] === 'thieves-tower' && r['本地生成']['绑定对象名称'] === '盗贼塔' && r['本地生成']['可刷新'] === false), 'tower NPCs are building-bound static residents');
+  const towerSquadId = 'tower:' + w.KenshiTownDynamics.currentPlace(cur).id + ':static';
+  const towerSquad = cur['城镇动态']['小队'][towerSquadId];
+  assert.ok(towerSquad && towerSquad['种类'] === 'tower' && towerSquad['绑定类型'] === 'building' && towerSquad['绑定建筑'] === 'thieves-tower' && towerSquad['绑定对象名称'] === '盗贼塔' && towerSquad['漫游'] === false && towerSquad['资金'] === 0, 'tower resident squad is bound to the tower building');
   text = locationText();
   assert.ok(text.includes('入会费 10000 开币') && text.includes('向小偷头头缴纳 10000 开币入会'), 'non-member sees the 10,000 Cats join button');
   assert.ok(!text.includes('在床上睡1小时') && !text.includes('训练暗杀') && !text.includes('买入 '), 'non-member sees no active bed, training or shop buttons');
+  assert.ok(text.includes('塔内常驻 NPC（进入盗贼塔时生成到人际关系，绑定建筑：盗贼塔，不随机刷新）') && text.includes('（小偷头头）') && text.includes('（小偷）') && text.includes('（忍者警卫）') && text.includes('（忍者商人）') && text.includes('（整形外科医生行会）'), 'tower panel lists the spawned residents');
 
   // Join through the real UI handler: 10,000 Cats deducted, membership + reputation recorded.
   w.ST.ui.thievesGuild('join');
@@ -57,7 +70,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(text.includes('在床上睡1小时（免费×8）') && text.includes('在露营床上睡1小时（免费×4）'), 'member bed buttons offer free x8/x4 rest');
   assert.ok(text.includes('暗杀人形模型 ×1 · 训练暗杀（1小时）') && text.includes('训练模型 ×2 · 训练近战攻击（1小时）') && text.includes('锁匠训练盒 ×2 · 训练开锁（1小时）'), 'member training buttons list the three recorded facilities');
   assert.ok(text.includes('忍者商人（买/卖均为基准价×50%') && text.includes('买入 ') && text.includes('卖出 '), 'member sees the 50% Ninja Trader shop');
-  assert.ok(text.includes('整形外科医生行会') && text.includes('尚未生成实体人物关系'), 'unimplemented tower parts are labelled honestly');
+  assert.ok(text.includes('整形外科医生行会') && text.includes('整形外科医生行会的服务未接入') && text.includes('忍者商人的交易仍只走本面板的 50% 商店'), 'tower panel labels unimplemented parts and the tower-only shop honestly');
 
   // Repeat join is rejected without charging again.
   w.ST.ui.thievesGuild('join');

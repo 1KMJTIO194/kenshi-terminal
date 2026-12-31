@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 166);
 assert.strictEqual(RB.filter(e => e.enabled).length, 145);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v15-thieves-guild');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v16-shinobi-npcs');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -63,7 +63,7 @@ assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 174058, 'detailed rolebook text length after the stolen-mark / Thieves Guild tower update');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 174839, 'detailed rolebook text length after the v0.104 shinobi NPC update');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -94,7 +94,11 @@ assert.ok(ninjaTower.content.includes('缴纳 10,000 开币加入忍者小偷') 
 assert.ok(ninjaTower.content.includes('只对会员免费开放') && ninjaTower.content.includes('普通床×8、露营床×4'));
 assert.ok(ninjaTower.content.includes('暗杀人形模型×1 训练暗杀') && ninjaTower.content.includes('本地明确采用简化规则：每次1小时、事件系数0.5'));
 assert.ok(ninjaTower.content.includes('买价与卖价均为物品基准价值的50%') && ninjaTower.content.includes('每12小时补货一次') && ninjaTower.content.includes('清除相应赃物标记'));
-assert.ok(ninjaTower.content.includes('尚未在人际关系中生成实体NPC') && ninjaTower.content.includes('整形外科医生行会'));
+assert.ok(ninjaTower.content.includes('进入盗贼塔时由本地程序生成小偷头头×1、小偷3~5、忍者警卫2~3、忍者商人×1、整形外科医生行会×1') && ninjaTower.content.includes('绑定建筑「盗贼塔」（thieves-tower）') && ninjaTower.content.includes('整形外科医生行会'), 'tower entry marks resident NPCs as locally generated and building-bound');
+assert.ok(ninjaTower.content.includes('忍者商人与整形外科医生行会仅作为塔内人物存在') && ninjaTower.content.includes('不建立交易档案') && ninjaTower.content.includes('整形外科医生行会的服务未接入'), 'tower entry keeps trader/surgeon on tower-only boundaries');
+assert.ok(ninjaTower.content.includes('忍者小偷酒吧小队（已接入）') && ninjaTower.content.includes('共3~4人（本地原型，资料未给人数与概率）') && ninjaTower.content.includes('绑定城镇整体、每日刷新'), 'tower entry documents the coexisting thieves bar squad prototype');
+assert.ok(ninjaTower.content.includes('野外流浪刺客（已接入）') && ninjaTower.content.includes('每日每区域按35%概率（本地原型、确定性种子）') && ninjaTower.content.includes('绑定区域（wilderness）'), 'tower entry documents the 35%/region/day wilderness assassin prototype');
+assert.ok(barEntry.content.includes('小偷酒吧小队（已接入）') && barEntry.content.includes('不占用通用商人档案'), 'bar entry documents the extra thieves bar squad');
 assert.ok(!ninjaTower.content.includes('本地原型没有赃物标记') && !ninjaTower.content.includes('训练箱、暗杀训练假人、免费床位、绝对中立庇护所、守卫不入塔、隐秘整容医生等均属背景设定'), 'stale tower boundary text removed');
 assert.ok(ninjaTower.content.includes('原版/剧情背景（未接入本地结算）') && ninjaTower.content.includes('训练不按原版逐帧动作'));
 const botShop = byName('建筑-机器人技术车间');

@@ -17,7 +17,7 @@
   else root.KenshiNpcRoles = factory(root.KenshiNpcTemplates);
 })(typeof self !== 'undefined' ? self : this, function(Templates) {
   'use strict';
-  var VERSION = 'npc-roles-0.2';
+  var VERSION = 'npc-roles-0.3';
   var TYPES = {};
   function add(def) { TYPES[def.id] = def; return def; }
 
@@ -41,6 +41,19 @@
   add({ id: 'mercenary', label: '雇佣兵', category: 'service', aliases: ['雇佣兵','佣兵','保镖','自由佣兵'] });
   add({ id: 'hunter', label: '猎人', category: 'civilian', aliases: ['猎人','猎手','猎户','赏金猎人'] });
   add({ id: 'other', label: '未分类', category: 'unknown', aliases: [] });
+
+  // ——— Shinobi Thieves / Thieves Guild identities (v0.104 local prototype).
+  // Added after the generic roles so longer/older aliases (e.g. 忍者商人 -> black_market_merchant)
+  // keep their meaning. These roles never grant generic merchant trade: the tower shop is a
+  // dedicated panel service in KenshiThievesGuild, not a per-NPC 交易档案. ———
+  add({ id: 'thieves_leader', label: '小偷头头', category: 'service', aliases: ['小偷头头','盗贼头目','盗贼头子','thieves guild leader'] });
+  add({ id: 'thief', label: '小偷', category: 'civilian', aliases: ['小偷','扒手','thief'] });
+  add({ id: 'ninja_guard', label: '忍者警卫', category: 'service', aliases: ['忍者警卫','盗贼塔警卫','忍者守卫','ninja guard'] });
+  add({ id: 'shinobi_trader', label: '忍者商人', category: 'service', aliases: ['塔内忍者商人','盗贼塔忍者商人','shinobi trader'] });
+  add({ id: 'surgeon_guild', label: '整形外科医生行会', category: 'service', aliases: ['整形外科医生行会','整形外科医生','整形医生','surgeon guild'] });
+  add({ id: 'fence', label: '小偷销赃犯', category: 'civilian', aliases: ['小偷销赃犯','销赃犯','酒吧销赃犯','thief fence'] });
+  add({ id: 'ninja', label: '忍者', category: 'combat', aliases: ['忍者'] });
+  add({ id: 'wandering_assassin', label: '流浪刺客', category: 'combat', aliases: ['流浪刺客','流浪忍者','wandering assassin'] });
 
   // ——— Combat unit templates use the exact same ids as KenshiNpcTemplates. ———
   var COMBAT_FACTION = { cannibal_hunter:'食人族猎手', cannibal_hunter_captain:'食人族猎手', hungry_bandit:'饥饿土匪', hungry_bandit_leader:'饥饿土匪', dust_bandit:'沙尘土匪', slave_hunter:'奴隶猎人', empire_recruit:'联合城', droneguard:'南部蜂巢', drifter:'科技猎手', bar_bounty_hunter:'漂流者' };

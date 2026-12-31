@@ -2,6 +2,10 @@
 
 本文档在 v0.97 从 README 迁出并收拢原先逐条展开的“补充”和“阶段”说明，保留各版本内容与对应文档链接；README 仅保留当前功能概览。以下为历史阶段记录，旧状态可能已被后续版本覆盖，以最新条目与实际代码为准。
 
+## 忍者小偷 NPC 与野外小队（v0.104）
+
+- **A/B/C 接入：塔内常驻 NPC / 并存酒吧小偷小队 / 野外流浪刺客（v0.104）**：`KenshiNpcRoles` 升到 `npc-roles-0.3`，新增 8 个角色（小偷头头、小偷、忍者警卫、忍者商人、整形外科医生行会、小偷销赃犯、忍者、流浪刺客；均无 `merchantType`，不走通用商人交易）。`KenshiTownDynamics` 升到 `town-dynamics-0.3`（schema 仍为 v2）并只读依赖 `KenshiShinobiThieves`：**A** 进入盗贼塔时按资料编制（小偷头头×1、小偷 3–5、忍者警卫 2–3、忍者商人×1、整形外科医生行会×1）确定性生成塔内常驻 NPC，写入人际关系与 `tower:<placeId>:static` 小队，`building` 绑定 `thieves-tower`、不随每日刷新、离开保留、旧档首次进入补生成；忍者商人与整形外科医生行会仅作塔内人物，不建 `交易档案`，忍者商人 50% 商店仍走塔内面板，整形服务未接入。**B** 控制派系属于 `BAR_SQUAD_CONTROLLERS`（沙克王国、科技猎手、圣国、联合城；死猫村/帝国平民当前无主要城镇）的主要城镇在默认酒馆小队之外额外并存一支每日刷新的「忍者小偷酒吧小队」（小偷×1~2、小偷销赃犯×1、忍者×1，共 3–4 人本地原型），`town` 绑定城镇整体、同伴/昏迷成员刷新时保留、不采购。**C** 7 个野外区域（大沙漠、钩子海滨、恒城、沼泽地、边境之地、蜘蛛平原、飞掠沙漠）的非城镇野外地点每日每区域按 35% 概率（用户确认，确定性种子）判定，命中生成 2–3 名流浪刺客，`wilderness` 绑定区域、跨日命中替换旧成员、未命中不生成。`app.js` 在 `varMgr.setState` 中接入 `syncWilderness`，塔面板显示塔内常驻 NPC，城镇动态面板显示小偷酒吧小队；世界书 `建筑-忍者塔`/`建筑-酒吧` 同步改写并升级到 `user-detailed-v16-shinobi-npcs`。新增 `tests/thieves-npcs-test.js`，全量 **82 套**通过。详见 [thieves-npcs-v0.104.md](thieves-npcs-v0.104.md)。
+
 ## 城镇动态绑定模型（v0.102）
 
 - **城镇动态 schema v2：居民绑定建筑、酒吧绑定城镇（v0.102）**：`KenshiTownDynamics` 升级到 `town-dynamics-0.2` / schema v2，并只读消费 `KenshiTownTaxonomy` 与 `KenshiTownProfiles`。生成范围保持默认（`major-town` + 枢纽城/叛军基地/中继站），新增 `options.allowSubcategories` / `options.explicitPlaces` 分类开关；城镇记录新增 `分类`（暂定子分类）与 `覆盖: null` / `覆盖状态: 'not-captured'`。原来混合的 `town:<id>:static` 小队拆为四支建筑绑定小队：酒保→`bar`（酒吧）、杂货店主→`general-store`（杂货店，逻辑建筑）、警卫→`town-guard`（城镇守备，逻辑建筑）、居民→`small-residence`（小型住宅）；酒馆小队绑定城镇整体并保留每日刷新原型（`随城镇刷新:true`、`区域卸载保留:true`、`刷新语义:'每日刷新原型'`）。旧存档自动迁移：只重新归档现有成员、不重新随机，居民小队继承旧小队资金与购物记录，含未识别角色的旧小队保留并写 `迁移备注`。所在地面板新增城镇分类/覆盖、城镇居民小队绑定与酒馆小队绑定说明。详见 [town-binding-v0.102.md](town-binding-v0.102.md)。
