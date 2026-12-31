@@ -14,8 +14,11 @@
    - Contraband is refused by ordinary town merchants; a detected 忍者/黑市商人 buys it.
    - Stock/cash ranges and stock lists are a compact local prototype informed by public
      kenshi.zone pages (bars, general shop, travel gear). They are not full town/FCS shop data.
-   - No restock, shoplifting, crime reporting or full merchant economy is implemented.
-   ================================================================================= */
+   - Stolen goods: 赃物标记 (top-level {物品名: 件数}) is written by KenshiThievery on a
+     successful steal. Ordinary merchants refuse marked items; 忍者/黑市 (shinobi) merchants
+     buy them and clear the mark. The 12h-restocking 50% shop of a Thieves' Tower lives in
+     KenshiThievesGuild and is separate from these merchant profiles.
+   - Hub bar 24h restock is done by refreshHubBar; other shops still do not restock. */
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-trade-cultures.js'), require('./kenshi-item-meta.js'), require('./kenshi-npc-roles.js'), require('./kenshi-vendor-economy.js'));
   else root.KenshiMerchants = factory(root.KenshiTradeCultures, root.KenshiItemMeta, root.KenshiNpcRoles, root.KenshiVendorEconomy);
@@ -95,6 +98,8 @@
     return null;
   }
   function inventoryList(state) { return state && Array.isArray(state['物品栏']) ? state['物品栏'] : []; }
+  function stolenQty(state, name) { var marks = state && state['赃物标记']; if (!marks || typeof marks !== 'object') return 0; return Math.max(0, Math.floor(num(marks[clean(name)], 0))); }
+  function reduceStolen(state, name, qty) { var marks = state && state['赃物标记']; if (!marks || typeof marks !== 'object') return; var key = clean(name), left = Math.max(0, Math.floor(num(marks[key], 0)) - qty); if (left > 0) marks[key] = left; else delete marks[key]; }
   function inventoryQty(inv, name) { return (Array.isArray(inv) ? inv : []).reduce(function(sum, item) { var p = parseInventoryItem(item); return sum + (p && p.name === name ? p.qty : 0); }, 0); }
   function addInventory(inv, name, qty) {
     if (!Array.isArray(inv) || !name || !(qty > 0)) return false;
@@ -178,10 +183,12 @@
     inv.forEach(function(raw, i) {
       var it = parseInventoryItem(raw); if (!it || !(it.qty > 0)) return;
       var eco = itemEconomics(state, it.name); var blocked = contrabandBlocked(state, type, it.name);
+      var stolen = stolenQty(state, it.name) > 0;
+      var stolenRefused = stolen && type !== 'shinobi';
       var offer = eco.sellPrice;
-      var can = !blocked && offer !== null && offer > 0 && num(p['开币'], 0) >= offer;
-      var reason = blocked ? 'contraband' : (offer === null ? 'no-value' : (num(p['开币'], 0) < offer ? 'no-cash' : ''));
-      offers.push({ index: i, name: it.name, qty: it.qty, unitOffer: offer, totalOffer: offer === null ? null : offer * it.qty, maxAffordable: offer > 0 ? Math.floor(num(p['开币'], 0) / offer) : 0, saleClass: eco.saleClass, resaleRatio: eco.resaleRatio, blocked: blocked, blockedReason: reason, canSell: can, percent: eco.percent, cultureListed: eco.cultureListed });
+      var can = !blocked && !stolenRefused && offer !== null && offer > 0 && num(p['开币'], 0) >= offer;
+      var reason = (blocked ? 'contraband' : (stolenRefused ? 'stolen' : (offer === null ? 'no-value' : (num(p['开币'], 0) < offer ? 'no-cash' : ''))));
+      offers.push({ index: i, name: it.name, qty: it.qty, unitOffer: offer, totalOffer: offer === null ? null : offer * it.qty, maxAffordable: offer > 0 ? Math.floor(num(p['开币'], 0) / offer) : 0, saleClass: eco.saleClass, resaleRatio: eco.resaleRatio, blocked: blocked || stolenRefused, blockedReason: reason, stolen: stolen, canSell: can, percent: eco.percent, cultureListed: eco.cultureListed });
     });
     return { ok: true, relationIndex: index, name: String(rel['姓名']), type: type, typeLabel: PROFILES[type].label, cash: num(p['开币'], 0), playerCats: cats, stock: stock, inventory: offers,
       context: TradeCultures ? TradeCultures.resolveContext(state) : null, source: SOURCE };
@@ -211,13 +218,15 @@
     if (inventoryQty(inv, name) < qty) return { ok: false, code: 'inventory', message: '行囊里的「' + name + '」不够 '+qty+' 件。', state: next };
     var info = identifyMerchant(rel); var type = p['类型'];
     if (contrabandBlocked(next, type, name)) return { ok: false, code: 'contraband', message: '「' + name + '」在当前控制派系的贸易文化里是违禁品，普通城镇商人拒收' + (info ? '；资料注明小偷塔忍者商人例外。' : '。'), state: next };
+    if (type !== 'shinobi' && stolenQty(next, name) > 0) return { ok: false, code: 'stolen', message: '「' + name + '」带有赃物标记，普通城镇商人拒收；盗贼塔的忍者商人或黑市商人会收购。', state: next };
     var eco = itemEconomics(next, name); if (eco.sellPrice === null) return { ok: false, code: 'no-value', message: '这件物品没有可用的本地基准价值。', state: next };
     var total = eco.sellPrice * qty, cash = num(p['开币'], 0);
     if (cash < total) return { ok: false, code: 'merchant-cash', message: '商人开币不足：最多能收 ' + Math.floor(cash / eco.sellPrice) + ' 件，需 ' + total + '，只有 ' + cash + '。', state: next };
     if (!removeInventory(inv, name, qty)) return { ok: false, code: 'inventory', message: '行囊里找不到足够的「' + name + '」。', state: next };
     setCats(next, catsOf(next) + total); p['开币'] = cash - total; p['库存'][name] = Math.floor(num(p['库存'][name], 0)) + qty;
+    if (type === 'shinobi') reduceStolen(next, name, qty);
     return { ok: true, state: next, action: 'sell', item: name, qty: qty, unitPrice: eco.sellPrice, total: total, message: '卖出 ' + name + ' ×' + qty + '，收到 ' + total + ' 开币。' };
   }
 
-  return { VERSION: VERSION, SOURCE: SOURCE, PROFILES: PROFILES, SALE_RATIO: SALE_RATIO, TRADE_GOOD_NAMES: TRADE_GOOD_NAMES.slice(), identifyMerchant: identifyMerchant, ensureMerchantProfile: ensureMerchantProfile, refreshHubBar: refreshHubBar, getProfile: getProfile, itemEconomics: itemEconomics, tradeView: tradeView, buy: buy, sell: sell, parseInventoryItem: parseInventoryItem, inventoryQty: inventoryQty };
+  return { VERSION: VERSION, SOURCE: SOURCE, PROFILES: PROFILES, SALE_RATIO: SALE_RATIO, TRADE_GOOD_NAMES: TRADE_GOOD_NAMES.slice(), identifyMerchant: identifyMerchant, ensureMerchantProfile: ensureMerchantProfile, refreshHubBar: refreshHubBar, getProfile: getProfile, itemEconomics: itemEconomics, tradeView: tradeView, buy: buy, sell: sell, parseInventoryItem: parseInventoryItem, inventoryQty: inventoryQty, stolenQty: stolenQty };
 });

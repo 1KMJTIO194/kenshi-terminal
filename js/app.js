@@ -2693,7 +2693,7 @@ function syncLastAssistantSnapshot(state) {
     if (ctx.factionCulture) cultureBits.push('派系规则文化「' + ctx.factionCulture.label + '」');
     if (!cultureBits.length) cultureBits.push('未收录贸易文化（价格按基础价×100%原型处理）');
     var cultureHtml = cultureBits.map(esc).join(' · ') + (ctx.warnings && ctx.warnings.length ? '<div class="trade-warning">' + ctx.warnings.map(esc).join('<br>') + '</div>' : '');
-    var reasonText = { poor: '开币不足', full: '行囊已满（20种物品）', contraband: '违禁品：普通城镇商人拒收', 'no-cash': '商人开币不足', 'no-value': '没有本地估值', inventory: '行囊数量不足' };
+    var reasonText = { poor: '开币不足', full: '行囊已满（20种物品）', contraband: '违禁品：普通城镇商人拒收', stolen: '赃物：普通城镇商人拒收', 'no-cash': '商人开币不足', 'no-value': '没有本地估值', inventory: '行囊数量不足' };
     var stockRows = view.stock.map(function(row, ri) {
       var reason = reasonText[row.blockedReason] || '';
       return '<div class="trade-row">' +
@@ -2709,7 +2709,7 @@ function syncLastAssistantSnapshot(state) {
       var ratioLabel = row.saleClass === 'trade' ? '贸易品 · 全价' : (row.saleClass === 'gear' ? '装备 · 25%' : '普通物资 · 50%');
       var max = Math.max(1, Math.min(row.qty, row.maxAffordable || row.qty));
       return '<div class="trade-row">' +
-        '<div class="trade-row-info"><b>' + esc(row.name) + '</b><small>持有 ' + esc(row.qty) + ' · ' + esc(ratioLabel) + ' · 基准价×' + esc(row.percent) + '%' + (row.blocked ? ' · <span class="trade-blocked">' + esc(reason) + '</span>' : '') + '</small></div>' +
+        '<div class="trade-row-info"><b>' + esc(row.name) + '</b><small>持有 ' + esc(row.qty) + ' · ' + esc(ratioLabel) + ' · 基准价×' + esc(row.percent) + '%' + (row.stolen ? ' · <span class="trade-blocked">赃物标记</span>' : '') + (row.blocked ? ' · <span class="trade-blocked">' + esc(reason) + '</span>' : '') + '</small></div>' +
         '<div class="trade-row-price">' + (row.unitOffer === null ? '—' : esc(fmtItemNumber(row.unitOffer)) + ' <small>开币 / 件</small>') + '</div>' +
         '<input class="trade-qty-input" id="tradeSellQty-' + ii + '" type="number" min="1" max="' + esc(max) + '" value="1" aria-label="出售数量">' +
         '<button type="button" class="btn btn-outline btn-sm trade-action" ' + (!row.canSell ? 'disabled title="' + esc(reason || '现在无法收购') + '"' : '') + ' onclick="ST.ui.tradeSell(' + view.relationIndex + ',' + ii + ')">卖出</button>' +
@@ -2719,8 +2719,8 @@ function syncLastAssistantSnapshot(state) {
     body.innerHTML = '<div class="trade-header-stats"><span>商人开币 <b>' + esc(fmtItemNumber(view.cash)) + '</b> c.</span><span>你的开币 <b>' + esc(fmtItemNumber(view.playerCats)) + '</b> c.</span><span>商店类型 <b>' + esc(view.typeLabel) + '</b></span></div>' +
       '<div class="form-hint trade-culture-strip">贸易文化：' + cultureHtml + '</div>' +
       '<div class="trade-columns"><div class="trade-section"><div class="trade-section-head"><b>商店库存 · 买入</b><small>现货</small></div>' + stockRows + '</div>' +
-      '<div class="trade-section"><div class="trade-section-head"><b>你的行囊 · 卖出</b><small>' + (view.type === 'shinobi' ? '黑市收购：可收违禁品' : '普通商人：拒收违禁品') + '</small></div>' + sellRows + '</div></div>' +
-      '<div class="form-hint trade-footnote">本地程序结算：买入价＝基准价值×当地已知贸易文化倍率；卖出倍率为贸易品100%、普通物资50%、武器/护甲/假肢/背包装备25%。未列出或资料未知的倍率在原型中按100%处理，城镇±30%浮动、交易技能折扣、自动补货均未实现。库存与初始开币按这名商人的身份确定性生成并写入其「交易档案」；每次成交立即写回存档，不经过AI。</div>';
+      '<div class="trade-section"><div class="trade-section-head"><b>你的行囊 · 卖出</b><small>' + (view.type === 'shinobi' ? '黑市收购：可收违禁品与赃物' : '普通商人：拒收违禁品与赃物') + '</small></div>' + sellRows + '</div></div>' +
+      '<div class="form-hint trade-footnote">本地程序结算：买入价＝基准价值×当地已知贸易文化倍率；卖出倍率为贸易品100%、普通物资50%、武器/护甲/假肢/背包装备25%。未列出或资料未知的倍率在原型中按100%处理；普通商店的城镇±30%浮动、交易技能折扣与自动补货尚未实现（枢纽城黑市酒吧24小时刷新、盗贼塔忍者商人每12小时补货并按基准价50%买卖，由各自模块处理）。带「赃物标记」的物品普通商人拒收，黑市/忍者商人收购后会清除标记。库存与初始开币按这名商人的身份确定性生成并写入其「交易档案」；每次成交立即写回存档，不经过AI。</div>';
   }
 
   async function commitMerchantTradeResult(result) {
@@ -2766,6 +2766,56 @@ function syncLastAssistantSnapshot(state) {
     }
     html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.syncTown()" title="本地原型：重新生成当前城镇的酒馆小队，并让本地队伍按日周期采购一次；不推进游戏时间">推进本地酒馆动态</button></div>';
     html += '<div class="form-hint">本地自动生成仅覆盖地图中的城镇与枢纽城/叛军基地/中继站；酒吧小队每日刷新，常驻居民/守卫不随机刷新。采购使用队伍共享资金并真实扣减本地商人库存；常驻居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。</div></div>';
+    return html;
+  }
+
+  /** Inner HTML for a Thieves' Guild tower (kind 'thieves-guild'). All rules come from
+   *  KenshiThievesGuild; non-members only see membership info, never active bed/training/shop buttons. */
+  function renderThievesTowerBody(state) {
+    var TG = window.KenshiThievesGuild, TM = window.KenshiMedical;
+    if (!TG) return '<div class="form-hint">盗贼塔模块尚未加载。</div>';
+    var html = '';
+    var member = TG.isMember(state);
+    var fee = TG.membershipFee();
+    if (!member) {
+      html += '<div class="form-hint">忍者小偷 · 盗贼塔：入会费 <b>' + esc(fee) + '</b> 开币，由塔内的小偷头头办理；不歧视种族、性别或技能。未与忍者小偷结盟时不能使用塔内的床与训练设施，也不能获取忍者商人与整形外科医生行会的服务。</div>' +
+        '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'join\')">向小偷头头缴纳 ' + esc(fee) + ' 开币入会</button></div>';
+    } else {
+      var ms = TG.membershipOf(state) || {};
+      html += '<div class="form-hint">你已是忍者小偷会员（入会时间 ' + esc(ms['入会时间'] || '未知') + '，已付 ' + esc(ms['已付'] === undefined ? fee : ms['已付']) + ' 开币）。会员权益：免费使用塔内床铺、暗杀人形模型、训练模型与锁匠训练盒，并可使用忍者商人与整形外科医生行会服务。</div>';
+      var beds = TG.bedOptions();
+      html += '<div class="form-hint">塔内床位（第三层床×3、顶楼露营床；会员免费，不对外出租）：</div><div class="location-npc-actions">' +
+        beds.map(function(b) {
+          return '<button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'sleep\',\'' + escJsStr(b.type) + '\')">在' + esc(b.type) + '上睡1小时（免费×' + esc(b.multiplier) + '）</button>';
+        }).join('') + '</div>';
+      var facilities = TG.trainingOptions();
+      html += '<div class="form-hint">训练设施（第二层；本地简化规则：每次训练1小时并推进游戏时间，资料未提供原版训练速率）：</div><div class="location-npc-actions">' +
+        facilities.map(function(f) {
+          return '<button type="button" class="location-act-btn" title="本地简化训练：' + esc(f.skill) + '，每次' + esc(f.hours) + '小时，事件系数' + esc(f.coefficient) + '" onclick="ST.ui.thievesGuild(\'train\',\'' + escJsStr(f.id) + '\')">' + esc(f.name) + ' ×' + esc(f.count) + ' · 训练' + esc(f.skill) + '（1小时）</button>';
+        }).join('') + '</div>';
+      var shop = TG.shopView(state);
+      if (!shop.ok) {
+        html += '<div class="form-hint">忍者商人：' + esc(shop.message || '货架尚未就绪') + '</div>';
+      } else {
+        var pct = Math.round(shop.priceMultiplier * 100);
+        html += '<div class="form-hint">忍者商人（买/卖均为基准价×' + pct + '%，收购赃物与违禁品，每 ' + esc(shop.restockHours) + ' 小时补货）：商人开币 <b>' + esc(shop.cash) + '</b> · 现货 ' + esc(shop.stock.length) + ' 种' + (shop.nextRestock !== null ? ' · 下次补货 ' + esc(TM ? TM.formatTimeMinutes(shop.nextRestock) : shop.nextRestock) : '') + '。</div>';
+        html += '<div class="form-hint">购买现货：</div><div class="location-npc-actions">' + (shop.stock.length ? shop.stock.map(function(row) {
+          var why = row.blockedReason === 'poor' ? '开币不足' : (row.blockedReason === 'full' ? '行囊已满（20种物品）' : '');
+          return '<button type="button" class="location-act-btn" ' + (!row.canBuy ? 'disabled title="' + esc(why) + '"' : '') + ' onclick="ST.ui.thievesGuild(\'buy\',\'' + escJsStr(row.name) + '\')">买入 ' + esc(row.name) + ' · ' + esc(row.price) + ' 开币（库存' + esc(row.qty) + '）</button>';
+        }).join('') : '<span class="form-hint">货架已卖空，等待补货。</span>') + '</div>';
+        var offers = shop.offers.filter(function(o) { return o.unitPrice !== null; });
+        html += '<div class="form-hint">向忍者商人出售（基准价×' + pct + '%）：</div><div class="location-npc-actions">' + (offers.length ? offers.map(function(o) {
+          var tags = (o.stolen ? ' · 赃物×' + o.stolen : '') + (o.contraband ? ' · 违禁品' : '');
+          var why = o.blockedReason === 'merchant-cash' ? '忍者商人开币不足' : '';
+          return '<button type="button" class="location-act-btn" ' + (!o.canSell ? 'disabled title="' + esc(why) + '"' : '') + ' onclick="ST.ui.thievesGuild(\'sell\',\'' + escJsStr(o.name) + '\')">卖出 ' + esc(o.name) + ' · ' + esc(o.unitPrice) + ' 开币（持有' + esc(o.qty) + tags + '）</button>';
+        }).join('') : '<span class="form-hint">行囊里没有可出售的物品。</span>') + '</div>';
+        if (shop.restockDue) {
+          html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'restock\')">忍者商人补货（已到补货时间）</button></div>';
+        }
+      }
+      html += '<div class="form-hint">整形外科医生行会：资料已录入为会员服务，但本游戏没有外貌改造系统，暂未接入。</div>';
+    }
+    html += '<div class="form-hint">盗贼塔资料：第一层桌凳；第二层暗杀人形模型×1、训练模型×2、锁匠训练盒×2；第三层床×3；顶楼许多露营床。塔内常驻 NPC（小偷头头、小偷、忍者警卫、忍者商人、整形外科医生行会）目前以设施与服务接口呈现，尚未生成实体人物关系。</div>';
     return html;
   }
 
@@ -2818,6 +2868,8 @@ function syncLastAssistantSnapshot(state) {
       var multiplier = Number(shack.freeBedMultiplier) > 0 ? Number(shack.freeBedMultiplier) : 8;
       body += '<div class="form-hint">' + esc(ctx.townLabel || '当地') + '这间小棚屋里的普通床可免费使用，恢复倍率×' + esc(multiplier) + '：</div>' +
         '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'shackSleep\')">睡棚屋床1小时（免费×' + esc(multiplier) + '）</button></div>';
+    } else if (kind === 'thieves-guild') {
+      body += renderThievesTowerBody(state);
     }
     return '<div class="panel-card"><div class="panel-title"><span>建筑 · ' + esc(roomName) + '</span><span class="mvu-badge">' + badge + '</span></div>' +
       '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'leave\')">离开建筑</button></div>' + body + '</div>';
@@ -5157,7 +5209,32 @@ function syncLastAssistantSnapshot(state) {
     if (activeBattleInProgress()) { showToast('战斗进行中，无法进行建筑交互', 'err'); return; }
     var HB=window.KenshiHubServices; if(!HB){showToast('建筑服务模块未加载','err');return;}
     var r=kind==='enter'?HB.enter(varMgr.getState(),arg):(kind==='leave'?{ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'}:(kind==='rent'?HB.rentBed(varMgr.getState(),arg):(kind==='sleep'?HB.sleepOneHour(varMgr.getState()):(kind==='shackSleep'?HB.sleepShackBed(varMgr.getState()):{ok:false,message:'未知操作'}))));
+    if (kind==='enter' && r && r.ok && r.state && window.KenshiThievesGuild && window.KenshiTownProfiles) {
+      var entered = window.KenshiTownProfiles.buildingByName(r.state['场景状态'] && r.state['场景状态']['当前建筑']);
+      if (entered && entered.kind === 'thieves-guild') { var towerSync = window.KenshiThievesGuild.syncTower(r.state); if (towerSync && towerSync.state) r.state = towerSync.state; }
+    }
     if(r.state)varMgr.setState(r.state); if(r.ok)recordLocalReceipt('建筑.'+kind,r.message,{kind:kind,arg:arg||null}); if((kind==='sleep'||kind==='shackSleep')&&r.ok)renderAll(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
+  };
+
+  window.ST.ui.thievesGuild = function(action, arg) {
+    if (activeBattleInProgress()) { showToast('战斗进行中，无法使用盗贼塔设施', 'err'); return; }
+    var TG = window.KenshiThievesGuild; if (!TG) { showToast('盗贼塔模块未加载', 'err'); return; }
+    var s = varMgr.getState(), r;
+    if (action === 'join') r = TG.join(s);
+    else if (action === 'sleep') r = TG.sleepInTower(s, arg);
+    else if (action === 'train') r = TG.trainFacility(s, arg);
+    else if (action === 'buy') r = TG.buyItem(s, arg, 1);
+    else if (action === 'sell') r = TG.sellItem(s, arg, 1);
+    else if (action === 'restock') r = TG.restockShop(s);
+    else r = { ok: false, message: '未知的盗贼塔操作。' };
+    if (r && r.ok && r.state) {
+      varMgr.setState(r.state, false);
+      syncLastAssistantSnapshot(varMgr.getState());
+      recordLocalReceipt('盗贼塔.' + action, r.message, { action: action, arg: arg || null });
+      try { chatMgr.saveSession(chatMgr.getActive()).catch(function(){}); } catch (e) {}
+    }
+    renderAll();
+    if (window.showToast) showToast((r && r.message) || (r && r.ok ? '操作完成' : '操作失败'), r && r.ok ? 'ok' : 'err');
   };
 
   window.ST.ui.syncTown = async function() {

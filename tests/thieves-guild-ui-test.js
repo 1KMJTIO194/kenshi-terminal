@@ -1,0 +1,123 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { JSDOM, VirtualConsole } = require('D:/角色卡生成器/node_modules/jsdom');
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const clone = x => JSON.parse(JSON.stringify(x));
+
+(async () => {
+  const vc = new VirtualConsole(); const errs = [];
+  vc.on('jsdomError', e => { if (!/IndexedDB|scrollTo/.test(e.message)) errs.push(e.message); });
+  vc.on('error', (...a) => errs.push(a.join(' ')));
+  const dom = new JSDOM(html.replace(/<script src="[^"]+"><\/script>\s*/g, ''), { url: 'http://localhost/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc });
+  const w = dom.window, d = w.document;
+  for (const m of html.matchAll(/<script src="([^"]+)"><\/script>/g)) w.eval(fs.readFileSync(path.join(root, m[1]), 'utf8'));
+  await new Promise(r => setTimeout(r, 900));
+  const stores = {};
+  Object.assign(w.ST.idb, { open: async () => {}, get: async (s, id) => stores[s] && stores[s].has(id) ? clone(stores[s].get(id)) : null, put: async (s, r) => { if (!stores[s]) stores[s] = new Map(); stores[s].set(r.id, clone(r)); return r; }, del: async (s, id) => { if (stores[s]) stores[s].delete(id); }, getAll: async s => stores[s] ? [...stores[s].values()].map(clone) : [], clear: async s => { if (stores[s]) stores[s].clear(); } });
+  w.confirm = () => true; w.scrollTo = () => {}; w.ST.loreEngine.loadDefault();
+  await w.ST.chat.createFromOpening(w.KENSHI_OPENINGS.find(o => o.id === 'wanderer'), { name: '盗贼塔测试', gender: '男', race: '绿原之子', age: 24 });
+
+  let s = clone(w.ST.varMgr.getState());
+  s['角色信息']['位置'] = '大沙漠 - 恒城';
+  s['角色信息']['时间'] = '2026年12月28日 13:00';
+  s['生命状态']['开币'] = 12000;
+  s['任务与声望'] = { '当前任务': '无进行中任务', '阵营声望': {} };
+  s['场景状态'] = {};
+  s['物品栏'] = ['大麻制剂:2', '干肉:3'];
+  s['身体部位状态']['左臂'] = { value: 50, max: 100, status: '受伤', wounds: { cut: 50, blunt: 0, untyped: 0, treated: 25, stun: 0, splint: 0 } };
+  delete s['盗贼塔']; delete s['赃物标记'];
+  w.ST.varMgr.setState(s, true);
+  w.switchView('location');
+
+  const locationText = () => d.getElementById('locationContent').textContent.replace(/\s+/g, ' ');
+  let text = locationText();
+  assert.ok(text.includes('进入盗贼塔'), 'Heng tower building button appears in the location panel');
+
+  // Entering the tower initializes the Ninja Trader shelf and shows the non-member join gate only.
+  w.ST.ui.hubService('enter', '盗贼塔');
+  let cur = w.ST.varMgr.getState();
+  assert.strictEqual(cur['场景状态']['当前建筑'], '盗贼塔');
+  assert.ok(cur['盗贼塔'] && cur['盗贼塔']['城镇']['恒城']['商店'], 'entering the tower initializes the persistent Ninja Trader shelf');
+  text = locationText();
+  assert.ok(text.includes('入会费 10000 开币') && text.includes('向小偷头头缴纳 10000 开币入会'), 'non-member sees the 10,000 Cats join button');
+  assert.ok(!text.includes('在床上睡1小时') && !text.includes('训练暗杀') && !text.includes('买入 '), 'non-member sees no active bed, training or shop buttons');
+
+  // Join through the real UI handler: 10,000 Cats deducted, membership + reputation recorded.
+  w.ST.ui.thievesGuild('join');
+  cur = w.ST.varMgr.getState();
+  assert.strictEqual(cur['生命状态']['开币'], 2000);
+  assert.strictEqual(cur['任务与声望']['帮派会员']['忍者小偷']['加入'], true);
+  assert.strictEqual(cur['任务与声望']['帮派会员']['忍者小偷']['已付'], 10000);
+  assert.strictEqual(cur['任务与声望']['帮派会员']['忍者小偷']['入会时间'], '2026年12月28日 13:00');
+  assert.strictEqual(JSON.stringify(cur['任务与声望']['阵营声望']['忍者小偷']), JSON.stringify({ value: 100, desc: '崇敬' }));
+  text = locationText();
+  assert.ok(text.includes('你已是忍者小偷会员') && text.includes('入会时间 2026年12月28日 13:00'), 'member panel shows membership details');
+  assert.ok(text.includes('在床上睡1小时（免费×8）') && text.includes('在露营床上睡1小时（免费×4）'), 'member bed buttons offer free x8/x4 rest');
+  assert.ok(text.includes('暗杀人形模型 ×1 · 训练暗杀（1小时）') && text.includes('训练模型 ×2 · 训练近战攻击（1小时）') && text.includes('锁匠训练盒 ×2 · 训练开锁（1小时）'), 'member training buttons list the three recorded facilities');
+  assert.ok(text.includes('忍者商人（买/卖均为基准价×50%') && text.includes('买入 ') && text.includes('卖出 '), 'member sees the 50% Ninja Trader shop');
+  assert.ok(text.includes('整形外科医生行会') && text.includes('尚未生成实体人物关系'), 'unimplemented tower parts are labelled honestly');
+
+  // Repeat join is rejected without charging again.
+  w.ST.ui.thievesGuild('join');
+  assert.strictEqual(w.ST.varMgr.getState()['生命状态']['开币'], 2000, 'repeat join does not charge again');
+
+  // Free member bed: +1h, no Cats spent, treated cut recovers.
+  w.ST.ui.thievesGuild('sleep', '床');
+  cur = w.ST.varMgr.getState();
+  assert.strictEqual(cur['角色信息']['时间'], '2026年12月28日 14:00');
+  assert.strictEqual(cur['生命状态']['开币'], 2000);
+  assert.ok(cur['身体部位状态']['左臂'].value > 50, 'tower bed restores treated cut damage');
+
+  // Training facility: +1h, mapped skill gains XP, no Cats spent.
+  const skillBefore = clone(w.KenshiSkills.findSkill(cur, '暗杀'));
+  w.ST.ui.thievesGuild('train', 'assassination-dummy');
+  cur = w.ST.varMgr.getState();
+  assert.strictEqual(cur['角色信息']['时间'], '2026年12月28日 15:00');
+  const skillAfter = w.KenshiSkills.findSkill(cur, '暗杀');
+  assert.ok(skillAfter.value > skillBefore.value || skillAfter.xp > skillBefore.xp, 'assassination dummy trains 暗杀');
+  assert.strictEqual(cur['生命状态']['开币'], 2000);
+
+  // Buy the cheapest shelf item at 50% of base value.
+  const TG = w.KenshiThievesGuild;
+  let view = TG.shopView(cur);
+  assert.ok(view.ok && view.stock.length >= 12, 'shelf stock is viewable');
+  const cheapest = view.stock.slice().sort((a, b) => a.price - b.price)[0];
+  const catsBeforeBuy = cur['生命状态']['开币'];
+  w.ST.ui.thievesGuild('buy', cheapest.name);
+  cur = w.ST.varMgr.getState();
+  assert.strictEqual(cur['生命状态']['开币'], catsBeforeBuy - cheapest.price);
+  assert.ok(cur['物品栏'].some(x => x.indexOf(cheapest.name + ':') === 0), 'bought item is added to the inventory');
+
+  // Stolen + contraband sale at the tower fence: +72 Cats (base 144 x50%, not the local 1200% culture price).
+  const withStolen = clone(cur);
+  withStolen['赃物标记'] = { '大麻制剂': 1 };
+  w.ST.varMgr.setState(withStolen, true);
+  w.switchView('location');
+  text = locationText();
+  assert.ok(text.includes('卖出 大麻制剂 · 72 开币（持有2 · 赃物×1 · 违禁品）'), 'sell row shows 50% price plus stolen and contraband tags: ' + text.slice(0, 300));
+  const catsBeforeSell = w.ST.varMgr.getState()['生命状态']['开币'];
+  w.ST.ui.thievesGuild('sell', '大麻制剂');
+  cur = w.ST.varMgr.getState();
+  assert.strictEqual(cur['生命状态']['开币'], catsBeforeSell + 72);
+  assert.strictEqual((cur['赃物标记'] || {})['大麻制剂'], undefined, 'selling to the tower clears the stolen mark');
+  assert.ok(cur['物品栏'].includes('大麻制剂:1'), 'one unit sold leaves one in the bag');
+
+  // 12h restock: the panel offers a restock button only once due.
+  const later = clone(cur);
+  later['角色信息']['时间'] = '2026年12月29日 03:00';
+  w.ST.varMgr.setState(later, true);
+  w.switchView('location');
+  text = locationText();
+  assert.ok(text.includes('忍者商人补货（已到补货时间）'), 'restock button appears after the 12h timer');
+  w.ST.ui.thievesGuild('restock');
+  cur = w.ST.varMgr.getState();
+  assert.strictEqual(cur['盗贼塔']['城镇']['恒城']['商店']['补货次数'], 1);
+  text = locationText();
+  assert.ok(!text.includes('忍者商人补货（已到补货时间）'), 'restock button disappears after restocking');
+
+  assert.deepStrictEqual(errs, [], 'no uncaught UI errors');
+  dom.window.close();
+  console.log('THIEVES GUILD UI TESTS PASSED! - tower panel gates non-members to the 10,000 Cats join button; members use free beds, local-prototype training, the 50% Ninja Trader shop (buy/sell, stolen+contraband) and the 12h restock button through real UI handlers');
+})().catch(err => { console.error(err); process.exit(1); });

@@ -36,7 +36,7 @@
   // Building registry: profiles refer to buildings by id; UI and services use the resolved names.
   var BUILDINGS = {
     bar: { id: 'bar', name: '酒吧', kind: 'bar', description: '可进入酒吧租用床位；具体床位与价格由当前城镇/派系资料决定。' },
-    'thieves-tower': { id: 'thieves-tower', name: '盗贼塔', kind: 'thieves-guild', description: '忍者小偷据点盗贼塔；会员、训练设施、床位与商人规则已录入资料，尚未接入交互。' },
+    'thieves-tower': { id: 'thieves-tower', name: '盗贼塔', kind: 'thieves-guild', description: '忍者小偷据点盗贼塔；v0.100 已接入会员入会、会员免费床、本地简化训练设施与忍者商人商店（详见 docs/thieves-guild-v0.100.md）；塔内 NPC 尚未生成。' },
     'small-residence': { id: 'small-residence', name: '小型住宅', kind: 'generic', description: '通用建筑；当前仅提供进入与离开。' },
     'small-shack': { id: 'small-shack', name: '小棚屋', kind: 'shack', description: '含普通床；只有当前城镇资料开放该建筑时才能进入。' }
   };

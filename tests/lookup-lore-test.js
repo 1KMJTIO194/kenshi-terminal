@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 166);
 assert.strictEqual(RB.filter(e => e.enabled).length, 145);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v14-bounty-town-npcs');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v15-thieves-guild');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -63,7 +63,7 @@ assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 173487, 'detailed rolebook text length after the NPC bounty/town/shopping boundary update');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 174058, 'detailed rolebook text length after the stolen-mark / Thieves Guild tower update');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -73,7 +73,8 @@ assert.strictEqual(barEntry.keys.join('|'), '酒馆|酒肆|酒吧|酒保|吧台'
 assert.strictEqual(barEntry.enabled, true); assert.strictEqual(barEntry.order, 100); assert.strictEqual(barEntry.probability, 100); assert.strictEqual(barEntry.position, 'after_char');
 assert.ok(barEntry.content.includes('已接入《废土终端》本地程序') && barEntry.content.includes('金色「交易」按钮') && barEntry.content.includes('全程不经过AI'));
 assert.ok(barEntry.content.includes('干肉、米饭、清酒、仙人掌朗姆酒、基础急救包、标准急救包'));
-assert.ok(barEntry.content.includes('普通城镇酒保拒收违禁品') && barEntry.content.includes('shinobi') && barEntry.content.includes('没有“赃物”标记'));
+assert.ok(barEntry.content.includes('普通城镇酒保拒收违禁品') && barEntry.content.includes('shinobi') && barEntry.content.includes('本地程序使用“赃物标记”') && barEntry.content.includes('普通城镇酒保拒收带赃物标记的物品'));
+assert.ok(!barEntry.content.includes('这里没有“赃物”标记'), 'bar entry no longer claims stolen marking is absent');
 assert.ok(barEntry.content.includes('仅背景/叙事，未接入本地结算'));
 assert.ok(barEntry.content.includes('黑市酒吧模板（Bar blackmarket）') && barEntry.content.includes('忍者商人声望达到结盟（≥75）时租床自动免单') && barEntry.content.includes('当前枢纽城库存仍按精简酒吧现货生成'));
 assert.ok(byName('城市-枢纽城').content.includes('小棚屋是枢纽城专属的可进入建筑') && byName('城市-枢纽城').content.includes('普通床×8恢复倍率') && byName('城市-枢纽城').content.includes('骨人不能靠这张普通床修复机械部位'));
@@ -89,11 +90,15 @@ const factionRules = byName('世界规则（派系）');
 assert.ok(factionRules.constant && factionRules.content.startsWith('【本地程序与旧世界书冲突时】'), 'constant faction rules state local program precedence');
 assert.ok(factionRules.content.includes('不按阵营声望、魅力或交易技能给予折扣或抬价') && !factionRules.content.includes('声望值越高，你在该阵营的商店中购买商品的价格就越低'));
 const ninjaTower = byName('建筑-忍者塔');
-assert.ok(ninjaTower.content.includes('黑市/忍者商店') && ninjaTower.content.includes('大麻制剂、大麻、血色朗姆酒、清酒') && ninjaTower.content.includes('没有赃物标记'));
-assert.ok(!ninjaTower.content.includes('均享受50%的惊人折扣') && !ninjaTower.content.includes('高效、最安全的销赃渠道') && !ninjaTower.content.includes('绝对的中立和安全区域'));
-assert.ok(ninjaTower.content.includes('尚未接入本地结算') && ninjaTower.content.includes('训练箱、暗杀训练假人、免费床位'));
+assert.ok(ninjaTower.content.includes('缴纳 10,000 开币加入忍者小偷') && ninjaTower.content.includes('任务与声望.帮派会员.忍者小偷'));
+assert.ok(ninjaTower.content.includes('只对会员免费开放') && ninjaTower.content.includes('普通床×8、露营床×4'));
+assert.ok(ninjaTower.content.includes('暗杀人形模型×1 训练暗杀') && ninjaTower.content.includes('本地明确采用简化规则：每次1小时、事件系数0.5'));
+assert.ok(ninjaTower.content.includes('买价与卖价均为物品基准价值的50%') && ninjaTower.content.includes('每12小时补货一次') && ninjaTower.content.includes('清除相应赃物标记'));
+assert.ok(ninjaTower.content.includes('尚未在人际关系中生成实体NPC') && ninjaTower.content.includes('整形外科医生行会'));
+assert.ok(!ninjaTower.content.includes('本地原型没有赃物标记') && !ninjaTower.content.includes('训练箱、暗杀训练假人、免费床位、绝对中立庇护所、守卫不入塔、隐秘整容医生等均属背景设定'), 'stale tower boundary text removed');
+assert.ok(ninjaTower.content.includes('原版/剧情背景（未接入本地结算）') && ninjaTower.content.includes('训练不按原版逐帧动作'));
 const botShop = byName('建筑-机器人技术车间');
-assert.ok(botShop.content.includes('骨人修理包、高级急救包、钢锯、铁板、高级夹板套件') && botShop.content.includes('没有赃物标记或来源检查'));
+assert.ok(botShop.content.includes('骨人修理包、高级急救包、钢锯、铁板、高级夹板套件') && botShop.content.includes('偷窃所得物品会写入赃物标记，普通科技商人拒收带标记的物品') && !botShop.content.includes('没有赃物标记或来源检查'));
 assert.ok(!botShop.content.includes('通常为 25,000左右') && !botShop.content.includes('他会收购任何来源的赃物'));
 const ninjaFaction = byName('势力格局-忍者');
 assert.ok(ninjaFaction.content.includes('当前本地原型把身份明确为忍者商人、黑市商人或销赃贩子') && ninjaFaction.content.includes('没有“略高于官方市场”或关系亲密度优惠规则'));
@@ -156,7 +161,7 @@ assert.ok(!byName('假肢-经济型假肢') && !byName('审美叙事'), 'user re
 assert.ok(byName('物品-假肢') && byName('物品-假肢').enabled, 'remaining prosthetic item entry still present');
 assert.ok(!RB.some(e => /^MVU变量/.test(e.comment)), 'outdated rolecard technical MVU docs are excluded in favour of current schema rules');
 assert.ok(!JSON.stringify(RB).includes('信用点'), 'all credit strings replaced in bundled content and keys');
-assert.ok(RB.filter(e => JSON.stringify(e).includes('开币')).length === 28, 'local-program precedence note added to constant faction rules; 28 entries mention 开币 after Drifter bounty data');
+assert.ok(RB.filter(e => JSON.stringify(e).includes('开币')).length === 29, 'local-program precedence note added to constant faction rules; 29 entries mention 开币 after the Thieves Guild tower update');
 assert.ok(RB.some(e => e.position === 'before_char') && RB.some(e => e.position === 'after_char'));
 assert.ok(index.indexOf('js/kenshi-lorebook-rolebook.js') > index.indexOf('js/kenshi-data.js') && index.indexOf('js/kenshi-lorebook-rolebook.js') < index.indexOf('js/app.js'));
 assert.ok(app.includes('this.entries = rolebook.length ? rolebook : core;') && app.includes("this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（手改详细版）'") && !app.includes('core.concat(rolebook)'), 'default loads only the hand-edited detailed worldbook, with core only as fallback');
@@ -178,4 +183,4 @@ assert.ok(rules.includes('只有四肢部位的 value 严格低于 −max') && r
 assert.ok(!rules.includes('≤0残废') && !rules.includes('归零进入濒死/昏迷') && !rules.includes('value=0（肢体缺失/残废）时'), 'old zero-HP/disabled instructions are gone from the prompt');
 console.log('WEAPON LOOKUP + FULL ROLEBOOK TESTS PASSED!');
 console.log(' - dash/whitespace/legacy quality aliases resolve to canonical weapon records; unknown names still fail honestly');
-console.log(' - detailed worldbook has 166 entries (145 enabled, 21 disabled); v0.82 bump uses v14, all 166 entries preserved with updated template/bounty boundaries');
+console.log(' - detailed worldbook has 166 entries (145 enabled, 21 disabled); v0.100 bump uses v15, all 166 entries preserved with updated stolen-mark/Thieves Guild tower boundaries');

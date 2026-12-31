@@ -230,6 +230,9 @@
       removeFromProfile(profile, picked);
       rel['战斗档案'] = profile;
       addInventoryItem(inv, picked.name); state['物品栏'] = inv;
+      var marks = state['赃物标记'] && typeof state['赃物标记'] === 'object' && !Array.isArray(state['赃物标记']) ? state['赃物标记'] : {};
+      marks[picked.name] = Math.max(0, Math.floor(num(marks[picked.name], 0))) + 1;
+      state['赃物标记'] = marks;
     }
     // Both outcomes train the same two skills: bare data-mined event coefficient applied under v3 decay.
     var st1 = Progression.applyEventXp(state, awardName, awardCoeff);
