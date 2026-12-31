@@ -1,9 +1,9 @@
 # AI 交接文档 · Kenshi 大陆 · 废土终端
 
-> 编写日期：2026-12-31
-> 应用版本：**v0.108**（tag `v0.108`，P0-1 收尾：盗贼塔楼层/家具绑定与楼层切换——本地原型人物分配 + 服务楼层门槛）
-> 交接文档：**v0.109**（随 v0.108 一并更新）
-> 本交接文档与 v0.108 应用代码均为**本地状态，尚未上传**；远程 `main` 停在 **v0.97**（`f9709c9`）。
+> 编写日期：2026-12-31；最后更新：2027-01-01
+> 应用版本：**v0.110**（tag `v0.110`，继续接入塔内楼层/家具绑定：地点页人物列表按层显示 + 塔内人物同层互动门槛）
+> 交接文档：**v0.111**（随 v0.110 一并更新）
+> 本交接文档与 v0.110 应用代码均为**本地状态，尚未上传**；远程 `main` 停在 **v0.97**（`f9709c9`）。
 > 接手前请先读本文档，再读同目录的 [REMAINING_WORK.md](REMAINING_WORK.md)。
 
 ## 1. 给接手 AI 的优先事项
@@ -11,7 +11,7 @@
 1. **先读未完成清单。** [REMAINING_WORK.md](REMAINING_WORK.md) 按优先级列出剩余内容：P0 是已经录入数据但尚未接入机制的部分；P1 是现有原型的主要缺口；P2 是清理、余项与文档。
 2. **不要自行编造游戏数据。** 这个项目的用户会持续提供 Kenshi Wiki / 世界书资料。没有来源的数值只能标注为“本地原型/暂定规则/未知”，或先向用户确认。已有数据见 [kenshi-shinobi-thieves.js](js/kenshi-shinobi-thieves.js)、[kenshi-town-taxonomy.js](js/kenshi-town-taxonomy.js)、[kenshi-trade-cultures.js](js/kenshi-trade-cultures.js)。
 3. **不要把“数据已录入”说成“机制已实现”。** 当前最容易误解的两块：
-   - 忍者小偷/盗贼塔：v0.100 已接入会员、塔内免费床、本地简化训练设施、塔内忍者商人 50% 商店（12h 补货、收违禁品与赃物）与赃物标记；v0.104 已接入塔内常驻 NPC（进入盗贼塔时生成、绑定 `thieves-tower`）、控制派系城镇额外并存的「忍者小偷酒吧小队」（绑定城镇整体、每日刷新）与 7 区域每日每区域 35% 概率的野外流浪刺客（`wilderness` 绑定）；v0.106 已接入行会整形师（整形外科医生行会 / Guild Plastic Surgeon）——会员在盗贼塔内可与他免费整形、改变性别与改名（改造范围仅外貌与性别，另可改名；本地原型不扣费不推进时间，不改种族/年龄/属性/物品），并录入用户提供的角色资料与专属 `战斗档案` 模板；v0.108 已接入塔内 4 层楼层切换、结构化家具、驻塔人物楼层/家具本地原型绑定（关系 `楼层`/`家具`、`本地生成.楼层/楼层名称/家具/家具名称/站位/楼层分配`、小队 `楼层分布`）、旧档回填与各服务楼层门槛（入会/商店一层、训练/整形二层、床三层、露营床顶楼；`reason:'floor'`）。**仍未接入**：原版训练速率/人数概率、`RELATIONS` 消费、原版楼层/楼梯脚本与 NPC 逐层巡逻、原版精确楼层分布/耗时；忍者商人与行会整形师仍不建通用 `交易档案`（忍者商人交易仍只走塔内 50% 商店）。详见第 7.1/7.6/7.7 节与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)、[docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)。
+   - 忍者小偷/盗贼塔：v0.100 已接入会员、塔内免费床、本地简化训练设施、塔内忍者商人 50% 商店（12h 补货、收违禁品与赃物）与赃物标记；v0.104 已接入塔内常驻 NPC（进入盗贼塔时生成、绑定 `thieves-tower`）、控制派系城镇额外并存的「忍者小偷酒吧小队」（绑定城镇整体、每日刷新）与 7 区域每日每区域 35% 概率的野外流浪刺客（`wilderness` 绑定）；v0.106 已接入行会整形师（整形外科医生行会 / Guild Plastic Surgeon）——会员在盗贼塔内可与他免费整形、改变性别与改名（改造范围仅外貌与性别，另可改名；本地原型不扣费不推进时间，不改种族/年龄/属性/物品），并录入用户提供的角色资料与专属 `战斗档案` 模板；v0.108 已接入塔内 4 层楼层切换、结构化家具、驻塔人物楼层/家具本地原型绑定（关系 `楼层`/`家具`、`本地生成.楼层/楼层名称/家具/家具名称/站位/楼层分配`、小队 `楼层分布`）、旧档回填与各服务楼层门槛（入会/商店一层、训练/整形二层、床三层、露营床顶楼；`reason:'floor'`）；v0.110 把同一套绑定延伸到地点页通用人物列表与 NPC 互动——新增 `KenshiThievesGuild.residentAccess(state, relation)`（塔外 `not-tower`、跨层 `floor`、同层才 `ok`），「当前位置 NPC」只列当前楼层塔内人物并显示 `楼层 / 家具`（标注本地原型），其他楼层人物归入「已知行踪」并标注楼层，交谈/观察/询问/偷窃/暗杀/攻击在塔外或隔层被本地拦截。**仍未接入**：原版训练速率/人数概率、`RELATIONS` 消费、原版楼层/楼梯脚本与 NPC 逐层巡逻、原版精确楼层分布/耗时、按楼层变化的对话或战斗；忍者商人与行会整形师仍不建通用 `交易档案`（忍者商人交易仍只走塔内 50% 商店）。详见第 7.1/7.6/7.7 节与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)、[docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)、[docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)。
    - 城镇分类/小队模型：v0.102 已把 `KenshiTownDynamics` 迁到 schema v2——居民小队按建筑绑定（酒保→酒吧、杂货店主→杂货店、警卫→城镇守备、居民→小型住宅，后两者中的建筑为逻辑建筑）、酒吧小队绑定城镇整体（保留每日刷新原型）、旧档自动迁移、`isSupportedTown` 按分类判定（默认仍只生成 `major-town` 与特殊三城）；v0.104 在其上新增 `tower`/`thieves-bar`/`wild` 三类小队与 `城镇动态.野外[regionId]` 记录；v0.108 塔内小队增 `楼层分布`、塔内人物关系增楼层/家具字段（`town-dynamics-0.5`）。**仍没有**：逐城镇覆盖数据（`覆盖: null`/`not-captured`）、次要前哨/巢穴自动生成、逻辑建筑可进入、除流浪刺客以外的野外小队，详见第 7.7 节与 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)、[docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)。
 4. **每次改动运行全量测试。** 当前 84 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
 5. **上传需要用户明确说“上传”。** 仓库带有阻止所有推送的本地 `pre-push` 钩子；只在用户明确授权后推送，不要删除/修改钩子，不要擅自用 `--no-verify`。详见第 11 节。
@@ -24,13 +24,13 @@
 | GitHub 仓库 | <https://github.com/1KMJTIO194/kenshi-terminal> |
 | 线上（GitHub Pages） | <https://1kmjtio194.github.io/kenshi-terminal/> |
 | 当前分支 | `feature/world-map-xp` |
-| 应用 HEAD | tag `v0.108`（盗贼塔楼层/家具绑定与楼层切换，本地原型分配，本地） |
-| 文档 HEAD | tag `v0.109`（交接/存留文档同步，本地） |
+| 应用 HEAD | tag `v0.110`（塔内人物楼层互动门槛与地点页人物列表，本地） |
+| 文档 HEAD | tag `v0.111`（交接/存留文档同步，本地） |
 | 本地 `main` | `f9709c9`（v0.97） |
 | `origin/main` | `f9709c9`（v0.97） |
 | 工作区 | 交接文档提交后应为干净状态 |
 
-分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用、v0.99 交接文档、v0.100 应用 / v0.101 交接文档、v0.102 应用 / v0.103 交接文档、v0.104 应用 / v0.105 交接文档、v0.106 应用 / v0.107 交接文档以及 v0.108 应用 / v0.109 交接文档都没有上传。不要 force-push，不要覆盖远程历史。
+分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用、v0.99 交接文档、v0.100 应用 / v0.101 交接文档、v0.102 应用 / v0.103 交接文档、v0.104 应用 / v0.105 交接文档、v0.106 应用 / v0.107 交接文档以及 v0.108 应用 / v0.109 交接文档、v0.110 应用 / v0.111 交接文档都没有上传。不要 force-push，不要覆盖远程历史。
 
 ## 3. 项目定位与工作方式
 
@@ -147,7 +147,7 @@ js/app.js
 
 AI 负责叙事和允许的 MVU 更新；本地模块负责战斗、交互、交易、医疗、建筑等。不要用 AI 提示词替代本地结算，也不要在本地函数里偷偷调用 API。用户对“AI 重复发经验/编数值”很敏感。
 
-## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.108）
+## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.110）
 
 这是当前项目最需要小心接续的部分。链路：
 
@@ -159,7 +159,7 @@ WorldData (261 地点, 70 区域)
   → HubServices (进入/离开/租床/睡觉/棚屋床；进入盗贼塔时另调 TownDynamics.ensureTowerResidents 与 ThievesGuild.resetFloor)
   → TownDynamics v2 (v0.102：按分类开关生成；居民小队绑定建筑、酒吧小队绑定城镇整体)
   → TownDynamics 0.5 (v0.104：依赖 ShinobiThieves；A 塔内小队 / B 小偷酒吧小队 / C 野外流浪刺客；v0.106：整形外科医生行会描述与物品栏；v0.108：塔内人物楼层/家具/站位字段与小队 楼层分布、旧档回填)
-  → ThievesGuild 0.3 (v0.100：盗贼塔入会/免费床/训练/忍者商人商店/赃物标记；v0.106：surgeryView/reshape 行会整形师免费整形/改性别/改名；v0.108：floorView/goFloor/resetFloor 楼层切换与各服务 floor 门槛)
+  → ThievesGuild 0.4 (v0.100：盗贼塔入会/免费床/训练/忍者商人商店/赃物标记；v0.106：surgeryView/reshape 行会整形师免费整形/改性别/改名；v0.108：floorView/goFloor/resetFloor 楼层切换与各服务 floor 门槛；v0.110：residentAccess 塔内人物同层互动门槛)
   → CombatNpc 0.2 (v0.106：profileFromGuildSurgeon，只读依赖 ShinobiThieves)
 ```
 
@@ -230,10 +230,11 @@ WorldData (261 地点, 70 区域)
 - 酒吧：床位按钮来自 `profile.services.bar.beds`；仅存在 `freeBedAlliance` 时显示结盟提示；住宿状态显示。
 - 小棚屋：显示免费倍率和“睡棚屋床1小时（免费×N）”。
 - 其他 kind（包括 `thieves-guild`）：`thieves-guild` 在 v0.100 由 `renderThievesTowerBody(state)` 渲染入会/床/训练/忍者商人面板；v0.106 起会员且塔内已有行会整形师时另渲染“与<姓名>（行会整形师）对话”表单（`#towerSurgeryName` / `#towerSurgeryGender` / `#towerSurgeryLooks`）；v0.108 起 `renderThievesTowerBody` 重写为按当前楼层渲染（楼层按钮 + 上楼/下楼、`当前楼层：<label>`、本层设施与家具、`本层驻塔人物（本地原型楼层/家具分配）：…`，按层显示入会/商店/训练/床/露营床/整形表单）；其他未识别 kind 仍只有“离开建筑”。
+- **通用人物列表与互动门槛（v0.110，`renderLocation` / `locationNpcAction` / `attackLocationNpc` / `attemptLocalStealth`）**：模块内辅助 `towerResidentAccess(state, rel)` 调用 `KenshiThievesGuild.residentAccess`。`renderLocation` 的 `here` 过滤要求 `residentAccess.ok`——塔外或非当前楼层的塔内人物不再列为「当前位置 NPC」；人物卡为塔内人物加一行 `楼层 / 家具：第一层 · 桌子 · 桌旁（本地原型）`（警卫为 `第一层楼梯口（本地原型）`，整形师为 `第二层 · 训练区旁（本地原型）`）；「已知行踪」给塔内人物位置追加 ` · <楼层>`。`ST.ui.locationNpcAction`（talk/observe/ask/steal/assassinate）与 `ST.ui.attackLocationNpc` 在动作前检查 `residentAccess`，不通过只 toast 并返回（不切视图、不填 `#aiInput`、不掷骰、不开战、不改状态）；`ST.ui.attemptLocalStealth` 选择“当前目标”时跳过不通过的塔内人物。塔面板本身与 `ST.ui.thievesGuild` 的楼层逻辑未改。
 - `window.ST.ui.hubService(kind, arg)` 在 `app.js` 后半部分；enter/leave/rent/sleep/shackSleep。进入 `thieves-guild` 建筑时会调用 `KenshiThievesGuild.syncTower` 初始化并写回货架状态，调用 `KenshiTownDynamics.ensureTowerResidents` 确保塔内人物已生成（v0.106）并调用 `KenshiThievesGuild.resetFloor` 回到第一层（v0.108）。
 - `window.ST.ui.thievesGuild(action, arg)`：`join` / `floor`（v0.108；`arg` 为 `'up'`/`'down'`/层数/层名，走 `TG.goFloor`；成功含同层 no-op 都写回状态并记 receipt `盗贼塔.floor`，失败只 toast） / `sleep` / `train` / `buy` / `sell` / `restock` / `reshape`（v0.106；`arg` 可为 `{name, gender, looks}`，否则从上述三个表单控件读取）；成功时写回状态、receipt（`盗贼塔.<action>`）、保存会话并重绘。
 
-### 7.6 `js/kenshi-thieves-guild.js`（v0.100，当前 `thieves-guild-0.3`；盗贼塔本地规则）与赃物标记
+### 7.6 `js/kenshi-thieves-guild.js`（v0.100，当前 `thieves-guild-0.4`；盗贼塔本地规则）与赃物标记
 
 - 全局 `window.KenshiThievesGuild`，依赖 Medical/TownProfiles/ShinobiThieves/Progression/ItemMeta/VendorEconomy/TradeCultures；脚本位于 `kenshi-town-dynamics.js` 之后。
 - 会员：`join(state)` 要求当前在盗贼塔建筑内且在第一层（未入会时先检查 `not-tower` → `already-member` → `floor` → `cats`）；扣 `Shinobi.MEMBERSHIP.fee`（10,000）；写 `任务与声望.帮派会员.忍者小偷 = {加入:true, 入会时间, 已付, 办理人:'小偷头头', 地点}` 与 `阵营声望.忍者小偷 = {value:100, desc:'崇敬'}`；重复入会/不在第一层/开币不足拒绝。
@@ -246,6 +247,7 @@ WorldData (261 地点, 70 区域)
 - **v0.104 塔内常驻 NPC**：进入盗贼塔（`场景状态.当前建筑` 解析为 `kind === 'thieves-guild'` 且在 8 座有塔城镇）时由 `TownDynamics.ensureTowerResidents` / `syncCurrentTown` 生成小偷头头×1、小偷 3–5、忍者警卫 2–3、忍者商人×1、整形外科医生行会×1；`tower:<placeId>:static` 小队 `building` 绑定 `thieves-tower`、`资金:0`、不刷新；成员 `位置` 为 `<城镇> · 盗贼塔`、`来源:'盗贼塔生成'`、`类型` 为 `thieves_leader/thief/ninja_guard/shinobi_trader/surgeon_guild`。忍者商人/整形外科医生行会**不写交易档案**、不走 `KenshiMerchants` 通用交易；忍者商人 50% 商店仍只由本模块面板驱动；入会仍由按钮办理（`办理人` 仍为 `小偷头头`）。详见 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)。
 - **v0.106 行会整形师服务**（见 [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)）：新增 `NAME_MAX:24`、`APPEARANCE_MAX:200`、`surgeonRelation(state)`（在 `人际关系` 找 `类型 === 'surgeon_guild'` 且 `本地生成.种类 === 'tower'` 或无 `本地生成` 的关系）、`surgeryView(state)`（返回 `{ok, inTower, allied, member, onFloor, floor:2, currentFloor, surgeon:{name, roleLabel, relationType}, current:{name, gender, looks}, free:true, scope:['外貌','性别','姓名'], localPrototype:true}`；v0.108 起 `ok` 需在第二层）与 `reshape(state, changes)`（输入不可变）。门槛顺序：`not-tower`（不在盗贼塔建筑内）→ `not-member`（`任务与声望.帮派会员.忍者小偷.加入 !== true`；只有 `阵营声望.忍者小偷` 不算）→ `no-surgeon`（塔内无行会整形师）→ `floor`（v0.108：不在第二层，消息提示到第二层训练区旁）。可改 `name`（去空白非空、`Array.from` 计长 ≤24，`name-empty`/`name-long`）、`gender`（只接受 `男`/`女`，否则 `gender`）、`looks`（≤200，`looks-long`，可清空；缺 `角色详情` 惰性创建）；无改动 `no-change`；任何校验失败整单不生效。成功返回 `{ok:true, state, changed:['姓名'|'性别'|'外貌'], free:true, message}`，免费、不扣开币、不推进时间，只写 `角色信息.姓名/性别` 与 `角色详情.当前外貌`，不动种族/年龄/属性技能/物品/装备/人际关系。`join` 成功消息与塔面板 footer 已加入整形提示。
 - **v0.108 楼层/家具与楼层切换**（见 [docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)）：数据来自 `Shinobi.TOWER.floors[].furniture` 与 `Shinobi.TOWER_PLACEMENT`（本地原型）。新增导出 `floorList()`（4 层新副本）、`serviceFloors()`（`{membership:1, shop:1, training:2, bed:3, campBed:4, surgery:2}`，读取 `TOWER_PLACEMENT.serviceFloors` 并在缺失/无效时按数据回退）、`floorLabel(level)`、`currentFloor(state)`（塔外 `null`；塔内读 `盗贼塔.城镇.<城镇>.当前楼层`，缺失/非法回退第一层）、`goFloor(state, target)`（`up`/`down` 及别名/层数/层名；`boundary` 顶楼再上或一层再下；`floor` 不存在/非法；同层 `changed:false`；成功写 `当前楼层`，不推进时间不扣开币、输入不可变）、`resetFloor(state)`（进入塔时归一到第一层）、`floorView(state)`（塔外 `{ok:false, reason:'not-tower', floors:[], current:null, members:[]}`；塔内 `{ok:true, inTower:true, townName, current, floors:[{level,label,features,furniture,isCurrent,residents,unassignedResidents}], members, serviceFloors, localPrototype:true, localPrototypeNote}`）；内部 `resolveFloorTarget`、`towerResidentsInState`。塔内常驻人物楼层/家具见 7.7。
+- **v0.110 塔内人物同层互动门槛**（见 [docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)）：新增并导出只读 `residentAccess(state, relation)`（内部 `residentMeta(relation)`、`residentSpotText(meta)`）——非塔内人物（无 `本地生成.种类 === 'tower'`）恒返回 `{ok:true, resident:false, reason:null, message:''}`；塔内人物：不在盗贼塔建筑内 → `reason:'not-tower'`（消息“<姓名>在盗贼塔<楼层站位>（本地原型楼层/家具分配）；请先进入盗贼塔。”），在塔内但 `currentFloor(state) !== 本地生成.楼层` → `reason:'floor'`（消息带人物所在层、站位/家具与“当前在<当前层>”），同层才 `ok:true`；缺楼层字段的旧档/未知角色 `floor:null` 不拦截。返回同时带 `resident/inTower/floor/floorLabel/furniture/furnitureName/spot/placementLocalPrototype/currentFloor/currentFloorLabel`；只读、不修改 state。`join/reshape/sleepInTower/trainFacility/buyItem/sellItem` 的服务楼层门槛保持 v0.108 不变。
 
 ### 7.7 `js/kenshi-town-dynamics.js`（v0.108 版本 `town-dynamics-0.5`，schema 仍为 v2：居民绑定建筑、酒吧绑定城镇、A/B/C 忍者小偷小队、行会整形师物品栏、塔内楼层/家具绑定）
 
@@ -266,7 +268,7 @@ WorldData (261 地点, 70 区域)
   - **修正**：`appendRelation` 接受 `spec.location` 与 `ctx.binding`，关系 `本地生成` 记 `绑定类型/绑定对象/绑定对象名称`。
   - **v0.106 增量**：`TOWER_RESIDENT_TEXT['整形外科医生行会']` 描述/想法改为服务已接入口径；`towerResidentSpecs` 为 `surgeon_guild` 写入 `SURGEON.inventory`（关系 `物品栏: ['基础急救包:1']`），其他塔内角色仍 `inventory: []`。
   - **v0.108 增量（`town-dynamics-0.5`，schema 仍为 2，纯增量）**：`buildBaseRelation` 在 `spec.floor` 非空时写关系 `楼层`（`spec.floorLabel` 或 `第N层`）与 `家具`（`spec.furnitureName` 非空时），并在 `本地生成` 写 `楼层`（数值）/`楼层名称`/`家具`（家具 id 或 `null`）/`家具名称`/`站位`/`楼层分配:'本地原型'`；新增 `towerFloorData(data)`、`towerFloorLabel(data, level)`、`towerPlacementFor(data, roleId, ordinal)`（读 `Shinobi.TOWER_PLACEMENT`，`localPrototype` 必须为 true；数组规则按 `ordinal % length` 取；无规则/无表返回 `null`）、`applyPlacementToRelation(rel, placement)`（就地写入并返回是否变化；`本地生成.家具` 缺失时补 `null`）、`towerFloorDistribution(state, squadId)`（`{楼层: [编号...]}`）、`backfillTowerFloorPlacement(state, data, squadId)`（按同角色序号回填旧档驻塔关系）；`towerResidentSpecs` 按角色独立序号 `roleOrdinals` 计算 placement 并入 spec（`thieves_leader`/`shinobi_trader` 第一层桌子桌旁、`surgeon_guild` 第二层训练区旁（`furnitureId:null, furnitureName/spot:'训练区旁'`）、`thief` 轮换凳子/桌子/床/露营床、`ninja_guard` 轮换各层楼梯口（`furnitureId:null, furnitureName:'楼梯口', spot:'<层>楼梯口'`））；`towerResidentList` 成员扩 `floor/floorLabel/furniture/furnitureName/spot/placementLocalPrototype`；`ensureTowerResidents` 新生成分支成员带 `floor`、小队记录写 `楼层分布`，已有关系分支执行回填并比较/更新小队 `楼层分布`，变化时写城镇事件“<城镇>：盗贼塔常驻小队已补齐楼层/家具绑定（本地原型，不新增人物）。”并返回 `{ok:true, changed:true, created:false, floorBackfilled:true, state, squadId, members, towerName}`；无变化再次调用为 `changed:false`。非塔内关系（酒保/居民/酒吧小队/野外等）不写楼层字段。
-- **仍未接入**：逐城镇覆盖数据、默认生成次要前哨/巢穴、逻辑建筑进入、原版“城镇整体刷新”语义、犯罪/押送、商队；A/B/C（v0.104）、行会整形师服务（v0.106）、塔内楼层/家具绑定（v0.108）已接入，但仍缺原版训练速率/人数概率、原版楼层/楼梯脚本与逐层巡逻、原版精确楼层分布与 `RELATIONS` 消费。
+- **仍未接入**：逐城镇覆盖数据、默认生成次要前哨/巢穴、逻辑建筑进入、原版“城镇整体刷新”语义、犯罪/押送、商队；A/B/C（v0.104）、行会整形师服务（v0.106）、塔内楼层/家具绑定（v0.108）、塔内人物同层互动门槛（v0.110）已接入，但仍缺原版训练速率/人数概率、原版楼层/楼梯脚本与逐层巡逻、原版精确楼层分布与按楼层变化的对话/战斗、`RELATIONS` 消费。
 
 - **角色（v0.104，v0.106 升 `npc-roles-0.4`）**：`js/kenshi-npc-roles.js` 由 `npc-roles-0.2` 升至 `npc-roles-0.3`（27 → 35 个角色），新增 `thieves_leader / thief / ninja_guard / shinobi_trader / surgeon_guild / fence / ninja / wandering_assassin`；全部不带 `merchantType`，`KenshiMerchants.identifyMerchant` 返回 `null`；旧别名 `忍者商人` 仍解析为通用黑市商人 `black_market_merchant`（塔内商人用 `shinobi_trader`）。v0.106 仅把 `surgeon_guild` 别名扩为 `整形外科医生行会/整形外科医生/行会整形师/整形医生/Guild Plastic Surgeon/surgeon guild`，不改其他角色。
 
@@ -307,9 +309,9 @@ WorldData (261 地点, 70 区域)
   - `tests/hub-services-test.js`、`hub-shack-test.js`、`hub-shack-ui-test.js`：建筑/床位/棚屋/面板；
   - `tests/town-taxonomy-test.js`：城镇分类与小队模型；
   - `tests/shinobi-thieves-data-test.js`：盗贼塔数据档案；
-  - `tests/thieves-guild-test.js` / `thieves-guild-ui-test.js`：盗贼塔入会/床/训练/忍者商人 50% 商店/12h 补货/赃物标记与面板 handler；v0.106 起 `thieves-guild-ui-test.js` 还覆盖会员整形表单、`ST.ui.thievesGuild('reshape')` 真实 DOM 交互与回填；v0.108 起两者都按楼层适配（会员床/训练/整形先 `goFloor` 到对应层，UI 覆盖楼层按钮/上楼/下楼、按层人物列表、二层训练与整形、三层床、顶楼露营床、回一层商店与买卖/补货）；
+  - `tests/thieves-guild-test.js` / `thieves-guild-ui-test.js`：盗贼塔入会/床/训练/忍者商人 50% 商店/12h 补货/赃物标记与面板 handler；v0.106 起 `thieves-guild-ui-test.js` 还覆盖会员整形表单、`ST.ui.thievesGuild('reshape')` 真实 DOM 交互与回填；v0.108 起两者都按楼层适配（会员床/训练/整形先 `goFloor` 到对应层，UI 覆盖楼层按钮/上楼/下楼、按层人物列表、二层训练与整形、三层床、顶楼露营床、回一层商店与买卖/补货）；v0.110 起 `thieves-guild-ui-test.js` 还覆盖地点页人物列表按层过滤、人物卡 `楼层 / 家具` 标注、已知行踪楼层与同层/跨层交谈/攻击拦截；
   - `tests/surgeon-service-test.js`（v0.106 新增）：`SURGEON` 数据与角色别名、行会整形师 `战斗档案`（属性/技能范围、三档古人忍者之刃、赝品/标准面具、物品栏、幂等、旧档重建）、400 确定性样本（15% 标准面具、50% 女性、种族覆盖）、服务门槛与整形/改名边界（v0.108 起整形需在第二层，`surgeryView.onFloor`）；
-  - `tests/tower-floors-test.js`（v0.108 新增）：4 层结构化家具与 `countBasis`（reference vs local-prototype）、`TOWER_PLACEMENT` 数据表、塔内生成楼层/家具/站位与小队 `楼层分布`、旧档回填（不新增人物、幂等、事件）、`floorView`/`goFloor`/`resetFloor`（边界/非法/不推进时间/输入不可变）、各服务楼层门槛（加入/买卖/训练/床/露营床/整形）与 `shopView`/`surgeryView` 的 `onFloor`；
+  - `tests/tower-floors-test.js`（v0.108 新增）：4 层结构化家具与 `countBasis`（reference vs local-prototype）、`TOWER_PLACEMENT` 数据表、塔内生成楼层/家具/站位与小队 `楼层分布`、旧档回填（不新增人物、幂等、事件）、`floorView`/`goFloor`/`resetFloor`（边界/非法/不推进时间/输入不可变）、各服务楼层门槛（加入/买卖/训练/床/露营床/整形）与 `shopView`/`surgeryView` 的 `onFloor`；v0.110 起第 9 节覆盖 `residentAccess`（非塔内人物放行、塔外 `not-tower`、跨层 `floor`、同层 `ok`、守卫消息不重复楼层名、小偷轮换逐层可访问、无楼层字段不拦截、只读）；
   - `tests/lookup-lore-test.js` / `npc-opening-expansion-test.js`：世界书版本、条目长度与静态文案断言（改世界书要同步）；
   - `tests/limb-cut-ui-test.js`：状态页/战斗卡血条、红黄切割段、伤口文字、骨人蓝/有机绿；
   - `tests/town-dynamics-test.js` / `town-dynamics-ui-test.js`：城镇 NPC 生成、酒吧每日刷新、采购、联合城悬赏；
@@ -330,12 +332,12 @@ WorldData (261 地点, 70 区域)
 - **脚本顺序与测试**：新增模块先写 UMD，更新 `index.html`，更新或新增测试；所有脚本按 HTML 顺序加载。
 - **README**：保持压缩；功能详细记录放 `docs/development-stages.md` 或具体 `docs/*.md`，README 加链接，不重新塞回长段落。
 - **历史文档**：旧阶段文档保留历史口径，不批量改写；新版本用新 doc 说明当前状态。必要时在旧 doc 顶部加“vX 后续”注记（已有先例）。
-- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.108、handoff v0.109。建议继续 v0.110+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
+- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.110、handoff v0.111。建议继续 v0.112+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
 - **上传**：仅用户明确“上传”时。
 
 ## 11. 上传规则（GitHub Pages）
 
-当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98–v0.109 均未上传，远程 `main` 仍 v0.97。
+当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98–v0.111 均未上传，远程 `main` 仍 v0.97。
 
 只有用户明确说“上传”后：
 
@@ -352,7 +354,8 @@ WorldData (261 地点, 70 区域)
 ## 12. 当前已完成的关键线索（便于快速导航）
 
 - [README.md](README.md)：压缩后的功能概览、环境/部署/测试。
-- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制、v0.102 城镇动态绑定、v0.104 忍者小偷 NPC、v0.106 行会整形师服务、v0.108 塔内楼层/家具绑定与楼层切换。
+- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制、v0.102 城镇动态绑定、v0.104 忍者小偷 NPC、v0.106 行会整形师服务、v0.108 塔内楼层/家具绑定与楼层切换、v0.110 塔内人物楼层互动门槛与人物列表。
+- [docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)：v0.110 塔内人物同层互动门槛 `residentAccess`、地点页人物列表按层过滤与 `楼层 / 家具` 显示、已知行踪楼层、互动拦截范围与未接入边界。
 - [docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)：v0.108 盗贼塔 4 层结构化家具（资料数量 vs 本地原型数量）、服务楼层、驻塔人物楼层/家具本地原型分配、关系/小队/状态字段、旧档回填、`floorView`/`goFloor`/`resetFloor`、楼层门槛矩阵、UI 与未接入边界。
 - [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)：v0.106 行会整形师（Guild Plastic Surgeon）资料、专属 `战斗档案` 模板、会员免费整形/改性别/改名规则、门槛、可改字段与未接入边界。
 - [docs/thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)：v0.100 盗贼塔会员/床位/训练/忍者商人 50% 商店/赃物标记规则与未接入项。
@@ -366,4 +369,4 @@ WorldData (261 地点, 70 区域)
 
 ## 13. 下一步建议
 
-按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-2 的 schema/绑定/迁移已在 v0.102 完成，P0-1 剩余 A/B/C 已在 v0.104 接入，行会整形师服务已在 v0.106 按用户资料与规则接入（免费整形、改变性别与改名，改造范围仅外貌与性别；见 7.6/7.7 与 [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)），塔内楼层/家具绑定与楼层切换已在 v0.108 按用户拍板接入（本地原型固定分配 + 楼层切换 + 服务楼层门槛；见 7.6/7.7 与 [docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)）。剩余：`RELATIONS` 数据消费、原版训练速率/塔内人数概率、原版楼层/楼梯脚本与逐层巡逻、逐城镇覆盖数据（待用户资料）、P0-2 余项与 P1 缺口。每次开始一项前先和用户确认未定义的设计细节，不要用臆造数值推进。
+按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-2 的 schema/绑定/迁移已在 v0.102 完成，P0-1 剩余 A/B/C 已在 v0.104 接入，行会整形师服务已在 v0.106 按用户资料与规则接入（免费整形、改变性别与改名，改造范围仅外貌与性别；见 7.6/7.7 与 [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)），塔内楼层/家具绑定与楼层切换已在 v0.108 按用户拍板接入（本地原型固定分配 + 楼层切换 + 服务楼层门槛；见 7.6/7.7 与 [docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)），v0.110 继续把同一套绑定接到地点页通用人物列表与 NPC 互动（同层才可交谈/观察/偷窃/暗杀/攻击；见 7.5/7.6 与 [docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)）。剩余：`RELATIONS` 数据消费、原版训练速率/塔内人数概率、原版楼层/楼梯脚本与逐层巡逻、按楼层变化的对话/战斗、逐城镇覆盖数据（待用户资料）、P0-2 余项与 P1 缺口。每次开始一项前先和用户确认未定义的设计细节，不要用臆造数值推进。
