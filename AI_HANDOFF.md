@@ -1,9 +1,9 @@
 # AI 交接文档 · Kenshi 大陆 · 废土终端
 
 > 编写日期：2026-12-31
-> 应用版本：**v0.98**（提交 `d63bb63`）
-> 交接文档：**v0.99**（仅文档提交，不含功能代码）
-> 本交接文档与 v0.98 应用代码均为**本地状态，尚未上传**；远程 `main` 当时停在 **v0.97**（`f9709c9`）。
+> 应用版本：**v0.100**（tag `v0.100`，P0-1 第一步：盗贼塔会员/床位/训练/忍者商人商店/赃物标记）
+> 交接文档：**v0.101**（随 v0.100 一并更新）
+> 本交接文档与 v0.100 应用代码均为**本地状态，尚未上传**；远程 `main` 停在 **v0.97**（`f9709c9`）。
 > 接手前请先读本文档，再读同目录的 [REMAINING_WORK.md](REMAINING_WORK.md)。
 
 ## 1. 给接手 AI 的优先事项
@@ -11,9 +11,9 @@
 1. **先读未完成清单。** [REMAINING_WORK.md](REMAINING_WORK.md) 按优先级列出剩余内容：P0 是已经录入数据但尚未接入机制的部分；P1 是现有原型的主要缺口；P2 是清理、余项与文档。
 2. **不要自行编造游戏数据。** 这个项目的用户会持续提供 Kenshi Wiki / 世界书资料。没有来源的数值只能标注为“本地原型/暂定规则/未知”，或先向用户确认。已有数据见 [kenshi-shinobi-thieves.js](js/kenshi-shinobi-thieves.js)、[kenshi-town-taxonomy.js](js/kenshi-town-taxonomy.js)、[kenshi-trade-cultures.js](js/kenshi-trade-cultures.js)。
 3. **不要把“数据已录入”说成“机制已实现”。** 当前最容易误解的两块：
-   - 忍者小偷/盗贼塔：数据档案已完成，但会员、训练、免费床、50% 商人、塔内 NPC、酒吧小队都未接入交互。
+   - 忍者小偷/盗贼塔：v0.100 已接入会员、塔内免费床、本地简化训练设施、塔内忍者商人 50% 商店（12h 补货、收违禁品与赃物）与赃物标记；但塔内常驻 NPC（小偷头头/小偷/忍者警卫/忍者商人/整形外科医生行会）、酒吧小队（小偷/小偷销赃犯/忍者）、野外流浪刺客仍未生成，整形外科服务未接入，详见第 7.1/7.6 节。
    - 城镇分类/小队模型：数据模型已完成，但 `KenshiTownDynamics` 仍使用原来的本地生成、刷新原型，未迁移到建筑绑定/城镇整体绑定模型，也没有逐城镇覆盖数据。
-4. **每次改动运行全量测试。** 当前 77 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
+4. **每次改动运行全量测试。** 当前 79 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
 5. **上传需要用户明确说“上传”。** 仓库带有阻止所有推送的本地 `pre-push` 钩子；只在用户明确授权后推送，不要删除/修改钩子，不要擅自用 `--no-verify`。详见第 11 节。
 
 ## 2. 仓库、线上地址与当前 Git 状态
@@ -24,13 +24,13 @@
 | GitHub 仓库 | <https://github.com/1KMJTIO194/kenshi-terminal> |
 | 线上（GitHub Pages） | <https://1kmjtio194.github.io/kenshi-terminal/> |
 | 当前分支 | `feature/world-map-xp` |
-| 应用 HEAD | `d63bb63`，tag `v0.98` |
-| 文档 HEAD | tag `v0.99`（本交接文档提交） |
+| 应用 HEAD | tag `v0.100`（P0-1 第一步：盗贼塔机制，本地） |
+| 文档 HEAD | tag `v0.101`（交接/存留文档同步，本地） |
 | 本地 `main` | `f9709c9`（v0.97） |
 | `origin/main` | `f9709c9`（v0.97） |
 | 工作区 | 交接文档提交后应为干净状态 |
 
-分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用和 v0.99 交接文档没有上传。不要 force-push，不要覆盖远程历史。
+分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用、v0.99 交接文档以及 v0.100 应用 / v0.101 交接文档都没有上传。不要 force-push，不要覆盖远程历史。
 
 ## 3. 项目定位与工作方式
 
@@ -69,7 +69,7 @@ foreach ($f in $tests) {
 $bad -join ', '
 ```
 
-截至交接：**77 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
+截至交接：**79 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
 
 ### 本地运行
 
@@ -120,6 +120,7 @@ js/kenshi-progression.js
 js/kenshi-npc-progression.js
 js/kenshi-thievery.js
 js/kenshi-town-dynamics.js
+js/kenshi-thieves-guild.js
 js/kenshi-local-receipts.js
 js/app.js
 ```
@@ -146,7 +147,7 @@ js/app.js
 
 AI 负责叙事和允许的 MVU 更新；本地模块负责战斗、交互、交易、医疗、建筑等。不要用 AI 提示词替代本地结算，也不要在本地函数里偷偷调用 API。用户对“AI 重复发经验/编数值”很敏感。
 
-## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.98）
+## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.100）
 
 这是当前项目最需要小心接续的部分。链路：
 
@@ -156,6 +157,7 @@ WorldData (261 地点, 70 区域)
   → TownProfiles.resolve (默认 → 地点派系 → 城镇 → 酒吧所属派系政策)
   → app.js renderTownBuildingPanel (建筑面板)
   → HubServices (进入/离开/租床/睡觉/棚屋床)
+  → ThievesGuild (v0.100：盗贼塔入会/免费床/训练/忍者商人商店/赃物标记)
 ```
 
 `TownDynamics`、`KenshiMerchants`、NPC 模板/角色、贸易文化各自仍独立，**还没有统一读取这些档案**。
@@ -169,7 +171,7 @@ WorldData (261 地点, 70 区域)
 - 入会费 10,000 开币、由小偷头头办理；会员权益（床、训练设施、忍者商人与整形外科医生服务）；未结盟限制。
 - 塔内居民、四层设施（第一层至顶楼）、库存/生成比例、商人规则（价格倍率 0.5、现金公式、库存数量/补货/赃物与违禁品）等。
 - 详细字段与未接入项见 [docs/shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)。
-- **这些内容目前没有写进存档/状态，也没有对应的会员、训练、交易或 NPC 逻辑。** `TownProfiles` 仅在 8 座城镇开放 `thieves-tower` 建筑；进入后 UI 只提供“离开建筑”。
+- **v0.100 已接入**（见 [docs/thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)）：`KenshiThievesGuild` 模块实现 8 座有塔城镇盗贼塔内的会员入会、会员免费床、三座训练设施、忍者商人 50% 商店（12h 补货/收违禁品与赃物）；建筑面板按会员状态显示对应按钮。**仍没有**：塔内/酒吧/野外 NPC 实体、酒吧小队、整形外科医生服务、原版训练速率/等级上限。
 
 ### 7.2 `js/kenshi-town-taxonomy.js`（v0.98，纯数据）
 
@@ -211,7 +213,7 @@ WorldData (261 地点, 70 区域)
 - `rentBed(state, type, options?)`：从档案 `services.bar.beds` 读取 `type/price/multiplier/race`；仅 `kind === 'bar'` 的建筑可用；结盟免费条件来自 `services.bar.freeBedAlliance`；住宿写入 `场景状态.住宿`，并写 `机械床` 标志。
 - `sleepOneHour(state)`：按住宿记录恢复，`机械床` 标记决定是否走骨人修理床逻辑；旧存档缺字段时按类型名回退。
 - `sleepShackBed(state, options?)`：要求当前档案开放且 `kind === 'shack'`，倍率来自 `services.shack.freeBedMultiplier`。
-- 只支持酒吧/小棚屋的服务。`thieves-tower` 目前仅可进入/离开，**没有会员、训练、塔内商人、床位**。
+- 只支持酒吧/小棚屋的服务。`thieves-tower` 的进入/离开仍由 HubServices 处理；进入后 app 调用 `KenshiThievesGuild.syncTower` 初始化/补货货架，塔内动作走 `ST.ui.thievesGuild`（见 7.6）。
 
 ### 7.5 `app.js` 建筑面板
 
@@ -219,10 +221,22 @@ WorldData (261 地点, 70 区域)
 - 未进入建筑：显示城镇/派系 badge、建筑按钮（带 description title）、`profile.notes`。
 - 酒吧：床位按钮来自 `profile.services.bar.beds`；仅存在 `freeBedAlliance` 时显示结盟提示；住宿状态显示。
 - 小棚屋：显示免费倍率和“睡棚屋床1小时（免费×N）”。
-- 其他 kind（包括 `thieves-guild`）目前只有“离开建筑”。
-- `window.ST.ui.hubService(kind, arg)` 在 `app.js` 后半部分；只有 enter/leave/rent/sleep/shackSleep。
+- 其他 kind（包括 `thieves-guild`）：`thieves-guild` 在 v0.100 由 `renderThievesTowerBody(state)` 渲染入会/床/训练/忍者商人面板；其他未识别 kind 仍只有“离开建筑”。
+- `window.ST.ui.hubService(kind, arg)` 在 `app.js` 后半部分；enter/leave/rent/sleep/shackSleep。进入 `thieves-guild` 建筑时会调用 `KenshiThievesGuild.syncTower` 初始化并写回货架状态。
+- `window.ST.ui.thievesGuild(action, arg)`：`join` / `sleep` / `train` / `buy` / `sell` / `restock`；成功时写回状态、receipt（`盗贼塔.<action>`）、保存会话并重绘。
 
-### 7.6 `js/kenshi-town-dynamics.js`（v0.82 原型，仍是独立旧模型）
+### 7.6 `js/kenshi-thieves-guild.js`（v0.100，盗贼塔本地规则）与赃物标记
+
+- 全局 `window.KenshiThievesGuild`，依赖 Medical/TownProfiles/ShinobiThieves/Progression/ItemMeta/VendorEconomy/TradeCultures；脚本位于 `kenshi-town-dynamics.js` 之后。
+- 会员：`join(state)` 要求当前在盗贼塔建筑内；扣 `Shinobi.MEMBERSHIP.fee`（10,000）；写 `任务与声望.帮派会员.忍者小偷 = {加入:true, 入会时间, 已付, 办理人:'小偷头头', 地点}` 与 `阵营声望.忍者小偷 = {value:100, desc:'崇敬'}`；重复入会/开币不足拒绝。
+- 床位：`sleepInTower(state, '床'|'露营床')` 会员免费，本地原型沿用 `床×8 / 露营床×4`；骨人拒绝。
+- 训练：`trainFacility(state, id)` 会员限定，`暗杀人形模型→暗杀`、`训练模型→近战攻击`、`锁匠训练盒→开锁`；本地简化规则每次 1 小时、事件系数 0.5（`applyEventXp`），设置 `timeSettled` 防重复结算。
+- 忍者商人：`syncTower` / `shopView` / `buyItem` / `sellItem` / `restockShop`。50% 买卖（按基准价值，不套贸易文化倍率）；库存只从 `TOWER.stock` 26 项武器/护甲/背包抽 15±20%；开币 `stockValueCash(库存价值)`；12 小时补货；收违禁品与赃物。
+- 塔内状态：`state['盗贼塔'] = {版本, 城镇: {<城镇名>: {商店: {...}}}}`，货架在进入盗贼塔时惰性创建，按时间补货。
+- 赃物标记：顶层 `state['赃物标记'] = {物品名: 件数}`。`KenshiThievery.stealFromNpc` 成功时 +1；普通 `KenshiMerchants` 商人（非 shinobi）拒收（`code:'stolen'`，`tradeView` 行 `blockedReason:'stolen'`）；shinobi 商人与塔内商店收购后按件清除。
+- 数据未给出的数值均为明确标注的本地原型；完整说明与未接入项见 [docs/thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)。
+
+### 7.7 `js/kenshi-town-dynamics.js`（v0.82 原型，仍是独立旧模型）
 
 当前行为（与 v0.98 数据模型不同，接手时不要混淆）：
 
@@ -273,12 +287,14 @@ WorldData (261 地点, 70 区域)
   - `tests/hub-services-test.js`、`hub-shack-test.js`、`hub-shack-ui-test.js`：建筑/床位/棚屋/面板；
   - `tests/town-taxonomy-test.js`：城镇分类与小队模型；
   - `tests/shinobi-thieves-data-test.js`：盗贼塔数据档案；
+  - `tests/thieves-guild-test.js` / `thieves-guild-ui-test.js`：盗贼塔入会/床/训练/忍者商人 50% 商店/12h 补货/赃物标记与面板 handler；
+  - `tests/lookup-lore-test.js` / `npc-opening-expansion-test.js`：世界书版本、条目长度与静态文案断言（改世界书要同步）；
   - `tests/limb-cut-ui-test.js`：状态页/战斗卡血条、红黄切割段、伤口文字、骨人蓝/有机绿；
   - `tests/town-dynamics-test.js` / `town-dynamics-ui-test.js`：旧城镇动态；
   - `tests/merchant-trade-test.js` / `vendor-restock-test.js`：商人交易与 Hub 酒吧刷新；
   - `tests/medical-*`、`tests/combat-*` 等。
 - 修改共享函数、数据字段或 UI 文案后，除新测试外要检查既有测试的静态字符串断言；测试有源码断言时更新它们不是可选步骤。
-- 文档中测试数量：README 当前写 **77 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
+- 文档中测试数量：README 当前写 **79 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
 
 ## 10. 开发约定与风格
 
@@ -290,12 +306,12 @@ WorldData (261 地点, 70 区域)
 - **脚本顺序与测试**：新增模块先写 UMD，更新 `index.html`，更新或新增测试；所有脚本按 HTML 顺序加载。
 - **README**：保持压缩；功能详细记录放 `docs/development-stages.md` 或具体 `docs/*.md`，README 加链接，不重新塞回长段落。
 - **历史文档**：旧阶段文档保留历史口径，不批量改写；新版本用新 doc 说明当前状态。必要时在旧 doc 顶部加“vX 后续”注记（已有先例）。
-- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.98、handoff v0.99。建议继续 v0.100 或 v1.x，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
+- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.100、handoff v0.101。建议继续 v0.101+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
 - **上传**：仅用户明确“上传”时。
 
 ## 11. 上传规则（GitHub Pages）
 
-当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98/v0.99 未上传，远程 `main` 仍 v0.97。
+当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98/v0.99/v0.100/v0.101 均未上传，远程 `main` 仍 v0.97。
 
 只有用户明确说“上传”后：
 
@@ -312,7 +328,8 @@ WorldData (261 地点, 70 区域)
 ## 12. 当前已完成的关键线索（便于快速导航）
 
 - [README.md](README.md)：压缩后的功能概览、环境/部署/测试。
-- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引。
+- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制。
+- [docs/thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)：v0.100 盗贼塔会员/床位/训练/忍者商人 50% 商店/赃物标记规则与未接入项。
 - [docs/town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)：城镇/派系档案。
 - [docs/shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)：忍者小偷数据档案。
 - [docs/town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)：城镇分类与小队模型。
@@ -321,4 +338,4 @@ WorldData (261 地点, 70 区域)
 
 ## 13. 下一步建议
 
-按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-1 是忍者小偷/盗贼塔机制接入（数据已就绪），P0-2 是城镇分类/小队模型接入。每次开始一项前先和用户确认未定义的设计细节（尤其是训练速率/时间、会员状态字段、逐城镇覆盖数据来源），不要用臆造数值推进。
+按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-1 已在 v0.100 完成第一步（会员/床位/训练/忍者商人商店/赃物标记），剩余是塔内/酒吧/野外 NPC 实体与整形外科服务——NPC 实体依赖 P0-2 的绑定 schema，所以下一步优先 P0-2。每次开始一项前先和用户确认未定义的设计细节，不要用臆造数值推进。
