@@ -5,9 +5,9 @@
    it is the local, reproducible baseline that future AI NPC generation can replace.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'), require('./kenshi-skills.js'), require('./kenshi-npc-templates.js'), require('./kenshi-npc-roles.js'), require('./kenshi-shinobi-thieves.js'));
-  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale, root.KenshiSkills, root.KenshiNpcTemplates, root.KenshiNpcRoles, root.KenshiShinobiThieves);
-})(typeof self !== 'undefined' ? self : this, function(Data, Locale, Skills, Templates, Roles, Shinobi) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'), require('./kenshi-skills.js'), require('./kenshi-npc-templates.js'), require('./kenshi-npc-roles.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-cannibals.js'));
+  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale, root.KenshiSkills, root.KenshiNpcTemplates, root.KenshiNpcRoles, root.KenshiShinobiThieves, root.KenshiCannibals);
+})(typeof self !== 'undefined' ? self : this, function(Data, Locale, Skills, Templates, Roles, Shinobi, Cannibals) {
   'use strict';
   if (!Data) throw new Error('KenshiCombatNpc requires KenshiCombatData');
   if (!Skills) throw new Error('KenshiCombatNpc requires KenshiSkills');
@@ -223,6 +223,97 @@
     return def;
   }
 
+  /** Cannibals (食人族) — user-provided v0.112 faction/race/role data in KenshiCannibals.
+   *  Six role ids (食人族 / 干瘦食人族 / 食人族领袖 / 大力士罐头人 / 肉大人 / 食人族大巫) are not
+   *  NPC templates: their ranges, weapon pools, armor and bounties come straight from
+   *  KenshiCannibals.ROLES. Ranges roll with rollTemplateRange (clamped 1..100, rounded);
+   *  fractional fixed levels keep the reference value in the data module and round here
+   *  (暗杀 8.5 -> 9, 4.5 -> 5); 智力/魅力 keep the local fallback 3. Weapon maker 古人 picks
+   *  uniformly among the three Ancient-made grades of the listed blade; armor base + quality
+   *  upgrade (base standard, 5% high when the reference gives [标准]/[高]) follows the
+   *  same convention as the other templates. Draw order is fixed: attributes -> skills ->
+   *  weapon -> armor quality -> gender (only when the role has no fixed gender) -> bounty. */
+  function isCannibalRole(relation) {
+    return !!cannibalRoleOf(relation);
+  }
+  function cannibalRoleOf(relation) {
+    if (!Cannibals || !Cannibals.ROLES || !relation || typeof relation !== 'object') return '';
+    var declared = clip(relation['类型'] || relation['NPC类型'] || relation['兵种模板'], 40);
+    if (declared && Cannibals.ROLES[declared]) return declared;
+    var explicit = clip(relation['NPC原型'] || relation['原型ID'] || relation['npcArchetype'], 40);
+    if (explicit && Cannibals.ROLES[explicit]) return explicit;
+    var generatedRole = relation['本地生成'] && relation['本地生成']['角色'] ? clip(relation['本地生成']['角色'], 40) : '';
+    if (generatedRole && Cannibals.ROLES[generatedRole]) return generatedRole;
+    if (declared || explicit) return ''; // an explicit non-cannibal identity wins over keyword inference
+    var role = Roles && Roles.getRole ? Roles.getRole(relation) : null;
+    return role && Cannibals.ROLES[role.id] ? role.id : '';
+  }
+  function profileFromCannibal(relation, roleId, index) {
+    var role = Cannibals && Cannibals.ROLES ? Cannibals.ROLES[roleId] : null;
+    if (!role) throw new Error('未知食人族角色：' + roleId);
+    var templateId = Cannibals.templateIdFor(roleId);
+    var seed = normalizeSeed(templateId + '|' + clip(relation && relation['姓名'] || '', 30));
+    var rng = rngFor(seed);
+    var attrs = { '智力': 3, '魅力': 3 };
+    ['力量', '敏捷', '韧性', '感知'].forEach(function(k) {
+      attrs[k] = rollTemplateRange(rng, (role.attributes && role.attributes[k]) || [1, 1]);
+    });
+    var skillBase = {};
+    DETAIL_SKILLS.forEach(function(k) {
+      if (role.skills && role.skills[k]) skillBase[k] = rollTemplateRange(rng, role.skills[k]);
+    });
+    var gear = role.equipment || {};
+    var weaponIds = Array.isArray(gear.weaponIds) && gear.weaponIds.length ? gear.weaponIds : ['flesh-cleaver--refitted-blade'];
+    var weaponId = weaponIds[rng.int(0, weaponIds.length - 1)];
+    var weapon = weaponName(weaponId);
+    var quality = gear.armorQuality || null;
+    var armors = [];
+    (gear.armors || []).forEach(function(baseId) {
+      var id = String(baseId);
+      if (quality) {
+        var grade = rng.next() < numeric(quality.upgradeChance, 0) ? (quality.upgrade || 'standard') : (quality.base || 'standard');
+        var graded = Data.getArmor(id + '--' + grade) || Data.getArmor(id);
+        if (graded) { armors.push(armorName(graded.id)); return; }
+      }
+      var plain = Data.getArmor(id);
+      if (plain) armors.push(armorName(plain.id));
+    });
+    var gender = relation && relation['性别'];
+    if (gender !== '男' && gender !== '女') {
+      if (role.gender === '男' || role.gender === '女') gender = role.gender;
+      else gender = rng.next() < numeric(role.femaleChance, 0.5) ? '女' : '男';
+    }
+    var bounty = null;
+    if (role.bounty) {
+      var chance = clamp(numeric(role.bounty.chance, 0), 0, 1);
+      var amount = Math.max(0, Math.round(numeric(role.bounty.amount, 0)));
+      if (rng.next() < chance && amount > 0) {
+        bounty = {
+          '派系': String(role.bounty.claimFaction || '联合城'), '金额': amount, '状态': 'active',
+          '来源': 'user-cannibal-data', '通缉派系': (role.bounty.factions || [role.bounty.claimFaction || '联合城']).slice()
+        };
+      }
+    }
+    var race = relation && Data.RACES[relation['种族']] ? relation['种族'] : role.race;
+    if (!Data.RACES[race]) race = '食人族';
+    var skills = completeSkills(skillBase, attrs, '', weaponId);
+    var relType = clip(relation && relation['关系类型'], 16) || role.label;
+    var def = {
+      id: 'npc-' + seed.toString(36), name: clip(relation && relation['姓名'], 30) || role.label, title: relType, race: race,
+      threat: role.threat, difficultyLabel: TIER_LABEL[role.threat], weapon: weapon, armors: armors,
+      attributes: attrs, skills: skills, ai: { aim: 'random', heavyChance: role.threat === 1 ? 0.12 : (role.threat === 2 ? 0.18 : 0.22) },
+      gender: gender, inventory: clone(role.inventory || {}), profileVersion: 2,
+      description: clip('食人族派系（' + role.label + '）。' + (role.description || ''), 240),
+      generated: false, generatedBy: 'relation-profile', relationIndex: index, generatorSeed: seed,
+      stationedTemplate: templateId, templateTitle: role.label, templateVersion: Cannibals.VERSION,
+      profileSource: 'user-cannibal-data'
+    };
+    if (bounty) def.bounty = bounty;
+    var check = validate(def);
+    if (!check.ok) throw new Error('食人族角色模板无效：' + check.errors.join('；'));
+    return def;
+  }
+
   function generate(options) {
     options = options || {};
     var seed = normalizeSeed(options.seed);
@@ -376,6 +467,8 @@
     if (Data.RACES[explicitRace]) return explicitRace;
     var text = String(relation && relation['姓名'] || '') + ' ' + String(relation && relation['描述'] || '');
     if (/骨人|骷髅|skeleton|MK[-\s]?\d/i.test(text)) return '骨人';
+    if (/干瘦食人族|食人族斯卡夫|scrawny\s*cannibal/i.test(text)) return '食人族斯卡夫';
+    if (/食人族|cannibal/i.test(text) && !/食人族猎手|食人族猎人|cannibal\s*hunters?/i.test(text)) return '食人族';
     if (/蜂巢|蜂族/.test(text)) return /王子/.test(text) ? '蜂巢族王子' : (/兵蜂/.test(text) ? '蜂巢族兵蜂' : '蜂巢族工蜂');
     if (/沙克/.test(text)) return '沙克族';
     if (/焦土/.test(text)) return '焦土之子';
@@ -459,6 +552,12 @@
       var surgeonDef = profileFromGuildSurgeon(relation, index);
       applyRelationVitals(surgeonDef, relation);
       return surgeonDef;
+    }
+    var cannibalRoleId = cannibalRoleOf(relation);
+    if (cannibalRoleId) {
+      var cannibalDef = profileFromCannibal(relation, cannibalRoleId, index);
+      applyRelationVitals(cannibalDef, relation);
+      return cannibalDef;
     }
     if (isHubBarBartender(relation)) {
       var canonical = profileFromHubBartender(relation, index); canonical.name = name || canonical.name;
@@ -568,6 +667,12 @@
         if (!keptSurgeon || !validate(keptSurgeon).ok || keptSurgeon.stationedTemplate !== GUILD_SURGEON_TEMPLATE) r['战斗档案'] = profileFromGuildSurgeon(r, i);
         if (r['战斗档案'] && r['战斗档案'].race) r['种族'] = r['战斗档案'].race;
       }
+      var cannibalRoleId = !hubBartender && !guildSurgeon ? cannibalRoleOf(r) : '';
+      if (cannibalRoleId) {
+        var keptCannibal = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
+        if (!keptCannibal || !validate(keptCannibal).ok || keptCannibal.stationedTemplate !== Cannibals.templateIdFor(cannibalRoleId)) r['战斗档案'] = profileFromCannibal(r, cannibalRoleId, i);
+        if (r['战斗档案'] && r['战斗档案'].race) r['种族'] = r['战斗档案'].race;
+      }
       var upgraded = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
       var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
@@ -649,5 +754,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), NPC_TEMPLATES: Templates.TEMPLATES, TIER_LABEL: TIER_LABEL, GUILD_SURGEON_TEMPLATE: GUILD_SURGEON_TEMPLATE, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, ensureRelationGender: ensureRelationGender, inferRelationGender: inferRelationGender, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, profileFromGuildSurgeon: profileFromGuildSurgeon, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, isHostileAnimalRelation: isHostileAnimalRelation, inferRelationRace: inferRelationRace };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), NPC_TEMPLATES: Templates.TEMPLATES, TIER_LABEL: TIER_LABEL, GUILD_SURGEON_TEMPLATE: GUILD_SURGEON_TEMPLATE, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, ensureRelationGender: ensureRelationGender, inferRelationGender: inferRelationGender, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, profileFromGuildSurgeon: profileFromGuildSurgeon, profileFromCannibal: profileFromCannibal, isCannibalRole: isCannibalRole, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, isHostileAnimalRelation: isHostileAnimalRelation, inferRelationRace: inferRelationRace };
 });

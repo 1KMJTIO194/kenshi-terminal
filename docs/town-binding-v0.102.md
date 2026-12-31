@@ -2,6 +2,8 @@
 
 > **v0.104 后续**：P0-1 剩余 A/B/C 已在本 schema 上接入——塔内常驻 NPC 用 `building`/`thieves-tower`；控制派系城镇额外并存的「忍者小偷酒吧小队」用 `town` 绑定；野外流浪刺客用 `wilderness` 绑定（`城镇动态.野外[regionId]` 记录每日 35% 判定）。详见 [thieves-npcs-v0.104.md](thieves-npcs-v0.104.md)。本文“A/B/C 留到下一轮/野外小队尚未生成”等句子保留 v0.102 当时口径。
 >
+> **v0.112 后续**：`KenshiTownDynamics` 升 `town-dynamics-0.6`：食人族控制地点改用食人族据点生成（不生成通用酒保/杂货店/守卫/居民/酒馆小队，食人族之都按本地原型编制生成食人族大巫×1、食人族领袖×4、食人族×6、干瘦食人族×4；其他食人族地点仅 `explicitPlaces` 显式开启时生成），`summary` 新增 `isCannibalPlace` / `cannibalStronghold`，见 [cannibals-v0.112.md](cannibals-v0.112.md)。
+>
 > 应用版本：v0.102
 > 关联资料：[town-taxonomy-model-v0.98.md](town-taxonomy-model-v0.98.md)、[npc-town-dynamics-v0.82.md](npc-town-dynamics-v0.82.md)、[town-faction-profiles-v0.93.md](town-faction-profiles-v0.93.md)、[thieves-guild-v0.100.md](thieves-guild-v0.100.md)
 

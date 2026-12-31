@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 166);
 assert.strictEqual(RB.filter(e => e.enabled).length, 145);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v19-tower-floor-access');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v20-cannibals');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -63,7 +63,7 @@ assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 175847, 'detailed rolebook text length after the v0.110 tower resident floor access update');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 176957, 'detailed rolebook text length after the v0.112 cannibals faction update');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -108,6 +108,15 @@ assert.ok(ninjaTower.content.includes('野外流浪刺客（已接入）') && ni
 assert.ok(barEntry.content.includes('小偷酒吧小队（已接入）') && barEntry.content.includes('不占用通用商人档案'), 'bar entry documents the extra thieves bar squad');
 assert.ok(!ninjaTower.content.includes('本地原型没有赃物标记') && !ninjaTower.content.includes('训练箱、暗杀训练假人、免费床位、绝对中立庇护所、守卫不入塔、隐秘整容医生等均属背景设定'), 'stale tower boundary text removed');
 assert.ok(ninjaTower.content.includes('原版/剧情背景（未接入本地结算）') && ninjaTower.content.includes('训练不按原版逐帧动作'));
+const cannibalFaction = byName('势力格局-食人族');
+assert.ok(cannibalFaction.content.includes('本地程序接入（v0.112，按用户提供的资料；行为未接入）'), 'cannibal faction entry documents the local data accession');
+assert.ok(cannibalFaction.content.includes('食人族（一般角色，红色颜料，6~25 人野外小队，出没 7 个区域）') && cannibalFaction.content.includes('干瘦食人族（黄绿色颜料，最弱小单位，无独立种族页，本地战斗/受击暂沿用食人族身体数据，属本地原型）'), 'cannibal faction entry documents both cannibal roles and the scrawny local prototype');
+assert.ok(cannibalFaction.content.includes('食人族领袖（只在食人族控制的城镇出现；50% 概率被联合城和圣国悬赏 10,000 开币）') && cannibalFaction.content.includes('大力士罐头人（“大力士罐头人（事件）”，被圣国/沙克王国/联合城悬赏 20,000 开币；事件未接入）') && cannibalFaction.content.includes('肉大人（位于第一村庄，被悬赏 30,000 开币）') && cannibalFaction.content.includes('食人族大巫（位于食人族之都，被悬赏 40,000 开币）'), 'cannibal faction entry documents the four special characters with reference bounties');
+assert.ok(cannibalFaction.content.includes('食人族之都（本地原型据点）：不再生成酒保、杂货店主、守卫、居民与酒馆小队；进入时按本地原型编制生成食人族大巫×1、食人族领袖×4') && cannibalFaction.content.includes('食人族×6、干瘦食人族×4（资料未给逐城人数'), 'cannibal faction entry documents the stronghold roster prototype');
+assert.ok(cannibalFaction.content.includes('未接入：食人族野外小队') && cannibalFaction.content.includes('绑架无意识的可食用角色（骨人不吃但仍攻击）') && cannibalFaction.content.includes('不定期杀死俘虏投入烹饪坑') && cannibalFaction.content.includes('大力士罐头人事件'), 'cannibal faction entry lists unimplemented behaviours');
+const cannibalPlain = byName('食人族平原');
+assert.ok(cannibalPlain.content.includes('本地程序接入（v0.112）：食人族之都按敌对派系据点生成本地原型驻留成员') && cannibalPlain.content.includes('食人族之村、第一村庄、疑惧实验室默认不自动生成'), 'cannibal plains entry documents the stronghold-only generation');
+assert.ok(cannibalPlain.content.includes('尖顶笼子×26~30、食人族储具、临时墙') && cannibalPlain.content.includes('绑架/囚笼/烹饪坑处决与大力士罐头人事件尚未接入'), 'cannibal plains entry records village buildings as data only');
 const botShop = byName('建筑-机器人技术车间');
 assert.ok(botShop.content.includes('骨人修理包、高级急救包、钢锯、铁板、高级夹板套件') && botShop.content.includes('偷窃所得物品会写入赃物标记，普通科技商人拒收带标记的物品') && !botShop.content.includes('没有赃物标记或来源检查'));
 assert.ok(!botShop.content.includes('通常为 25,000左右') && !botShop.content.includes('他会收购任何来源的赃物'));
@@ -172,7 +181,7 @@ assert.ok(!byName('假肢-经济型假肢') && !byName('审美叙事'), 'user re
 assert.ok(byName('物品-假肢') && byName('物品-假肢').enabled, 'remaining prosthetic item entry still present');
 assert.ok(!RB.some(e => /^MVU变量/.test(e.comment)), 'outdated rolecard technical MVU docs are excluded in favour of current schema rules');
 assert.ok(!JSON.stringify(RB).includes('信用点'), 'all credit strings replaced in bundled content and keys');
-assert.ok(RB.filter(e => JSON.stringify(e).includes('开币')).length === 29, 'local-program precedence note added to constant faction rules; 29 entries mention 开币 after the Thieves Guild tower update');
+assert.ok(RB.filter(e => JSON.stringify(e).includes('开币')).length === 30, 'local-program precedence note added to constant faction rules; 30 entries mention 开币 after the v0.112 cannibals update');
 assert.ok(RB.some(e => e.position === 'before_char') && RB.some(e => e.position === 'after_char'));
 assert.ok(index.indexOf('js/kenshi-lorebook-rolebook.js') > index.indexOf('js/kenshi-data.js') && index.indexOf('js/kenshi-lorebook-rolebook.js') < index.indexOf('js/app.js'));
 assert.ok(app.includes('this.entries = rolebook.length ? rolebook : core;') && app.includes("this.name = rolebook.length ? 'kenshi大陆 · 完整世界书（手改详细版）'") && !app.includes('core.concat(rolebook)'), 'default loads only the hand-edited detailed worldbook, with core only as fallback');

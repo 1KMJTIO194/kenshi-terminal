@@ -2754,7 +2754,11 @@ function syncLastAssistantSnapshot(state) {
     if (!view || !view.ok) return '';
     var bar = view.bar;
     var html = '<div class="panel-card town-dynamics-card"><div class="panel-title"><span>本地城镇动态 · 自动生成</span><span class="mvu-badge ok">本地原型 · 自动结算</span></div>';
-    html += '<div class="battle-stat-line">城镇 <b>' + esc(view.townName) + '</b> · 控制派系 <b>' + esc(view.controlFaction) + '</b> · 酒馆小队 <b>' + esc(bar ? bar.members.length + ' 人' : '未生成') + '</b> · 店铺 <b>' + esc(view.merchants.length) + '</b> · 本地守卫 <b>' + esc(view.guards.length) + '</b> · 本地居民 <b>' + esc(view.residents.length) + '</b></div>';
+    html += '<div class="battle-stat-line">城镇 <b>' + esc(view.townName) + '</b> · 控制派系 <b>' + esc(view.controlFaction) + '</b> · 酒馆小队 <b>' + esc(bar ? bar.members.length + ' 人' : '未生成') + '</b> · 店铺 <b>' + esc(view.merchants.length) + '</b> · 本地守卫 <b>' + esc(view.guards.length) + '</b> · 本地居民 <b>' + esc(view.residents.length) + '</b>' + (view.cannibalStronghold ? ' · 食人族据点 <b>' + esc(view.cannibalStronghold.members.length) + ' 人</b>' : '') + '</div>';
+    if (view.cannibalStronghold) {
+      html += '<div class="form-hint">食人族据点驻留成员（本地原型编制，资料未给逐城人数）：' + (view.cannibalStronghold.members.length ? view.cannibalStronghold.members.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') : '尚未生成') + '。</div>';
+      html += '<div class="form-hint">食人族之都为敌对派系据点：不生成酒保、杂货店主、守卫、居民与酒馆小队；驻留成员按本地原型编制生成（食人族大巫×1、食人族领袖×4、食人族×6、干瘦食人族×4，其中食人族大巫固定位于食人族之都）。食人族攻击所有遇到的人、绑架无意识的可食用角色、杀死俘虏并投入烹饪坑等行为与野外小队截至 v0.112 未接入。</div>';
+    }
     if (view.classification) {
       html += '<div class="form-hint">城镇分类：<b>' + esc(view.classification.label) + '</b>' + (view.classification.provisional ? '（按地图类型暂定映射）' : '') + ' · 城镇覆盖：<b>' + (view.coverageStatus === 'not-captured' ? '未采集' : esc(view.coverageStatus)) + '</b>（当前世界快照与城镇档案未收录逐城覆盖值）。</div>';
     }
@@ -2779,7 +2783,7 @@ function syncLastAssistantSnapshot(state) {
       if (view.merchants.length) html += '<div class="form-hint">当前可交易店铺：' + view.merchants.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') + '。</div>';
       if (view.events.length) html += '<div class="form-hint">最近城镇动态：' + view.events.slice(-3).map(esc).join('；') + '。</div>';
     } else {
-      html += '<div class="form-hint">尚未生成本地常驻居民、守卫、商铺和酒馆小队；进入城镇会自动生成。</div>';
+      html += '<div class="form-hint">' + (view.isCannibalPlace ? '尚未生成本地食人族据点驻留成员；进入该地点会自动生成。' : '尚未生成本地常驻居民、守卫、商铺和酒馆小队；进入城镇会自动生成。') + '</div>';
     }
     if (view.isUnitedCities) {
       if (view.claimables.length) {
@@ -2792,7 +2796,7 @@ function syncLastAssistantSnapshot(state) {
       html += '<div class="form-hint">联合城悬赏只能在联合城控制的城镇移交（例如恒城、巴克镇等）；本地原型省略押送流程。</div>';
     }
     html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.syncTown()" title="本地原型：重新生成当前城镇的酒馆小队，并让本地队伍按日周期采购一次；不推进游戏时间">推进本地酒馆动态</button></div>';
-    html += '<div class="form-hint">本地自动生成仅覆盖主要城镇（地图 type=2，暂定分类）与枢纽城/叛军基地/中继站；次要前哨/巢穴默认不生成，需显式开启。城镇居民小队绑定建筑（酒保→酒吧、杂货店主→杂货店、守卫→城镇守备、居民→小型住宅，后两类中的杂货店/守备是逻辑建筑、不可进入），酒吧小队绑定城镇整体、每日刷新一次（本地原型），离开城镇不会移除已生成小队；常驻居民/守卫不随机刷新。控制派系属于忍者小偷酒吧小队控制派系名单（死猫村、帝国平民、沙克王国、科技猎手、圣国、联合城；当前世界快照实际为沙克王国、联合城、圣国、科技猎手）的城镇会额外生成一支并存的「忍者小偷酒吧小队」（小偷/小偷销赃犯/忍者，绑定城镇整体、每日刷新）；进入盗贼塔时另生成塔内常驻 NPC，野外流浪刺客按区域每日 35% 概率本地原型触发。采购使用队伍共享资金并真实扣减本地商人库存；居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。逐城镇覆盖数据未采集；原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。</div></div>';
+    html += '<div class="form-hint">本地自动生成仅覆盖主要城镇（地图 type=2，暂定分类）与枢纽城/叛军基地/中继站；次要前哨/巢穴默认不生成，需显式开启。城镇居民小队绑定建筑（酒保→酒吧、杂货店主→杂货店、守卫→城镇守备、居民→小型住宅，后两类中的杂货店/守备是逻辑建筑、不可进入），酒吧小队绑定城镇整体、每日刷新一次（本地原型），离开城镇不会移除已生成小队；常驻居民/守卫不随机刷新。控制派系属于忍者小偷酒吧小队控制派系名单（死猫村、帝国平民、沙克王国、科技猎手、圣国、联合城；当前世界快照实际为沙克王国、联合城、圣国、科技猎手）的城镇会额外生成一支并存的「忍者小偷酒吧小队」（小偷/小偷销赃犯/忍者，绑定城镇整体、每日刷新）；进入盗贼塔时另生成塔内常驻 NPC，野外流浪刺客按区域每日 35% 概率本地原型触发。采购使用队伍共享资金并真实扣减本地商人库存；居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。逐城镇覆盖数据未采集；原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。食人族控制的食人族之都按敌对派系据点生成本地原型驻留成员（不生成酒保/杂货店/守卫/居民/酒馆小队，v0.112）；食人族之村、第一村庄、疑惧实验室等次要地点默认不自动生成（仅显式开启时按本地原型编制生成），食人族野外小队（食人族 6~25 人、干瘦食人族）与绑架/囚笼/烹饪坑行为未接入。</div></div>';
     return html;
   }
 
@@ -3033,7 +3037,8 @@ function syncLastAssistantSnapshot(state) {
       var bounty = r['悬赏'] && typeof r['悬赏'] === 'object' ? r['悬赏'] : null;
       var bountyText = '';
       if (bounty) {
-        if (bounty['状态'] === 'active') bountyText = esc(String(bounty['派系'] || '联合城')) + ' ' + esc(bounty['金额'] || 0) + ' 开币（有效；活捉全额 / 尸体半额）';
+        var wantedList = Array.isArray(bounty['通缉派系']) && bounty['通缉派系'].length ? ' · 通缉派系：' + bounty['通缉派系'].join('、') : '';
+        if (bounty['状态'] === 'active') bountyText = esc(String(bounty['派系'] || '联合城')) + ' ' + esc(bounty['金额'] || 0) + ' 开币（有效；活捉全额 / 尸体半额）' + esc(wantedList);
         else if (bounty['状态'] === 'claimed') bountyText = '已领取 ' + esc(bounty['领取金额'] || 0) + ' 开币（' + esc(bounty['领取方式'] || '已移交') + '）';
         else bountyText = esc(bounty['状态'] || '未知状态');
       }

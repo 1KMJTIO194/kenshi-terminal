@@ -12,11 +12,11 @@
    It is read-only: WorldData and save state are never modified.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-town-taxonomy.js'));
-  else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves, root.KenshiTownTaxonomy);
-})(typeof self !== 'undefined' ? self : this, function(World, Shinobi, Taxonomy) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-cannibals.js'));
+  else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves, root.KenshiTownTaxonomy, root.KenshiCannibals);
+})(typeof self !== 'undefined' ? self : this, function(World, Shinobi, Taxonomy, Cannibals) {
   'use strict';
-  var VERSION = 'town-profiles-0.1';
+  var VERSION = 'town-profiles-0.2';
 
   function clean(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
@@ -65,6 +65,13 @@
   };
   if (Shinobi && typeof Shinobi.factionProfile === 'function') {
     FACTIONS[Shinobi.FACTION.name] = Shinobi.factionProfile();
+  }
+  // v0.112: Cannibals (食人族) faction profile from user-provided data (KenshiCannibals).
+  // Hostile faction: no bar / shop / residence buildings; 食人族之都 is generated as a
+  // cannibal stronghold by KenshiTownDynamics (local-prototype roster), other cannibal
+  // places stay data-only unless explicitly enabled.
+  if (Cannibals && typeof Cannibals.factionProfile === 'function') {
+    FACTIONS[Cannibals.FACTION.name] = Cannibals.factionProfile();
   }
 
   // Town profiles keyed by WorldData place.name.zh. Town data overrides faction data.

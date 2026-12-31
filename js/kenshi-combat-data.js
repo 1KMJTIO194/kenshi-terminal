@@ -385,11 +385,19 @@
     "worn-out-shorts": {"slug":"worn-out-shorts","title":"Worn-out Shorts","slot":"下半身","kind":"clothing","categoryText":"\"Armour\",\"Legwear\",\"Clothing\"","revision":"94114","source":"online-wiki","sourceTitle":"Worn-out Shorts","sourceFile":"worn-out-shorts.md","material":"Cloth","id":"worn-out-shorts","name":"Worn-out Shorts","baseName":"Worn-out Shorts","grade":"—","gradeIndex":null,"gradeLevel":null,"quality":"无品级","resist":{"cut":0,"blunt":0,"pierce":0},"coverage":{},"cutEfficiency":null,"weight":2,"value":40,"fistInjuryMult":1,"fistProtection":0}
   };;
   Object.assign(DATA.armors, ARMOR_EXPANSION);
-  DATA.version = 'combat-prototype-0.3-online-armor-speed';
+  DATA.version = 'combat-prototype-0.4-cannibal-race';
   DATA.source.armorPages = 128;
   DATA.source.armorRecords = Object.keys(DATA.armors).length;
   DATA.source.expandedArmorPages = 81;
   DATA.source.expansionNote = '2026-12-30: added all remaining Armour-category pages from the same pinned wiki commit; melee weapons unchanged';
+  // v0.112: user-provided Cannibals (食人族) race tables. Same non-playable local schema as the
+  // seven playable races; not added to KENSHI_PLAYABLE_RACES / character creation. 食人族斯卡夫
+  // (Scrawny Cannibal) has no standalone race page in the reference, so its body values reuse
+  // the 食人族 row as a documented LOCAL PROTOTYPE. Hit weights: 头部 80 / 胸部(躯干) 140 /
+  // 腹部 140 / 右臂 40 / 左臂 80 / 右腿 80 / 左腿 80; every part has 100 HP.
+  DATA.source.cannibalRaces = { entry: 'user-provided 食人族（种族）page (2027-01-01)', added: ['食人族', '食人族斯卡夫'], playable: false, scrawnyNote: '干瘦食人族无独立种族页：身体数据沿用食人族（本地原型）' };
+  DATA.races['食人族'] = { name: '食人族', limbOrder: ['头部', '躯干', '腹部', '左臂', '右臂', '左腿', '右腿'], limbHp: [100, 100, 100, 100, 100, 100, 100], weights: [80, 140, 140, 80, 40, 80, 80], hitWeights: { '头部': 80, '躯干': 140, '腹部': 140, '左臂': 80, '右臂': 40, '左腿': 80, '右腿': 80 } };
+  DATA.races['食人族斯卡夫'] = { name: '食人族斯卡夫', limbOrder: ['头部', '躯干', '腹部', '左臂', '右臂', '左腿', '右腿'], limbHp: [100, 100, 100, 100, 100, 100, 100], weights: [80, 140, 140, 80, 40, 80, 80], hitWeights: { '头部': 80, '躯干': 140, '腹部': 140, '左臂': 80, '右臂': 40, '左腿': 80, '右腿': 80 }, localPrototype: true, bodyFrom: '食人族' };
 
   // Extracted from the pinned wiki's armor grade tables ("Combat speed effect").
   // Headgear is forced to 1; records without a speed modifier remain 1. All 613 records get a numeric field.

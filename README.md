@@ -26,10 +26,11 @@
 - **行会整形师 · 免费整形与改名（v0.106）**：整形外科医生行会（Guild Plastic Surgeon）是待在盗贼塔内的忍者小偷角色；进入塔内生成并绑定 `thieves-tower`，资料数值与装备已按用户提供数据录入本地 `战斗档案`。与忍者小偷结盟（入会）后可在塔内向他免费整形、改变性别与改名；改造范围仅限外貌（`角色详情.当前外貌`）与性别（`角色信息.性别`），改名另计（`角色信息.姓名`），不改种族、年龄、属性与物品；本地原型不扣开币、不推进时间。详见 [行会整形师服务](docs/surgeon-service-v0.106.md)。
 - **盗贼塔楼层 · 家具绑定与楼层切换（v0.108）**：盗贼塔 4 层改为可切换楼层（第一层桌凳、第二层暗杀人形模型×1/训练模型×2/锁匠训练盒×2、第三层床×3、顶楼露营床×6）；入会与忍者商人商店在第一层、训练设施与行会整形师在第二层、床在第三层、露营床在顶楼，不在对应楼层不能使用该层服务。驻塔 NPC 绑定楼层/家具与站位（头头/商人一层桌旁、整形师二层训练区旁、小偷轮换桌凳/床铺/露营床、警卫各层楼梯口），面板只显示当前楼层人物与设施；模糊数量（桌子×2、凳子×4、露营床×6）与人物楼层分配均为本地原型，旧档已有驻塔人物时自动补齐楼层字段（不新增人物）。详见 [塔内楼层与家具绑定](docs/tower-floors-v0.108.md)。
 - **塔内人物楼层互动门槛与人物列表（v0.110）**：楼层/家具绑定延伸到地点页通用人物列表与 NPC 互动——只有进入盗贼塔且位于驻塔人物所在楼层时，才能与塔内人物交谈、观察、询问去向、偷窃、暗杀或攻击；「当前位置 NPC」只列出当前楼层的塔内人物，并在人物卡显示楼层/家具/站位（标注本地原型），其他楼层的塔内人物归入「已知行踪」并标注楼层；塔外或其他楼层互动会被本地拦截。详见 [塔内人物楼层互动](docs/tower-floor-access-v0.110.md)。
+- **食人族派系资料与食人族之都据点（v0.112）**：新建 `KenshiCannibals` 数据模块，按用户提供的 Wiki 资料录入食人族派系（关系默认 -100、行为与区域/据点/村庄建筑）、食人族与「食人族斯卡夫」两个种族、食人族/干瘦食人族/食人族领袖/大力士罐头人/肉大人/食人族大巫 6 个角色的属性范围、武器（血肉砍刀/铁棍/月刃刀/长砍刀，古人三档或未知低档）、护甲（锡罐/神圣胸甲 [标准] 5% [高]）与悬赏（10,000/20,000/30,000/40,000）。两个种族加入战斗种族表（受击权重与部位生命），6 个角色加入 NPC 角色层并直接按资料生成 `user-cannibal-data` 战斗档案；食人族派系档案不开放通用建筑。**食人族之都改为食人族据点**：进入时按本地原型编制生成食人族大巫×1、食人族领袖×4、食人族×6、干瘦食人族×4，不再生成酒保/杂货店/守卫/居民/酒馆小队；食人族之村、第一村庄、疑惧实验室默认不生成（仅显式开启时按本地原型编制生成）。攻击路人、绑架/囚笼/烹饪坑、野外小队与大力士罐头人事件尚未接入。详见 [食人族派系资料接入](docs/cannibals-v0.112.md)。
 - **AI 叙事与提示词**：SillyTavern 风格预设与世界书（分块启停、排序、导入导出）；可信世界场景包；MVU 状态指令、更新补全、剧情总结与玩家称谓处理。
 - **存档与隐私**：IndexedDB 本地存档与导入/导出；API Key 只保存在浏览器，不随仓库上传。
 
-**详细开发记录**：近期版本与阶段记录（含城镇分类模型、v0.81–v0.96 战斗原型补充、试玩统计、阶段 2A–4Q）已收拢到 [开发阶段与补充记录](docs/development-stages.md)。世界地图来源与许可见 [third-party-kenshi-map-notice.md](docs/third-party-kenshi-map-notice.md)；城镇/派系与盗贼塔数据见 [town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)；城镇分类与小队绑定见 [town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)、[town-binding-v0.102.md](docs/town-binding-v0.102.md)；忍者小偷 NPC 接入见 [thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)；行会整形师服务见 [surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)；盗贼塔楼层/家具绑定与楼层切换见 [tower-floors-v0.108.md](docs/tower-floors-v0.108.md)；塔内人物楼层互动门槛与人物列表见 [tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)；血条显示修复见 [restore-cut-segments-v0.96.md](docs/restore-cut-segments-v0.96.md)。
+**详细开发记录**：近期版本与阶段记录（含城镇分类模型、v0.81–v0.96 战斗原型补充、试玩统计、阶段 2A–4Q）已收拢到 [开发阶段与补充记录](docs/development-stages.md)。世界地图来源与许可见 [third-party-kenshi-map-notice.md](docs/third-party-kenshi-map-notice.md)；城镇/派系与盗贼塔数据见 [town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)；城镇分类与小队绑定见 [town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)、[town-binding-v0.102.md](docs/town-binding-v0.102.md)；忍者小偷 NPC 接入见 [thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)；行会整形师服务见 [surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)；盗贼塔楼层/家具绑定与楼层切换见 [tower-floors-v0.108.md](docs/tower-floors-v0.108.md)；塔内人物楼层互动门槛与人物列表见 [tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)；食人族派系资料与食人族之都据点见 [cannibals-v0.112.md](docs/cannibals-v0.112.md)；血条显示修复见 [restore-cut-segments-v0.96.md](docs/restore-cut-segments-v0.96.md)。
 
 ## 使用前配置
 
@@ -122,7 +123,7 @@ foreach ($f in $tests) {
 "tests=$($tests.Count) failed=$failed"
 ```
 
-当前共 **84 套**测试，覆盖 MVU、开局与预设、世界地图/地点、战斗/NPC/同伴、技能与经验、商人/城镇/派系档案、城镇分类与动态小队绑定/迁移、盗贼塔会员/训练/商店与赃物标记、忍者小偷塔内/酒吧/野外 NPC、行会整形师免费整形/改名、盗贼塔楼层/家具绑定、各服务楼层门槛与塔内人物同层互动门槛、伤势/医疗、建筑面板等。各阶段验证与测试来源见 [开发阶段与补充记录](docs/development-stages.md) 和 [分阶段验证报告](docs/verification-report.md)。
+当前共 **86 套**测试，覆盖 MVU、开局与预设、世界地图/地点、战斗/NPC/同伴、技能与经验、商人/城镇/派系档案、城镇分类与动态小队绑定/迁移、盗贼塔会员/训练/商店与赃物标记、忍者小偷塔内/酒吧/野外 NPC、行会整形师免费整形/改名、盗贼塔楼层/家具绑定、各服务楼层门槛与塔内人物同层互动门槛、食人族派系资料/种族/角色战斗档案与食人族之都据点、伤势/医疗、建筑面板等。各阶段验证与测试来源见 [开发阶段与补充记录](docs/development-stages.md) 和 [分阶段验证报告](docs/verification-report.md)。
 
 ## 项目结构
 
@@ -138,7 +139,7 @@ kenshi-terminal/
 │   ├── kenshi-combat-data.js # 在线 Wiki 快照归一化：武器、护甲、种族受击权重、预设对手
 │   ├── kenshi-locale.js    # 阶段 3H：32类武器/15档品级/48类护甲的中文显示名与反查
 │   ├── kenshi-combat.js     # 1v1 回合制纯函数引擎与结算写回
-│   ├── kenshi-combat-npc.js # 阶段 2A：本地程序化 NPC 挑战者生成器（数据校验）
+│   ├── kenshi-combat-npc.js # 阶段 2A：本地程序化 NPC 挑战者生成器（数据校验）；v0.112：食人族 6 角色直接按 KenshiCannibals 生成战斗档案
 │   ├── kenshi-combat-npc-ai.js # 阶段 2B：AI 剧情 NPC 的提示词、解析与本地数值桥接
 │   ├── kenshi-world-data.js # 在线地图快照：261 地点 / 70 区域 / 派系查询（只读）
 │   ├── kenshi-world-context.js # 给剧情 Prompt 的当前场景短卡（省 token）
@@ -148,6 +149,7 @@ kenshi-terminal/
 │   ├── kenshi-items.js      # 物品重量/价值元数据（装备库 + 在线 Wiki 物品页）
 │   ├── kenshi-limbs.js      # 20 型号×6品质=120条机械假肢（角色卡）、槽位状态与有效修正
 │   ├── kenshi-backpacks.js  # 14种背包属性表（空间/堆叠/重量/价值/清除/攻防/速度/潜行/躲闪）
+│   ├── kenshi-cannibals.js  # v0.112：食人族（Cannibals）派系/种族/6 角色/村庄建筑/据点编制资料（只读数据）
 │   ├── kenshi-thieves-guild.js # v0.100：盗贼塔会员/免费床/训练设施/忍者商人 50% 商店/赃物规则；v0.106：行会整形师免费整形、改性别与改名；v0.108：楼层切换与各服务楼层门槛；v0.110：塔内人物同层互动门槛 residentAccess
 │   └── app.js               # 页面控制、状态、提示词装配、AI 请求与存档
 ├── tests/                   # Node 测试

@@ -70,7 +70,7 @@ assert.deepStrictEqual(S.service.scope, ['外貌', '性别']);
 assert.deepStrictEqual(S.service.also, ['改名']);
 assert.strictEqual(R.getType('行会整形师').id, 'surgeon_guild');
 assert.strictEqual(R.getType('Guild Plastic Surgeon').id, 'surgeon_guild');
-assert.strictEqual(R.VERSION, 'npc-roles-0.4');
+assert.strictEqual(R.VERSION, 'npc-roles-0.5');
 assert.strictEqual(R.getType('surgeon_guild').merchantType, undefined);
 
 // 2. Tower generation gives the surgeon the canonical profile from SURGEON.

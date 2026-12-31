@@ -13,11 +13,11 @@
    and unambiguous occupational words; ambiguous humans become 'other' (no trade).
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-npc-templates.js'));
-  else root.KenshiNpcRoles = factory(root.KenshiNpcTemplates);
-})(typeof self !== 'undefined' ? self : this, function(Templates) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-npc-templates.js'), require('./kenshi-cannibals.js'));
+  else root.KenshiNpcRoles = factory(root.KenshiNpcTemplates, root.KenshiCannibals);
+})(typeof self !== 'undefined' ? self : this, function(Templates, Cannibals) {
   'use strict';
-  var VERSION = 'npc-roles-0.4';
+  var VERSION = 'npc-roles-0.5';
   var TYPES = {};
   function add(def) { TYPES[def.id] = def; return def; }
 
@@ -54,6 +54,15 @@
   add({ id: 'fence', label: '小偷销赃犯', category: 'civilian', aliases: ['小偷销赃犯','销赃犯','酒吧销赃犯','thief fence'] });
   add({ id: 'ninja', label: '忍者', category: 'combat', aliases: ['忍者'] });
   add({ id: 'wandering_assassin', label: '流浪刺客', category: 'combat', aliases: ['流浪刺客','流浪忍者','wandering assassin'] });
+
+  // ——— Cannibals faction identities (v0.112, user-provided data in KenshiCannibals).
+  // These ids are NOT in KenshiNpcTemplates; their combat profiles are built directly from
+  // KenshiCannibals.ROLES by KenshiCombatNpc.profileFromCannibal. Longest-alias-first matching
+  // keeps 食人族猎手/食人族猎人 (cannibal_hunter templates) distinct from 食人族/干瘦食人族/食人族领袖/食人族大巫.
+  if (Cannibals && Cannibals.ROLES) Object.keys(Cannibals.ROLES).forEach(function(id) {
+    var r = Cannibals.ROLES[id];
+    add({ id: id, label: r.label, category: 'combat', combatRoleId: id, defaultFaction: r.faction || '食人族', aliases: (r.aliases || []).slice() });
+  });
 
   // ——— Combat unit templates use the exact same ids as KenshiNpcTemplates. ———
   var COMBAT_FACTION = { cannibal_hunter:'食人族猎手', cannibal_hunter_captain:'食人族猎手', hungry_bandit:'饥饿土匪', hungry_bandit_leader:'饥饿土匪', dust_bandit:'沙尘土匪', slave_hunter:'奴隶猎人', empire_recruit:'联合城', droneguard:'南部蜂巢', drifter:'科技猎手', bar_bounty_hunter:'漂流者' };

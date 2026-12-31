@@ -103,7 +103,7 @@ const unarmedShort = C.speedTempoFor(unit({ attack: 1, martial: 50, strength: 20
 close(unarmedShort.requiredStrength, 40); close(unarmedShort.strengthShortfall, 20); close(unarmedShort.strengthSpeedFactor, 1); close(unarmedShort.speedBase, 0.5);
 
 // Armor speed data, armor-product use, and backpack x armor multiplication.
-assert.strictEqual(D.VERSION, 'combat-prototype-0.3-online-armor-speed');
+assert.strictEqual(D.VERSION, 'combat-prototype-0.4-cannibal-race');
 const armorRecords = Object.values(D.ARMORS);
 assert.strictEqual(armorRecords.length, 613);
 assert.strictEqual(armorRecords.filter(a => typeof a.combatSpeed === 'number' && Number.isFinite(a.combatSpeed) && a.combatSpeed > 0).length, 613, 'every armor record exposes a numeric combatSpeed');

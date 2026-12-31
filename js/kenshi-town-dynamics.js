@@ -11,6 +11,13 @@
    v0.108 (floor/furniture binding, additive fields): every tower resident is bound to a floor and
    a furniture item/spot using the LOCAL PROTOTYPE placement table in KenshiShinobiThieves
    (TOWER_PLACEMENT); old saves without floor fields are back-filled in place (no new NPCs).
+   v0.112 (Cannibals faction, user-confirmed scope): places controlled by 食人族 use
+   KenshiCannibals (faction profile sets no generic buildings); 食人族之都 is generated as a
+   cannibal stronghold with the LOCAL PROTOTYPE roster from KenshiCannibals.TOWN_ROSTERS
+   (食人族大巫×1 fixed, 食人族领袖×4, 食人族×6, 干瘦食人族×4) instead of a bartender /
+   shopkeeper / guards / residents / bar squad. Other cannibal places (食人族之村, 第一村庄,
+   疑惧实验室) are only generated when explicitly listed in options.explicitPlaces. Wild
+   cannibal squads, kidnapping/cages/cooking pits and 大力士罐头人 event are NOT implemented.
    Source anchors:
    - User worldbook 分类:城镇: broad town definition, building-bound resident squads,
      roaming bar squads bound to the whole town, per-town coverage (not captured yet).
@@ -23,11 +30,11 @@
      Drifters. This module maps that to a local 3-4 member roster.
    These are local prototypes, not an exact FCS world simulation. */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-combat-npc.js'), require('./kenshi-merchants.js'), require('./kenshi-npc-roles.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-town-profiles.js'), require('./kenshi-shinobi-thieves.js'));
-  else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles, root.KenshiShinobiThieves);
-})(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles, Shinobi) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-combat-npc.js'), require('./kenshi-merchants.js'), require('./kenshi-npc-roles.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-town-profiles.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-cannibals.js'));
+  else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles, root.KenshiShinobiThieves, root.KenshiCannibals);
+})(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles, Shinobi, Cannibals) {
   'use strict';
-  var VERSION = 'town-dynamics-0.5';
+  var VERSION = 'town-dynamics-0.6';
   var SCHEMA_VERSION = 2;
   var STATE_KEY = '城镇动态';
   var SPECIAL_BAR_TOWNS = ['枢纽城', '叛军基地', '中继站'];
@@ -68,6 +75,12 @@
   var TOWER_ROLE_IDS = { '小偷头头': 'thieves_leader', '小偷': 'thief', '忍者警卫': 'ninja_guard', '忍者商人': 'shinobi_trader', '整形外科医生行会': 'surgeon_guild' };
   var THIEVES_BAR_ROLE_IDS = { '小偷': 'thief', '小偷销赃犯': 'fence', '忍者': 'ninja' };
   var WILD_ROLE_IDS = { '流浪刺客': 'wandering_assassin' };
+  // v0.112: Cannibals (食人族) stronghold — user-confirmed: 食人族之都 becomes a cannibal
+  // stronghold instead of a generic major town; other cannibal places stay data-only unless
+  // explicitly enabled. Roster, stats and gear come from js/kenshi-cannibals.js.
+  var CANNIBAL_FACTION = '食人族';
+  var CANNIBAL_STRONGHOLD_PLACE = '食人族之都';
+  var CANNIBAL_SQUAD_KIND = 'cannibal';
   var TOWER_RESIDENT_TEXT = {
     '小偷头头': { description: '盗贼塔的小偷头头，负责办理入会；不歧视种族、性别或技能。', thought: '打量着塔门进来的陌生人，盘算对方值不值得拉拢。' },
     '小偷': { description: '盗贼塔里听候差遣的小偷。', thought: '靠着墙，目光扫过门口。' },
@@ -98,7 +111,10 @@
     '蜂巢族王子': ['卡伊', '缇克', '希克', '莫尔'],
     '蜂巢族兵蜂': ['喀', '里克', '萨恩', '图克'],
     '蜂巢族工蜂': ['缇', '莫', '乌', '吉'],
-    '骨人': ['MK-7', '旧哨-12', '灰钟-3', '残灯-9', '铁经-4', '锈骨-8']
+    '骨人': ['MK-7', '旧哨-12', '灰钟-3', '残灯-9', '铁经-4', '锈骨-8'],
+    // v0.112: local-prototype cannibal given names (the reference lists no personal names).
+    '食人族': ['阿砾', '布洛', '嘎尔', '杜姆', '卡恩', '莫格', '图坎', '萨鲁'],
+    '食人族斯卡夫': ['小嘎', '瘦布', '细莫', '弯背', '黄涂']
   };
   var RACE_WEIGHTS = {
     '圣国': [['绿原之子', 80], ['焦土之子', 20]],
@@ -185,10 +201,20 @@
     if (Array.isArray(options.explicitPlaces)) explicit = explicit.concat(options.explicitPlaces);
     return { auto: auto, explicit: explicit };
   }
+  function isCannibalPlace(place) {
+    return !!(Cannibals && Cannibals.isCannibalPlace && Cannibals.isCannibalPlace(place));
+  }
+  function isCannibalStronghold(place) {
+    return isCannibalPlace(place) && place && place.name && place.name.zh === CANNIBAL_STRONGHOLD_PLACE;
+  }
   function isSupportedTown(place, options) {
     if (!place) return false;
     var cfg = generationOptions(options);
     if (cfg.explicit.indexOf(place.name && place.name.zh) !== -1) return true;
+    // v0.112: cannibal places never fall into the generic major-town / minor-outpost rules.
+    // Only 食人族之都 auto-generates (as a cannibal stronghold); other cannibal places are
+    // generated only when explicitly named in options.explicitPlaces (handled above).
+    if (isCannibalPlace(place)) return isCannibalStronghold(place);
     var tax = taxonomyOf(place);
     var sub = tax && tax.subcategory ? tax.subcategory.id : (place.type === 2 ? 'major-town' : '');
     return !!sub && cfg.auto.indexOf(sub) !== -1;
@@ -422,6 +448,12 @@
     used[name] = true;
     return name;
   }
+  function fixedGeneratedName(fixed, used) {
+    var base = clean(fixed), name = base, suffix = 2;
+    while (used[name]) { name = base + '-' + suffix; suffix += 1; }
+    used[name] = true;
+    return name;
+  }
   function inventoryFromMap(map) {
     return Object.keys(map || {}).map(function(name) { var qty = Math.max(0, Math.floor(num(map[name], 0))); return qty > 0 ? name + ':' + qty : ''; }).filter(Boolean);
   }
@@ -445,7 +477,7 @@
   function buildBaseRelation(state, place, spec, ctx) {
     var template = templateFor(spec.roleId);
     var race = spec.race || raceForRole(spec.roleId, place, ctx.rng);
-    var name = generatedName(race, ctx.rng, ctx.used);
+    var name = spec.fixedName ? fixedGeneratedName(spec.fixedName, ctx.used) : generatedName(race, ctx.rng, ctx.used);
     var rel = {
       '姓名': name, '关系类型': spec.relationType || '酒客', '好感度': spec.favor === undefined ? 0 : spec.favor,
       '描述': spec.description || ('本地城镇生成的' + roleLabelOf(spec.roleId) + '。'),
@@ -463,7 +495,7 @@
     if (template) rel['NPC原型'] = spec.roleId;
     if (template) rel['物品栏'] = inventoryFromMap(template.inventory || {});
     else {
-      rel['性别'] = ctx.rng.next() < 0.5 ? '女' : '男';
+      rel['性别'] = spec.gender === '男' || spec.gender === '女' ? spec.gender : (ctx.rng.next() < 0.5 ? '女' : '男');
       rel['物品栏'] = Array.isArray(spec.inventory) ? spec.inventory.slice() : [];
     }
     rel['本地生成'] = {
@@ -502,6 +534,51 @@
     return used;
   }
 
+  // v0.112: Cannibals stronghold (食人族之都 and any explicitly enabled cannibal place).
+  // Roster comes from KenshiCannibals.townRoster (LOCAL PROTOTYPE counts: the reference gives
+  // 食人族大巫 at 食人族之都 and 肉大人 at 第一村庄 but no per-town resident numbers). No
+  // bartender, shopkeeper, guard, resident or bar squad is generated for cannibal places.
+  function generateCannibalStronghold(state, place, cycle, dyn, events, rng, used, townRec) {
+    var roster = Cannibals && typeof Cannibals.townRoster === 'function' ? Cannibals.townRoster(place.name.zh) : [];
+    var members = [], created = [];
+    var squadId = CANNIBAL_SQUAD_KIND + ':' + place.id + ':static';
+    var ctx = { rng: rng, used: used, cycle: cycle, ordinal: 'static', kind: CANNIBAL_SQUAD_KIND, squadId: squadId, refreshable: false, place: place, index: 0, binding: { type: 'town', target: place.id, label: place.name.zh } };
+    roster.forEach(function(spec) {
+      var role = Cannibals.ROLES && Cannibals.ROLES[spec.roleId];
+      if (!role) return;
+      var count = Math.max(1, Math.floor(num(spec.count, 1)));
+      var made = 0;
+      for (var i = 0; i < count; i++) {
+        var rel = appendRelation(state, {
+          roleId: spec.roleId, relationType: role.label, favor: -100, faction: CANNIBAL_FACTION,
+          race: role.race, gender: role.gender || '', fixedName: spec.fixedName && i === 0 ? spec.fixedName : '',
+          description: '食人族据点生成的' + role.label + '（本地原型编制，资料未给逐城人数）。' + role.description,
+          thought: role.thought, inventory: inventoryFromMap(role.inventory || {}), source: '本地食人族据点生成'
+        }, ctx);
+        members.push(rel); made += 1;
+      }
+      if (made) created.push(role.label + '×' + made);
+    });
+    if (!members.length) return false;
+    dyn['小队'][squadId] = {
+      '编号': squadId, '种类': CANNIBAL_SQUAD_KIND, '名称': place.name.zh + '食人族据点', '城镇': place.id, '城镇名': place.name.zh,
+      '派系': CANNIBAL_FACTION,
+      '成员': members.map(function(m) { return m['本地生成']['编号']; }),
+      '成员名称': members.map(function(m) { return m['姓名']; }),
+      '资金': 0, '初始资金': 0, '上次购物周期': null, '购物次数': 0, '购物记录': [], '创建周期': cycle,
+      '绑定类型': 'town', '绑定对象': place.id, '绑定对象名称': place.name.zh, '绑定建筑': null,
+      '漫游': false, '随城镇刷新': false, '区域卸载保留': true,
+      '本地原型': true, '刷新语义': '常驻据点，不每日刷新（本地原型）'
+    };
+    townRec['常驻小队'].push(squadId);
+    townRec['食人族据点'] = {
+      '编号': squadId, '本地原型': true,
+      '编制': roster.map(function(spec) { var role = Cannibals.ROLES[spec.roleId]; return { roleId: spec.roleId, label: role ? role.label : spec.roleId, count: spec.count, basis: spec.basis || '' }; })
+    };
+    addEvent(dyn, place.name.zh + '：生成食人族据点驻留成员（本地原型编制）' + created.join('、') + '。');
+    return true;
+  }
+
   function generateBaseTown(state, place, cycle, dyn, events) {
     var relations = state['人际关系'] = Array.isArray(state['人际关系']) ? state['人际关系'] : [];
     var rng = rngFor(hash('town|' + place.id + '|' + place.name.zh));
@@ -512,6 +589,8 @@
       '分类': townClassification(place), '覆盖': null, '覆盖状态': 'not-captured', '模型版本': SCHEMA_VERSION
     };
     dyn['城镇'][place.id] = townRec;
+    // v0.112: cannibal-controlled places use the cannibal stronghold roster only.
+    if (isCannibalPlace(place)) return generateCannibalStronghold(state, place, cycle, dyn, events, rng, used, townRec);
     var created = [];
     var baseCtx = { rng: rng, used: used, cycle: cycle, ordinal: 'static', kind: 'merchant', squadId: '', refreshable: false, place: place, index: 0, binding: null };
     function nextBaseCtx(kind, squadId, ordinal, binding) {
@@ -1081,11 +1160,13 @@
       if (generateBaseTown(next, place, cycle, dyn, events)) changed = true;
       townRec = dyn['城镇'][place.id];
     }
-    var needBar = options.force === true || !townRec['酒吧小队'] || num(townRec['酒吧周期'], -Infinity) < cycle;
+    // v0.112: cannibal places never get a bar squad, a thieves-bar squad or generic town NPCs.
+    var cannibalPlace = isCannibalPlace(place);
+    var needBar = !cannibalPlace && (options.force === true || !townRec['酒吧小队'] || num(townRec['酒吧周期'], -Infinity) < cycle);
     if (needBar) {
       if (refreshBarSquad(next, place, cycle, options.force === true, dyn, events)) changed = true;
     }
-    if (ensureThievesBarSquad(next, place, cycle, options.force === true, dyn, events)) changed = true;
+    if (!cannibalPlace && ensureThievesBarSquad(next, place, cycle, options.force === true, dyn, events)) changed = true;
     var shopping = simulateShopping(next, place, cycle, { force: options.force === true });
     next = shopping.state;
     if (shopping.events.length) events = events.concat(shopping.events);
@@ -1199,7 +1280,7 @@
     if (townRec && Array.isArray(townRec['常驻小队']) && dyn['小队']) {
       townRec['常驻小队'].forEach(function(sid) {
         var sq = dyn['小队'][sid];
-        if (!sq) return;
+        if (!sq || sq['种类'] === CANNIBAL_SQUAD_KIND) return;
         var sqMembers = rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === sid; }).map(member);
         residentSquads.push({
           id: sid, name: sq['名称'], kind: sq['种类'], faction: sq['派系'],
@@ -1222,12 +1303,24 @@
       var thMembers = rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === townRec['帮派酒吧小队']; }).map(member);
       thievesBar = { id: thSquad['编号'], name: thSquad['名称'], faction: thSquad['派系'], members: thMembers, cycle: townRec['帮派酒吧周期'], binding: squadBindingView(thSquad) };
     }
+    var cannibalStronghold = null;
+    if (townRec && townRec['食人族据点'] && dyn['小队'] && dyn['小队'][townRec['食人族据点']['编号']]) {
+      var caSquad = dyn['小队'][townRec['食人族据点']['编号']];
+      var caMembers = rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === townRec['食人族据点']['编号']; }).map(member);
+      cannibalStronghold = {
+        ok: true, localPrototype: true, squadId: townRec['食人族据点']['编号'], name: caSquad['名称'], faction: caSquad['派系'],
+        roster: Array.isArray(townRec['食人族据点']['编制']) ? clone(townRec['食人族据点']['编制']) : [],
+        members: caMembers, binding: squadBindingView(caSquad),
+        note: '食人族之都为敌对派系据点：不生成通用酒保、杂货店主、守卫、居民与酒馆小队；驻留成员为本地原型编制（资料未给逐城人数）。'
+      };
+    }
     return {
       ok: true, supported: true, generated: !!townRec, placeId: place.id, townName: place.name.zh, cycle: dayCycle(state),
       classification: classificationView(place, townRec),
       coverage: townRec ? (townRec['覆盖'] === undefined ? null : townRec['覆盖']) : null,
       coverageStatus: townRec && townRec['覆盖状态'] ? townRec['覆盖状态'] : 'not-captured',
       controlFaction: place.faction && place.faction.zh || '未知', isUnitedCities: isUnitedCitiesPlace(place),
+      isCannibalPlace: isCannibalPlace(place), cannibalStronghold: cannibalStronghold,
       thievesBarEligible: thievesBarEligible(place),
       merchants: merchants, guards: guards, residents: residents, residentSquads: residentSquads, bar: bar, thievesBar: thievesBar,
       towerResidents: townRec && townRec['塔内小队'] ? { ok: true, squadId: townRec['塔内小队'], members: towerResidentList(state, place.id) } : null,
@@ -1242,6 +1335,8 @@
     RESIDENT_SQUAD_RULES: clone(RESIDENT_SQUAD_RULES),
     TOWER_BUILDING_ID: TOWER_BUILDING_ID, TOWER_SQUAD_KIND: TOWER_SQUAD_KIND, THIEVES_BAR_KIND: THIEVES_BAR_KIND, WILD_SQUAD_KIND: WILD_SQUAD_KIND,
     WILD_CHANCE: WILD_CHANCE, WILD_SIZE: WILD_SIZE.slice(),
+    CANNIBAL_FACTION: CANNIBAL_FACTION, CANNIBAL_STRONGHOLD_PLACE: CANNIBAL_STRONGHOLD_PLACE, CANNIBAL_SQUAD_KIND: CANNIBAL_SQUAD_KIND,
+    isCannibalPlace: isCannibalPlace, isCannibalStronghold: isCannibalStronghold,
     isSupportedTown: isSupportedTown, isUnitedCitiesPlace: isUnitedCitiesPlace, currentPlace: currentPlace, dayCycle: dayCycle, itemCategory: itemCategory,
     thievesBarEligible: thievesBarEligible, ensureTowerResidents: ensureTowerResidents, towerResidents: towerResidentsView, syncWilderness: syncWilderness,
     classificationOf: function(place) { return classificationView(place, null); },
