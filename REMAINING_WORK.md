@@ -1,8 +1,8 @@
 # 项目未完成内容与后续任务清单
 
-> 应用快照：**v0.102**（P0-2：城镇动态 schema v2——居民小队绑定建筑、酒吧小队绑定城镇整体、旧档迁移）
-> 交接文档：**v0.103**（随 v0.102 一并更新）
-> 编写日期：2026-12-31；最后更新：v0.102 本地提交时
+> 应用快照：**v0.104**（P0-1 剩余 A/B/C：塔内常驻 NPC、并存小偷酒吧小队、野外流浪刺客）
+> 交接文档：**v0.105**（随 v0.104 一并更新）
+> 编写日期：2026-12-31；最后更新：v0.104 本地提交时
 > 与 [AI_HANDOFF.md](AI_HANDOFF.md) 配套阅读。
 >
 > 标记说明：**已验证数据** = 已从用户资料录入；**本地原型** = 可运行但非原版精确复刻；**未接入** = 目前只有数据/占位，不能对用户说已经实现。
@@ -11,14 +11,14 @@
 
 | 优先级 | 任务 | 当前状态 |
 | --- | --- | --- |
-| **P0-1** | 忍者小偷 / 盗贼塔机制接入 | **部分完成（v0.100）**：会员/免费床/本地简化训练/忍者商人 50% 商店/赃物标记已接入；塔内与酒吧/野外 NPC、整形外科未接入（绑定 schema 已由 v0.102 就绪） |
-| **P0-2** | 城镇分类/小队模型接入 TownDynamics | **基本完成（v0.102）**：schema v2、居民建筑绑定、酒吧城镇绑定、分类开关、旧档迁移已接入；逐城覆盖未采集、次要前哨/巢穴默认不生成、野外小队未生成 |
+| **P0-1** | 忍者小偷 / 盗贼塔机制接入 | **基本完成（v0.100 + v0.104）**：会员/免费床/本地简化训练/忍者商人 50% 商店/赃物标记已接入（v0.100）；塔内常驻 NPC、并存小偷酒吧小队、野外流浪刺客已接入（v0.104）；仅整形外科服务与部分原版细节未接入 |
+| **P0-2** | 城镇分类/小队模型接入 TownDynamics | **基本完成（v0.102 + v0.104）**：schema v2、居民建筑绑定、酒吧城镇绑定、分类开关、旧档迁移已接入；v0.104 加 `tower`/`thieves-bar`/`wild` 小队与野外判定记录；逐城覆盖未采集、次要前哨/巢穴默认不生成、其他野外小队未生成 |
 | **P1-1** | 城镇/派系数据档案填充与跨系统迁移 | 只有 8 座城镇/2 个派系有显式档案；TownDynamics 已读分类与建筑名称，NPC 模板/商人/贸易文化仍未读取档案 |
 | **P1-2** | 城镇动态原型缺项 | 常驻队伍/酒吧小队/购物/悬赏原型可用，仍缺多项原版行为 |
 | **P1-3** | 商人/贸易系统缺口 | 本地交易可用；塔内忍者商人 50% 与赃物标记已接入（v0.100）；其他商店补货/折扣/完整品类仍缺 |
 | **P2-1** | 战斗原型余项（远程/多目标/原版细节） | 近战 1v1 与动物战斗已可用，远程未接入 |
 | **P2-2** | UI/数据/文档清理 | 包含夹板按钮死代码、旧文档过时描述等 |
-| **P2-3** | 测试可移植性与文档维护 | 81 套测试通过，但 UI 测试依赖本机 JSDOM 绝对路径 |
+| **P2-3** | 测试可移植性与文档维护 | 82 套测试通过，但 UI 测试依赖本机 JSDOM 绝对路径 |
 
 ---
 
@@ -47,14 +47,23 @@
 - **赃物标记（用户拍板：偷窃来源自动标记）**：`任务与声望.赃物标记 = {物品名: 数量}`；`KenshiThievery.stealFromNpc` 成功时写入；`KenshiMerchants` 对普通商人拒收带标记物品（`code:'stolen'`，UI 显示“赃物标记/赃物：普通城镇商人拒收”），识别为 shinobi/黑市的商人照收并按数量清标记；塔内忍者商人同样收赃物和违禁品，并按 50% 付款、清除对应标记。
 - **文档同步**：`docs/thieves-guild-v0.100.md` 新建；`docs/shinobi-thieves-data-v0.95.md`、`docs/merchant-trading-v0.21.md` 顶部加 v0.100 后续注记；`kenshi-town-profiles.js` 的 `thieves-tower` 描述已更新；`kenshi-lorebook-rolebook.js` 的 `建筑-忍者塔`、`建筑-酒吧`、`建筑-机器人技术车间` 条目已改写（版本 `user-detailed-v15-thieves-guild`）。
 
+### v0.104 已完成：A/B/C 接入（见 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)）
+
+- `js/kenshi-npc-roles.js` 升 `npc-roles-0.3`，新增 `thieves_leader / thief / ninja_guard / shinobi_trader / surgeon_guild / fence / ninja / wandering_assassin` 8 个角色（无 `merchantType`，不走通用商人交易；旧别名 `忍者商人` 仍解析为 `black_market_merchant`）。
+- `js/kenshi-town-dynamics.js` 升 `town-dynamics-0.3`（schema 仍为 2，纯增量），只读依赖 `KenshiShinobiThieves`；新增测试 `tests/thieves-npcs-test.js`。
+- **A 塔内常驻 NPC（用户拍板：进入盗贼塔时生成）**：`ensureTowerResidents` 按 `TOWER.residents.tower` 生成小偷头头×1、小偷 3–5、忍者警卫 2–3、忍者商人×1、整形外科医生行会×1；确定性种子 `tower-residents|<placeId>`，种族按 `RACE_WEIGHTS`；小队 `tower:<placeId>:static`（`种类:'tower'`、`building` 绑定 `thieves-tower`、`漫游:false`、`随城镇刷新:false`、`资金:0`），成员 `位置:<城镇> · 盗贼塔`、`来源:'盗贼塔生成'`、`本地生成.可刷新:false`；写 `塔内小队` 并加入 `常驻小队`；幂等、离开保留、旧档首次进入补生成。`syncCurrentTown` 在 `currentTowerBuilding` 命中时自动生成；`renderThievesTowerBody` 显示名单。
+- **商人边界（用户拍板：仅作塔内人物）**：忍者商人与整形外科医生行会不写 `交易档案`、`identifyMerchant` 返回 null、无通用「交易」按钮；忍者商人 50% 商店仍由 `KenshiThievesGuild` 面板驱动；整形外科服务未接入；入会仍走面板按钮。
+- **B 小偷酒吧小队（用户拍板：额外独立并存）**：`ensureThievesBarSquad` 在 `refreshBarSquad` 之后运行；仅 `thievesBarEligible(place)`（`BAR_SQUAD_CONTROLLERS` 6 派系）的受支持城镇；与默认酒馆小队并存；编制 = 小偷/小偷销赃犯/忍者各 1 + 50% 追加 1 小偷（3–4 人，本地原型）；`town` 绑定城镇整体、每日刷新、旧成员清理但同伴/昏迷保留；资金 0、不采购；`summary` 暴露 `thievesBarEligible` 与 `thievesBar`；面板新增一行。
+- **C 野外流浪刺客（用户拍板：每日每区域 35% 概率）**：`syncWilderness` 在 `WILD_REGIONS` 7 区域的非城镇野外地点掷骰（确定性种子、每区域每日一次），命中生成 2–3 名 `wandering_assassin`（本地原型），小队 `wild:<regionId>:<cycle>:<ordinal>`、`wilderness` 绑定区域、`刷新语义:'每日概率刷新原型（35%）'`；`城镇动态.野外[regionId]` 记录 `区域/区域id/周期/代次/命中/小队`；未命中 `小队:null`；跨日命中替换旧成员（同伴/昏迷保留）；`app.js varMgr.setState` 在 `syncCurrentTown` 后调用。
+- **世界书/文档**：`建筑-忍者塔`、`建筑-酒吧` 改写并升级 `user-detailed-v16-shinobi-npcs`（总长 174839，开币 29 条不变）；`docs/thieves-npcs-v0.104.md` 新建；`docs/shinobi-thieves-data-v0.95.md`、`docs/thieves-guild-v0.100.md`、`docs/town-binding-v0.102.md` 加 v0.104 后续注记；README / development-stages / handoff 同步。
+
 ### 仍未接入（P0-1 剩余）
 
-- **塔内/酒吧/野外 NPC 实体**：小偷头头、小偷 3–5、忍者警卫 2–3、忍者商人、整形外科医生行会、酒吧小偷/小偷销赃犯/忍者、野外流浪刺客均未生成，`人际关系` 中没有对应实体（塔内面板已明确提示）；入会由按钮办理，不需要实体头目。
-- **酒吧小队**：`BAR_SQUAD_CONTROLLERS` 的 6 个派系分发未做，酒吧里仍是旧原型酒客。
-- **整形外科医生行会**：面板仅写未接入，无服务。
+- **整形外科医生行会**：已生成塔内人物，但本游戏没有外貌改造系统，服务未接入；需用户先给规则（费用、哪些改造、是否影响属性/贴图/存档）。
 - **原版训练速率/上限**：当前为本地简化（1h、系数 0.5），不是原版逐帧动作或训练速率。
+- **原版人数/概率**：塔内常驻编制来自资料（小偷 3–5、忍者警卫 2–3），但资料未给原版概率；酒吧小偷 3–4 人、野外 2–3 人与 35%/区域/日均为明确标注的本地原型；原版逐城生成概率、小队规模乘数未接入。
+- **塔内楼层/对话/战斗**：塔内 NPC 不绑定具体楼层/家具，不自动开启对话或以敌对方式触发战斗；`Shinobi.RELATIONS` 关系数据未消费（关系亲密度优惠、绝对中立庇护所、守卫不入塔等原版设定未接入）。
 - **商店细节**：每件库存固定 1 个；批量买卖只有单件按钮；未接入 `KenshiMerchants` 的 NPC 交易模态（塔内面板直接买卖）；未按 `shinobi gear 100% / shinobi thief guild special items 50%` 比例生成，而是 26 件池等概率抽取；`STATE_KEY 盗贼塔` 没有随 Hub 酒吧/动态的存档迁移逻辑（新字段，旧存档按需惰性创建）。
-- **与 P0-2 的耦合（已解除）**：v0.102 已提供绑定 schema。A/B/C 接入时：塔内 NPC 用小队的 `绑定类型:'building'`、`绑定对象/绑定建筑:'thieves-tower'`（名称“盗贼塔”）；酒吧小偷/小偷销赃犯/忍者用 `绑定类型:'town'` 的酒吧小队（`BAR_SQUAD_CONTROLLERS` 6 派系分发待做）；流浪刺客用 `绑定类型:'wilderness'`、`绑定对象: 区域`。详见 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)。
 
 ### 用户拍板记录（已解决，勿重复询问）
 
@@ -62,7 +71,11 @@
 2. 床位倍率/训练速率 → **沿用现有规则/本地简化模型**（床 ×8/×4；训练 1h、系数 0.5），UI/文档标注本地简化。
 3. 本轮范围 → **P0-1 完整闭环**（入会→床→训练→商店→赃物标记），已交付 v0.100。
 4. 50% 商人规则范围 → 仅塔内忍者商人（`KenshiThievesGuild`）；`KenshiMerchants` 的普通/shinobi 商人比例未改。
-5. 是否必须实体小偷头头 → 不需要；塔内按钮办理，NPC 实体待后续。
+5. 是否必须实体小偷头头 → 不需要；塔内按钮办理，NPC 实体由 v0.104 的惰性生成补齐。
+6. ~~A 塔内常驻 NPC 生成时机~~ → **进入盗贼塔时生成**（惰性、重复进出不重复、旧档首次进入补生成），已交付 v0.104。
+7. ~~忍者商人与整形外科医生行会接口~~ → **仅作塔内人物**：不走通用商人识别或交易档案；忍者商人交易仍只走盗贼塔面板 50% 商店；整形外科标注未接入，已交付 v0.104。
+8. ~~B 酒吧小偷小队~~ → **额外独立小队并存**：控制派系属于资料 6 派系的受支持主要城镇额外生成一支「忍者小偷酒吧小队」，默认酒馆小队不变，已交付 v0.104。
+9. ~~C 流浪刺客~~ → **每日每区域 35% 概率**（确定性种子），命中才生成一支 `wilderness` 绑定小队，已交付 v0.104。
 
 ---
 
@@ -70,7 +83,7 @@
 
 ### v0.102 已完成（见 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)）
 
-模块 `js/kenshi-town-dynamics.js`（`town-dynamics-0.2` / schema v2）；新增测试 `tests/town-binding-test.js`、`tests/town-binding-ui-test.js`。
+模块 `js/kenshi-town-dynamics.js`（v0.102 交付 `town-dynamics-0.2` / schema v2；v0.104 升 `town-dynamics-0.3`，schema 仍为 2、纯增量）；新增测试 `tests/town-binding-test.js`、`tests/town-binding-ui-test.js`。
 
 - **范围与分类开关（用户拍板：保持现状 + 分类开关）**：`GENERATION_POLICY.autoSubcategories = ['major-town']`、`explicitPlaces = ['枢纽城','叛军基地','中继站']`；`isSupportedTown(place, options)` 按 `Taxonomy.classify` 的子分类判定，默认仍只生成 27 个 `type===2` 城镇 + 特殊三城；`options.allowSubcategories` / `options.explicitPlaces` 显式开启次要前哨/巢穴（`syncCurrentTown / runNpcShopping / summary / bootstrap` 透传），不批量铺开 261 地点。
 - **城镇记录**：新增 `分类`（`{子分类,标签,暂定:true,来源:'KenshiTownTaxonomy',分类说明}`）、`覆盖:null`、`覆盖状态:'not-captured'`、`模型版本:2`；`常驻小队` 由单支 `town:<id>:static` 改为四支建筑绑定小队 id。
@@ -87,18 +100,18 @@
 - **城镇覆盖**：仅 `null`/`not-captured` 占位，逐城覆盖数据未采集，不影响建筑/居民。
 - **次要前哨/巢穴**：默认不生成；需逐地点资料或显式开启（`allowSubcategories`/`explicitPlaces`）。
 - **逻辑建筑**：杂货店、城镇守备不在 `TownProfiles.BUILDINGS`，不可进入/交互。
-- **野外小队**：`wilderness` 绑定只在 `TownTaxonomy.SQUAD_TYPES` 数据里，TownDynamics 尚未生成（随流浪刺客接入）。
+- **野外小队（部分已接入，v0.104）**：`wilderness` 绑定已由野外流浪刺客使用（7 区域、非城镇野外地点、每日每区域 35% 概率、2–3 人本地原型、`城镇动态.野外[regionId]` 记录）；其他野外小队、原版逐区域生成表与野外遭遇表仍未接入。
 - **酒吧小队刷新**：仍是每日刷新本地原型，不是原版“城镇整体刷新”；`区域卸载保留` 本地等价 = 存档持久化，离开城镇不移除已生成小队。
-- **岗位完整度**：`SQUAD_TYPES.resident` 示例中的派系领袖及护卫小队、酒吧老板专属护卫等未建模；现有居民小队仅酒保/杂货店主/警卫/居民四类。
-- **档案接入**：`TownDynamics` 已读取 `TownTaxonomy` 分类与 `TownProfiles.BUILDINGS` 的建筑名称；但 `TownProfiles` 的显式城镇档案（8 座）尚未影响生成数量/种类/绑定（如盗贼塔城镇的塔内小队），`TRADE_NINJA_TOWNS` 仍为旧硬编码。
-- **P0-1 剩余 A/B/C**：见 P0-1 剩余项；绑定 schema 已就绪，可下一轮直接接入。
+- **岗位完整度**：`SQUAD_TYPES.resident` 示例中的派系领袖及护卫小队、酒吧老板专属护卫等未建模；现有居民小队仅酒保/杂货店主/警卫/居民四类（v0.104 另加塔内常驻、小偷酒吧小队、野外流浪刺客三类独立小队）。
+- **档案接入**：`TownDynamics` 已读取 `TownTaxonomy` 分类、`TownProfiles.BUILDINGS` 的名称与 `ShinobiThieves` 的塔/酒吧/野外名单数据；但 `TownProfiles` 的显式城镇档案（8 座）尚未直接影响生成数量/种类/绑定（塔内小队由 `TOWER_TOWNS` 判定，不是读城镇档案），`TRADE_NINJA_TOWNS` 仍为旧硬编码。
+- **P0-1 剩余 A/B/C**：已完成（v0.104）；剩余整形外科服务、`RELATIONS` 消费与原版人数/概率，见 P0-1 剩余项。
 
 ### 原验收方向对照
 
 - 居民小队带建筑绑定、酒吧小队带城镇整体绑定 → **已满足**（v0.102）。
 - 酒吧小队刷新后旧成员按规则清理/保留；离开城镇不丢失 → 保留/清理逻辑未变；离开不丢失在本地为存档持久化（已满足）。
 - `TownTaxonomy` 被读取、未采集覆盖值明确 `null/not-captured` → **已满足**；`TownProfiles` 仅读取建筑名称用于绑定标签，城镇档案尚未影响生成配置（**部分**）。
-- 旧档迁移 + `town-dynamics-test.js`、`town-dynamics-ui-test.js`、`town-taxonomy-test.js`、`town-profiles-test.js` 全过并新增绑定/迁移测试 → **已满足**（v0.102 全量 81 套通过）。
+- 旧档迁移 + `town-dynamics-test.js`、`town-dynamics-ui-test.js`、`town-taxonomy-test.js`、`town-profiles-test.js` 全过并新增绑定/迁移测试 → **已满足**（v0.102 全量 81 套通过；v0.104 全量 82 套通过）。
 
 ---
 
@@ -141,7 +154,7 @@
 - 完整原版小队与商队系统：NPC 商队、跨城镇商队采购、商队成员生成与旅行。
 - NPC 购买生产/建造/新物品；玩家自有商铺被 NPC 购买；NPC 购买后换装/使用物品。
 - 更完整的每类物品权重、城镇库存补货（Hub 酒吧 24h、盗贼塔忍者商人 12h 已有刷新，见 P1-3）、NPC 雇佣、逐帧/逐秒原版行为。
-- 非 type-2 城镇的生成、城镇居民建筑绑定、覆盖状态：v0.102 已完成默认范围外显式开启、居民按建筑绑定与覆盖占位；**仍缺**逐城覆盖数据、默认生成次要前哨/巢穴、野外小队（P0-2 余项）。
+- 非 type-2 城镇的生成、城镇居民建筑绑定、覆盖状态：v0.102 已完成默认范围外显式开启、居民按建筑绑定与覆盖占位；v0.104 已接入流浪刺客野外小队。**仍缺**逐城覆盖数据、默认生成次要前哨/巢穴、其他野外小队（P0-2 余项）。
 - 悬赏系统只按联合城/联合城控制城镇实现；其他悬赏体系未建模。
 
 注意：`docs/npc-town-dynamics-v0.82.md` 的“未实现”列表中有一些是当时状态，之后 v0.83–v0.102 已补部分（v0.102 升级为 schema v2，见 P0-2）；开始前以当前代码与最新测试为准，但不应把原型当原版精确模拟。
@@ -193,7 +206,7 @@
    - 把 `splintBtn` 加入 `woundLine`（建议检查样式/测试）；或
    - 删除未使用的 `splintBtn` 计算。
    当前测试 `medical-splint-stun-test.js` 主要覆盖医疗模块，不覆盖该 UI。
-2. **建筑面板内部服务**：v0.100 起 `thieves-guild` 已由 `renderThievesTowerBody` 渲染入会/床/训练/忍者商人面板；其余未识别 kind（generic 等）仍只有进入与离开。塔内 NPC 实体未生成，面板底部已如实写明。
+2. **建筑面板内部服务**：v0.100 起 `thieves-guild` 已由 `renderThievesTowerBody` 渲染入会/床/训练/忍者商人面板；v0.104 起进入盗贼塔会生成塔内常驻 NPC 并在面板显示名单（忍者商人/整形外科医生行会仅塔内人物，不走通用交易）；其余未识别 kind（generic 等）仍只有进入与离开。
 3. **旧文档/文案的过时描述**：
    - `docs/combat-prototype.md` 的“尚未部署到线上/十字弩/某些未实现项”等为历史口径；当前 v0.96+ 已上线、部分机制已加入。做相关开发时更新或加“后续版本”注记。
    - `kenshi-merchants.js` 头部“No restock”与 `app.js` 交易 footnote 已在 v0.100 改正（现写明 Hub 酒吧 24h、盗贼塔 12h、赃物标记）；若再发现类似过时文案，同步更正；
@@ -205,10 +218,10 @@
 
 ## P2-3 测试可移植性与维护
 
-- 当前 81 套测试全部通过；没有统一 runner / `package.json`。
+- 当前 82 套测试全部通过；没有统一 runner / `package.json`。
 - UI 测试硬编码 JSDOM 路径 `D:/角色卡生成器/node_modules/jsdom`；换机器需要安装 JSDOM 或改成可配置路径。普通非 UI 测试只依赖 Node 内置模块与本地 js。
 - 测试直接加载 `index.html` 中全部脚本，所以脚本顺序/缺失模块会影响所有 UI 测试。新增模块先更新 `index.html`，再改/加测试。
-- 新测试文件应命名 `*-test.js`；README 当前写 **81 套**，新增后同步更新。
+- 新测试文件应命名 `*-test.js`；README 当前写 **82 套**，新增后同步更新。
 - 常见验证：修改模块后 `node --check <file>`；全量测试；必要时 `git diff --check`；文档相对链接校验（README、docs/*）。
 - 不要通过删除/放宽断言来让测试变绿；测试中有很多静态源码/文案断言，更新行为时要同步更新对应断言。
 
@@ -216,7 +229,7 @@
 
 ## 需要用户拍板的设计问题（开始高风险实现前）
 
-> 1–3 已在 v0.100 前拍板并实现（记录见 P0-1“用户拍板记录”）；4、6 已在 v0.102 拍板（记录见 P0-2 与 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)）。以下保留未决项。
+> 1–3 已在 v0.100 前拍板并实现（记录见 P0-1“用户拍板记录”）；4、6 已在 v0.102 拍板；A/B/C 四项（生成时机/商人接口/酒吧小队/流浪刺客概率）已在 v0.104 前拍板并实现（记录见 P0-1 第 6–9 条与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)）。以下保留未决项。
 
 1. ~~忍者小偷会员状态字段~~ → 已定：独立字段 `任务与声望.帮派会员.忍者小偷`，不并入 Hub 酒吧的 `忍者商人` 声望规则。
 2. ~~盗贼塔床位倍率/训练速率/上限~~ → 已定：床 ×8/×4、训练 1h/系数 0.5，明确标注本地简化；若日后拿到原版速率再替换。
@@ -225,14 +238,14 @@
 5. 逐城镇“城镇覆盖”原始数据从哪里获取、放哪个字段、覆盖是否影响建筑/居民/酒吧小队全部？（v0.102 只落了 `覆盖: null`/`not-captured` 占位）
 6. ~~是否迁移 `TownDynamics` 到 `TownProfiles`/`TownTaxonomy`~~ → 部分已定（v0.102）：已读取 `TownTaxonomy` 分类与 `TownProfiles.BUILDINGS` 名称，`isSupportedTown` 按分类判定；保留每日刷新原型。**未定**：8 座城镇的显式档案是否/如何影响生成配置（如盗贼塔城镇塔内小队）、`KenshiMerchants`/NPC 模板是否迁移。
 7. 战斗远程/多目标/原版细节是否在可预见范围，还是保持 1v1 近战原型？
-8. P0-1 剩余：塔内/酒吧/野外 NPC 实体何时生成（绑定 schema 已由 v0.102 就绪）？整形外科医生行会是否要做、参考什么规则？
+8. ~~P0-1 剩余：塔内/酒吧/野外 NPC 实体何时生成~~ → 已定（v0.104）：进入盗贼塔时惰性生成塔内常驻 NPC；控制派系城镇额外并存的酒吧小偷小队；野外 35%/区域/日流浪刺客。**未定**：整形外科医生行会是否要做、参考什么规则；`RELATIONS` 是否消费；原版人数/概率是否需要；35% 与 3–4/2–3 人是否接受为长期本地原型。
 
 ---
 
 ## 建议接手顺序（可直接执行）
 
-1. **P0-1 剩余 A/B/C（绑定 schema 已就绪）**：塔内小偷头头/小偷（3–5）/忍者警卫（2–3）/忍者商人/整形外科医生行会绑定 `thieves-tower`；酒吧小偷/小偷销赃犯/忍者按 `BAR_SQUAD_CONTROLLERS` 6 派系进入城镇绑定酒吧小队；流浪刺客用 `wilderness` 绑定、区域来自 `WILD_REGIONS`。需要先确认 NPC 模板/角色 id 与是否接入 `KenshiNpcTemplates`；整形外科服务需用户给规则。
-2. **P0-2 余项**：逐城覆盖数据（等用户资料）、逻辑建筑是否进 `TownProfiles.BUILDINGS`、城镇显式档案影响生成配置、野外小队生成器。
+1. **P0-1 收尾**：整形外科医生行会服务（需用户先给规则）、`Shinobi.RELATIONS` 关系数据消费、原版训练速率/上限（需资料）、塔内 NPC 与楼层/家具绑定（需资料或规则）；塔内/酒吧/野外 NPC 实体本身已在 v0.104 完成。
+2. **P0-2 余项**：逐城覆盖数据（等用户资料）、逻辑建筑是否进 `TownProfiles.BUILDINGS`、城镇显式档案影响生成配置、其他野外小队与逐区域遭遇表。
 3. **P1-1 档案填充**：按用户给的 Wiki/世界书继续录入其他城镇/派系，先数据档案再消费路径。
 4. **P1-2 / P1-3 缺项**：城镇动态原型缺项、其他普通商店补货/折扣/完整品类；不要改动已验证的交易/教程平衡。
 5. **P2 清理**：夹板死代码、旧文档注记等，随时可做但不要优先于 P0/P1。
