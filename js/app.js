@@ -2750,6 +2750,60 @@ function syncLastAssistantSnapshot(state) {
     return html;
   }
 
+  /** Building panel driven by the resolved town/faction profile. No town-specific names or
+   *  bed prices are hard-coded here: buttons, bed services, alliance hints and shack data all
+   *  come from KenshiTownProfiles, while KenshiHubServices performs the validated actions. */
+  function renderTownBuildingPanel(state, ctx) {
+    var TP = window.KenshiTownProfiles, HB = window.KenshiHubServices;
+    if (!TP || !HB || !ctx) return '';
+    var profile = ctx.profile || {};
+    var buildings = Array.isArray(ctx.buildings) ? ctx.buildings : [];
+    var scene = state && state['场景状态'] && typeof state['场景状态'] === 'object' ? state['场景状态'] : {};
+    var roomName = scene['当前建筑'];
+    var stay = scene['住宿'];
+    var badge = esc(ctx.townLabel || '未知地点') + ' · ' + esc(ctx.factionLabel || '未知派系');
+    if (!roomName) {
+      var buttons = buildings.map(function(b) {
+        return '<button type="button" class="location-act-btn" title="' + esc(b.description || b.name) + '" onclick="ST.ui.hubService(\'enter\',\'' + escJsStr(b.name) + '\')">进入' + esc(b.name) + '</button>';
+      }).join('');
+      return '<div class="panel-card"><div class="panel-title"><span>当前城市建筑</span><span class="mvu-badge">' + badge + '</span></div>' +
+        '<div class="location-npc-actions">' + (buttons || '<span class="form-hint">该地点没有开放的本地建筑。</span>') + '</div>' +
+        '<div class="form-hint">' + esc(profile.notes || '建筑与服务按当前城镇与派系资料解析。') + '</div></div>';
+    }
+    var roomDef = TP.buildingByName(roomName);
+    var kind = roomDef ? roomDef.kind : '';
+    var services = profile.services || {};
+    var body = '';
+    if (kind === 'bar') {
+      var bar = services.bar || {};
+      var beds = Array.isArray(bar.beds) ? bar.beds : [];
+      if (beds.length) {
+        body += '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions">' +
+          beds.map(function(b) {
+            return '<button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'' + escJsStr(b.type) + '\')">租' + esc(b.type) + ' ' + esc(b.price) + '/天×' + esc(b.multiplier) + '</button>';
+          }).join('') + '</div>';
+      } else {
+        body += '<div class="form-hint">当前城镇资料没有配置可租用床位。</div>';
+      }
+      if (bar.freeBedAlliance && bar.freeBedAlliance.faction) {
+        body += '<div class="form-hint">与酒吧所属' + esc(bar.freeBedAlliance.faction) + '结盟（声望≥' + esc(bar.freeBedAlliance.reputation) + '）时床位免费，程序会自动免单。</div>';
+      }
+      if (stay) {
+        body += '<div class="form-hint">已租：' + esc(stay['类型']) + ' · 恢复倍率×' + esc(stay['倍率']) + ' · 到期：' + esc(window.KenshiMedical.formatTimeMinutes(stay['租到'])) + (stay['免费'] ? ' · 免费' : '') + '</div>' +
+          '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'sleep\')">睡觉1小时</button></div>';
+      } else {
+        body += '<div class="form-hint">尚未租用床位。</div>';
+      }
+    } else if (kind === 'shack') {
+      var shack = services.shack || {};
+      var multiplier = Number(shack.freeBedMultiplier) > 0 ? Number(shack.freeBedMultiplier) : 8;
+      body += '<div class="form-hint">' + esc(ctx.townLabel || '当地') + '这间小棚屋里的普通床可免费使用，恢复倍率×' + esc(multiplier) + '：</div>' +
+        '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'shackSleep\')">睡棚屋床1小时（免费×' + esc(multiplier) + '）</button></div>';
+    }
+    return '<div class="panel-card"><div class="panel-title"><span>建筑 · ' + esc(roomName) + '</span><span class="mvu-badge">' + badge + '</span></div>' +
+      '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'leave\')">离开建筑</button></div>' + body + '</div>';
+  }
+
   function renderLocation() {
     var el = document.getElementById('locationContent');
     if (!el) return;
@@ -2944,9 +2998,8 @@ function syncLastAssistantSnapshot(state) {
 
     var hubPanelHtml = '';
     if (W && W.findPlaceForLocation(current).place && window.KenshiHubServices) {
-      var HB = window.KenshiHubServices, hbState = s, hbRoom = hbState['场景状态'] && hbState['场景状态']['当前建筑'], hbStay = hbState['场景状态'] && hbState['场景状态']['住宿'];
-      if (!hbRoom) hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>当前城市建筑</span></div><div class="location-npc-actions">' + (HB.availableBuildings?HB.availableBuildings(hbState):HB.BUILDINGS).map(function(b){return '<button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'enter\',\''+b+'\')">进入'+b+'</button>';}).join('') + '</div><div class="form-hint">可进入：酒吧、盗贼塔、小型住宅（所有已识别地图地点通用本地交互）；小棚屋仅枢纽城可用，里面的普通床可免费休息。</div></div>';
-      else { hubPanelHtml = '<div class="panel-card"><div class="panel-title"><span>建筑 · '+esc(hbRoom)+'</span></div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'leave\')">离开建筑</button></div>' + (hbRoom==='酒吧' ? '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'露营床\')">租露营床 25/天×4</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'床\')">租床 50/天×8</button><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'骨人修理床\')">租骨人修理床 200/天</button></div>'+(hbState['任务与声望']&&hbState['任务与声望']['阵营声望']?'<div class="form-hint">与酒吧所属忍者商人结盟（声望≥75）时床位免费，程序会自动免单。</div>':'') : (hbRoom==='小棚屋' ? '<div class="form-hint">枢纽城这间小棚屋里的普通床可免费使用，恢复倍率×8：</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'shackSleep\')">睡棚屋床1小时（免费×8）</button></div>' : '')) + (hbStay ? '<div class="form-hint">已租：'+esc(hbStay['类型'])+' · 恢复倍率×'+esc(hbStay['倍率'])+' · 到期：'+esc(window.KenshiMedical.formatTimeMinutes(hbStay['租到']))+(hbStay['免费']?' · 免费':'')+'</div><div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'sleep\')">睡觉1小时</button></div>' : (hbRoom==='小棚屋' ? '' : '<div class="form-hint">尚未租用床位。</div>')) + '</div>'; }
+      var townCtx = window.KenshiTownProfiles ? window.KenshiTownProfiles.resolve(s) : null;
+      hubPanelHtml = renderTownBuildingPanel(s, townCtx);
     }
     var tradeAdvisoryHtml = renderTradeAdvisory(s);
     var townDynamicsHtml = renderTownDynamicsPanel(s, facts);
@@ -5082,7 +5135,7 @@ function syncLastAssistantSnapshot(state) {
 
   window.ST.ui.hubService = function(kind, arg) {
     if (activeBattleInProgress()) { showToast('战斗进行中，无法进行建筑交互', 'err'); return; }
-    var HB=window.KenshiHubServices; if(!HB){showToast('枢纽城服务模块未加载','err');return;}
+    var HB=window.KenshiHubServices; if(!HB){showToast('建筑服务模块未加载','err');return;}
     var r=kind==='enter'?HB.enter(varMgr.getState(),arg):(kind==='leave'?{ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'}:(kind==='rent'?HB.rentBed(varMgr.getState(),arg):(kind==='sleep'?HB.sleepOneHour(varMgr.getState()):(kind==='shackSleep'?HB.sleepShackBed(varMgr.getState()):{ok:false,message:'未知操作'}))));
     if(r.state)varMgr.setState(r.state); if(r.ok)recordLocalReceipt('建筑.'+kind,r.message,{kind:kind,arg:arg||null}); if((kind==='sleep'||kind==='shackSleep')&&r.ok)renderAll(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
   };
