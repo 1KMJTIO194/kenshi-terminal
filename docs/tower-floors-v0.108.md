@@ -3,6 +3,8 @@
 > 应用版本：v0.108
 > 关联资料：[shinobi-thieves-data-v0.95.md](shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](thieves-guild-v0.100.md)、[thieves-npcs-v0.104.md](thieves-npcs-v0.104.md)、[surgeon-service-v0.106.md](surgeon-service-v0.106.md)
 > 资料来源：用户资料中的盗贼塔楼层与设施，以及用户对楼层分配方式与交互方式的拍板（2026-12-31）
+>
+> **v0.110 后续**：楼层/家具绑定已延伸到地点页通用人物列表与 NPC 互动——新增 `KenshiThievesGuild.residentAccess`，塔内人物只在进入盗贼塔且同层时可交谈/观察/询问/偷窃/暗杀/攻击；「当前位置 NPC」只列当前楼层塔内人物并显示楼层/家具/站位，其他楼层人物在「已知行踪」标注楼层；模块升 `thieves-guild-0.4`，世界书升 `user-detailed-v19-tower-floor-access`。详见 [tower-floor-access-v0.110.md](tower-floor-access-v0.110.md)。
 
 ## 背景与拍板
 

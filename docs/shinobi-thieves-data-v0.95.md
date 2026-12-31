@@ -7,6 +7,8 @@
 > **v0.106 后续**：整形外科医生行会（行会整形师，Guild Plastic Surgeon）已接入：新增 `SURGEON` 数据（种族/性别概率/属性技能范围/装备/物品栏）与专属 `战斗档案` 模板，会员在盗贼塔内可免费整形、改变性别与改名（改造范围仅外貌与性别，另可改名），见 [surgeon-service-v0.106.md](surgeon-service-v0.106.md)。原版人数/概率、`RELATIONS` 等仍未接入。
 >
 > **v0.108 后续**：模块升 `shinobi-thieves-data-0.3`；`TOWER.floors` 每层新增结构化 `furniture`（桌子×2/凳子×4 与露营床×6 为本地原型数量，训练设施 3 项与床×3 为资料数量），并新增导出 `TOWER_PLACEMENT`（服务楼层与驻塔人物楼层/家具的本地原型固定分配，用户拍板）；配合盗贼塔楼层切换与各服务楼层门槛，见 [tower-floors-v0.108.md](tower-floors-v0.108.md)。
+>
+> **v0.110 后续**：数据文件未改；`TOWER_PLACEMENT` 的楼层分配继续被 `KenshiThievesGuild.residentAccess` 用于地点页人物列表按层过滤与塔内人物同层互动门槛，见 [tower-floor-access-v0.110.md](tower-floor-access-v0.110.md)。
 
 ## 背景
 

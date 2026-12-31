@@ -70,6 +70,21 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(!d.getElementById('towerSurgeryName') && text.includes('未与忍者小偷结盟时不能使用塔内的床与训练设施，也不能获取忍者商人与整形外科医生行会的服务'), 'non-member sees no surgeon form and is told alliance is required');
   assert.ok(!text.includes('与' + surgeonRel['姓名'] + '（行会整形师）对话'), 'floor 1 does not show the floor-2 surgeon form');
 
+  // v0.110: the general NPC roster (people tab) only lists tower residents on the current floor,
+  // shows their floor/furniture placement, and blocks out-of-floor interactions.
+  const relIndexOf = role => cur['人际关系'].findIndex(r => r['本地生成'] && r['本地生成']['种类'] === 'tower' && r['类型'] === role);
+  assert.ok(text.includes('楼层 / 家具第一层 · 桌子 · 桌旁（本地原型）'), 'floor-1 leader card shows the local-prototype floor/furniture placement');
+  assert.ok(!text.includes('楼层 / 家具第二层 · 训练区旁（本地原型）'), 'floor-2 surgeon is not listed as a current-floor NPC on floor 1');
+  assert.strictEqual((text.match(/楼层 \/ 家具/g) || []).length, towerNpcs.filter(r => r['本地生成']['楼层'] === 1).length, 'people tab lists exactly the floor-1 tower residents');
+  assert.ok(text.includes('恒城 · 盗贼塔 · 第二层'), 'tower residents on other floors remain traceable with their floor in 已知行踪');
+  const aiInput = d.getElementById('aiInput');
+  assert.strictEqual(aiInput.value, '');
+  await w.ST.ui.locationNpcAction(relIndexOf('surgeon_guild'), 'talk');
+  assert.strictEqual(aiInput.value, '', 'talking to the floor-2 surgeon from floor 1 is blocked');
+  await w.ST.ui.attackLocationNpc(relIndexOf('surgeon_guild'));
+  assert.strictEqual(w.ST.varMgr.getState()['角色信息']['时间'], '2026年12月28日 13:00', 'attacking a tower resident from another floor is blocked');
+  assert.strictEqual(w.ST.varMgr.getState()['场景状态']['当前建筑'], '盗贼塔');
+
   // Join through the real UI handler: 10,000 Cats deducted, membership + reputation recorded.
   w.ST.ui.thievesGuild('join');
   cur = w.ST.varMgr.getState();
@@ -100,6 +115,14 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(text.includes('改造范围：外貌与性别，另可改名') && text.includes('不改变种族、年龄与属性') && text.includes('本地原型不推进时间'), 'surgeon panel states its scope and local-prototype boundaries');
   assert.ok(d.getElementById('towerSurgeryName') && d.getElementById('towerSurgeryGender') && d.getElementById('towerSurgeryLooks'), 'surgeon form controls exist for members on floor 2');
   assert.ok(!text.includes('整形外科医生行会的服务未接入'), 'old unimplemented surgery note is gone');
+  assert.ok(text.includes('楼层 / 家具第二层 · 训练区旁（本地原型）'), 'floor 2 people tab lists the surgeon with their placement');
+  assert.ok(!text.includes('楼层 / 家具第一层 · 桌子 · 桌旁（本地原型）'), 'floor-1 leader card is hidden while the player stands on floor 2');
+  assert.strictEqual((text.match(/楼层 \/ 家具/g) || []).length, towerNpcs.filter(r => r['本地生成']['楼层'] === 2).length, 'people tab lists exactly the floor-2 tower residents');
+  assert.ok(text.includes('恒城 · 盗贼塔 · 第一层'), 'floor-1 residents remain traceable under 已知行踪 while on floor 2');
+  const aiInput2 = d.getElementById('aiInput');
+  assert.strictEqual(aiInput2.value, '');
+  await w.ST.ui.locationNpcAction(relIndexOf('thieves_leader'), 'talk');
+  assert.strictEqual(aiInput2.value, '', 'talking to the floor-1 leader from floor 2 is blocked');
 
   // Training facility on floor 2: +1h, mapped skill gains XP, no Cats spent.
   const skillBefore = clone(w.KenshiSkills.findSkill(cur, '暗杀'));
@@ -195,7 +218,12 @@ const clone = x => JSON.parse(JSON.stringify(x));
   text = locationText();
   assert.ok(!text.includes('忍者商人补货（已到补货时间）'), 'restock button disappears after restocking');
 
+  // v0.110: back on the same floor, talking to the floor-1 leader is allowed again.
+  cur = w.ST.varMgr.getState();
+  await w.ST.ui.locationNpcAction(relIndexOf('thieves_leader'), 'talk');
+  assert.strictEqual(d.getElementById('aiInput').value, '与' + leaderRel['姓名'] + '交谈', 'same-floor interaction fills the story action');
+
   assert.deepStrictEqual(errs, [], 'no uncaught UI errors');
   dom.window.close();
-  console.log('THIEVES GUILD UI TESTS PASSED! - tower panel gates non-members to the 10,000 Cats join button; members use free beds, local-prototype training, the 50% Ninja Trader shop (buy/sell, stolen+contraband) and the 12h restock button through real UI handlers');
+  console.log('THIEVES GUILD UI TESTS PASSED! - tower panel gates non-members to the 10,000 Cats join button; members use free beds, local-prototype training, the 50% Ninja Trader shop (buy/sell, stolen+contraband) and the 12h restock button through real UI handlers; the people tab lists only same-floor tower residents with floor/furniture placement and blocks other-floor interactions');
 })().catch(err => { console.error(err); process.exit(1); });

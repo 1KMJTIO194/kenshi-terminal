@@ -4,6 +4,8 @@
 >
 > **v0.108 后续**：塔内新增楼层切换（第一层至顶楼），本文所述服务改为按层可用（本地原型服务楼层）：入会与忍者商人 50% 商店在第一层、训练设施与行会整形师在第二层、床在第三层、露营床在顶楼；不在对应楼层调用 `join`/`buyItem`/`sellItem`/`trainFacility`/`sleepInTower`/`reshape` 会返回 `reason:'floor'`，进入盗贼塔默认回到第一层。模块版本升 `thieves-guild-0.3`，详见 [tower-floors-v0.108.md](tower-floors-v0.108.md)。
 >
+> **v0.110 后续**：塔内人物绑定进一步延伸到地点页人物列表与通用 NPC 互动：新增 `residentAccess(state, relation)`，只有进入盗贼塔且与该人物同层时才允许交谈/观察/询问/偷窃/暗杀/攻击，塔外或隔层被拦截；「当前位置 NPC」只列当前楼层塔内人物并显示楼层/家具/站位，其他楼层人物归入「已知行踪」并标注楼层。模块版本升 `thieves-guild-0.4`，详见 [tower-floor-access-v0.110.md](tower-floor-access-v0.110.md)。
+>
 > 应用版本：v0.100
 > 关联资料：[shinobi-thieves-data-v0.95.md](shinobi-thieves-data-v0.95.md)、[town-faction-profiles-v0.93.md](town-faction-profiles-v0.93.md)、[town-taxonomy-model-v0.98.md](town-taxonomy-model-v0.98.md)
 

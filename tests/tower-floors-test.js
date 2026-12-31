@@ -27,7 +27,7 @@ function baseState(opts) {
 // 1. Data: floor furniture tables (reference counts vs local-prototype counts) and the placement table.
 assert.strictEqual(Sh.VERSION, 'shinobi-thieves-data-0.3');
 assert.strictEqual(T.VERSION, 'town-dynamics-0.5');
-assert.strictEqual(TG.VERSION, 'thieves-guild-0.3');
+assert.strictEqual(TG.VERSION, 'thieves-guild-0.4');
 const floors = Sh.TOWER.floors;
 assert.deepStrictEqual(Array.from(floors, f => [f.level, f.label]), [[1, '第一层'], [2, '第二层'], [3, '第三层'], [4, '顶楼']]);
 const furn = f => Array.from(f.furniture, x => [x.id, x.name, x.kind, x.count, x.countBasis]);
@@ -347,4 +347,52 @@ assert.strictEqual(reshape2.state['角色信息']['年龄'], 25);
 assert.strictEqual(reshape2.state['生命状态']['开币'], 5000);
 assert.strictEqual(reshape2.state['角色信息']['时间'], '4676年07月12日 16:00');
 
-console.log('TOWER FLOORS TESTS PASSED! - 4 floors with structured furniture (reference vs local-prototype counts), local-prototype placement table for tower NPCs (leader/trader floor 1 table, surgeon floor 2, thieves rotate tables/stools/beds/camp beds, guards on each stairwell), squad 楼层分布, old-save back-fill without new NPCs, floorView/goFloor/resetFloor, and floor gates for join/shop/training/beds/surgery');
+// 9. Resident floor access (v0.110): tower residents can only be interacted with inside the
+// tower AND on their own floor; non-tower relations are never blocked.
+const stranger = { '姓名': '路人甲', '类型': 'resident', '关系类型': '居民', '位置': '大沙漠 - 恒城' };
+assert.deepStrictEqual(TG.residentAccess(tower, stranger), { ok: true, resident: false, reason: null, message: '' });
+const outLeader = TG.residentAccess(outside, leader);
+assert.deepStrictEqual([outLeader.ok, outLeader.resident, outLeader.reason, outLeader.inTower, outLeader.floor, outLeader.floorLabel, outLeader.currentFloor], [false, true, 'not-tower', false, 1, '第一层', null]);
+assert.ok(outLeader.message.includes('盗贼塔第一层桌旁') && outLeader.message.includes('本地原型楼层/家具分配') && outLeader.message.includes('请先进入盗贼塔'), 'outside the tower the leader is announced at their tower spot');
+const outSurgeon = TG.residentAccess(outside, surgeon);
+assert.ok(outSurgeon.message.includes('盗贼塔第二层训练区旁'), 'outside the tower the surgeon is announced next to the second-floor training area');
+const f1Leader = TG.residentAccess(member, leader);
+assert.deepStrictEqual([f1Leader.ok, f1Leader.resident, f1Leader.reason, f1Leader.inTower, f1Leader.floor, f1Leader.floorLabel, f1Leader.furniture, f1Leader.furnitureName, f1Leader.spot, f1Leader.currentFloor, f1Leader.currentFloorLabel, f1Leader.placementLocalPrototype], [true, true, null, true, 1, '第一层', 'table', '桌子', '桌旁', 1, '第一层', true]);
+assert.strictEqual(f1Leader.message, '');
+const f1Surgeon = TG.residentAccess(member, surgeon);
+assert.deepStrictEqual([f1Surgeon.ok, f1Surgeon.reason, f1Surgeon.floor, f1Surgeon.currentFloor], [false, 'floor', 2, 1]);
+assert.ok(f1Surgeon.message.includes('盗贼塔第二层训练区旁') && f1Surgeon.message.includes('请先到第二层') && f1Surgeon.message.includes('当前在第一层'), 'wrong-floor message points to the resident floor and the current floor');
+const guard1 = byRole('ninja_guard')[0];
+const guard1On1 = TG.residentAccess(member, guard1);
+assert.deepStrictEqual([guard1On1.ok, guard1On1.floor, guard1On1.floorLabel, guard1On1.furniture, guard1On1.furnitureName, guard1On1.spot], [true, 1, '第一层', null, '楼梯口', '第一层楼梯口']);
+assert.strictEqual(TG.residentAccess(member, guard1).message, '');
+const f2Guard1 = TG.residentAccess(member2, guard1);
+assert.deepStrictEqual([f2Guard1.ok, f2Guard1.reason], [false, 'floor']);
+assert.ok(f2Guard1.message.includes('盗贼塔第一层楼梯口'), 'guard message avoids a duplicated floor label');
+const f2Surgeon = TG.residentAccess(member2, surgeon);
+assert.deepStrictEqual([f2Surgeon.ok, f2Surgeon.reason, f2Surgeon.currentFloor], [true, null, 2]);
+const f2Leader = TG.residentAccess(member2, leader);
+assert.deepStrictEqual([f2Leader.ok, f2Leader.reason, f2Leader.currentFloor, f2Leader.currentFloorLabel], [false, 'floor', 2, '第二层']);
+const f2Trader = TG.residentAccess(member2, trader);
+assert.deepStrictEqual([f2Trader.ok, f2Trader.reason], [false, 'floor']);
+// Thieves rotate over floors: each thief is accessible only on their assigned floor.
+byRole('thief').forEach(r => {
+  const level = r['本地生成']['楼层'];
+  const floorState = level === 1 ? member : (level === 2 ? member2 : (level === 3 ? member3 : member4));
+  assert.strictEqual(TG.residentAccess(floorState, r).ok, true, 'thief is accessible on floor ' + level);
+  const other = level === 1 ? member2 : member;
+  const otherAccess = TG.residentAccess(other, r);
+  assert.deepStrictEqual([otherAccess.ok, otherAccess.reason], [false, 'floor'], 'thief is blocked on another floor');
+});
+// A resident without floor metadata (legacy / unknown role) is not blocked.
+const noFloorLeader = clone(leader);
+['楼层', '楼层名称', '家具', '家具名称', '站位', '楼层分配'].forEach(k => delete noFloorLeader['本地生成'][k]);
+delete noFloorLeader['楼层']; delete noFloorLeader['家具'];
+const legacyAccess = TG.residentAccess(member2, noFloorLeader);
+assert.deepStrictEqual([legacyAccess.ok, legacyAccess.resident, legacyAccess.floor, legacyAccess.reason], [true, true, null, null], 'residents without floor metadata are never blocked');
+// residentAccess is read-only.
+const beforeAccess = clone(member2);
+TG.residentAccess(member2, surgeon); TG.residentAccess(member2, leader);
+assert.deepStrictEqual(member2, beforeAccess, 'residentAccess never mutates its input');
+
+console.log('TOWER FLOORS TESTS PASSED! - 4 floors with structured furniture (reference vs local-prototype counts), local-prototype placement table for tower NPCs (leader/trader floor 1 table, surgeon floor 2, thieves rotate tables/stools/beds/camp beds, guards on each stairwell), squad 楼层分布, old-save back-fill without new NPCs, floorView/goFloor/resetFloor, residentAccess floor/tower gates, and floor gates for join/shop/training/beds/surgery');

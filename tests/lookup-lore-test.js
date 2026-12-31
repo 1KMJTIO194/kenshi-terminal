@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 166);
 assert.strictEqual(RB.filter(e => e.enabled).length, 145);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v18-tower-floors');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v19-tower-floor-access');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -63,7 +63,7 @@ assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 175724, 'detailed rolebook text length after the v0.108 tower floor/furniture binding update');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 175847, 'detailed rolebook text length after the v0.110 tower resident floor access update');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -102,6 +102,7 @@ assert.ok(ninjaTower.content.includes('塔内楼层与家具（已接入，v0.10
 assert.ok(ninjaTower.content.includes('服务楼层（本地原型）：入会与忍者商人商店在第一层，训练设施与行会整形师在第二层，床在第三层，露营床在顶楼') && ninjaTower.content.includes('切换楼层不推进时间也不扣开币') && ninjaTower.content.includes('不在对应楼层时不能办理入会、买卖、训练、睡床或找行会整形师'), 'tower entry documents service floors and the floor switching prototype');
 assert.ok(ninjaTower.content.includes('驻塔人物楼层/家具分配（本地原型，资料未给原版分布）') && ninjaTower.content.includes('小偷头头与忍者商人在第一层桌旁') && ninjaTower.content.includes('行会整形师在第二层训练区旁') && ninjaTower.content.includes('已有驻塔人物的旧档在进入盗贼塔时就地补齐楼层字段，不新增人物'), 'tower entry marks NPC floor/furniture placement as a local prototype');
 assert.ok(ninjaTower.content.includes('原版楼层/楼梯脚本、NPC 逐层巡逻、原版精确楼层分布与按楼层变化的对话也未接入'), 'tower entry lists unimplemented original floor systems');
+assert.ok(ninjaTower.content.includes('塔内驻留人物的交谈、观察、询问去向、偷窃、暗杀与攻击也按「本地原型」绑定楼层') && ninjaTower.content.includes('只有进入盗贼塔且位于该人物所在楼层时才能进行') && ninjaTower.content.includes('地点页「当前位置 NPC」只列出当前楼层的塔内人物并显示其楼层/家具/站位'), 'tower entry documents same-floor resident interaction gating and the people-tab floor display');
 assert.ok(ninjaTower.content.includes('忍者小偷酒吧小队（已接入）') && ninjaTower.content.includes('共3~4人（本地原型，资料未给人数与概率）') && ninjaTower.content.includes('绑定城镇整体、每日刷新'), 'tower entry documents the coexisting thieves bar squad prototype');
 assert.ok(ninjaTower.content.includes('野外流浪刺客（已接入）') && ninjaTower.content.includes('每日每区域按35%概率（本地原型、确定性种子）') && ninjaTower.content.includes('绑定区域（wilderness）'), 'tower entry documents the 35%/region/day wilderness assassin prototype');
 assert.ok(barEntry.content.includes('小偷酒吧小队（已接入）') && barEntry.content.includes('不占用通用商人档案'), 'bar entry documents the extra thieves bar squad');

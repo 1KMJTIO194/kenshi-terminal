@@ -2603,6 +2603,13 @@ function syncLastAssistantSnapshot(state) {
     var parts = String(currentLoc).split(/\s*[-—–－·\/]\s*/).map(normalizeMapPlace).filter(function(p) { return p.length >= 2 && p !== '某处' && p !== '未知'; });
     return parts.some(function(p) { return a.indexOf(p) !== -1 || p.indexOf(a) !== -1; });
   }
+  // v0.110: tower residents only count as "here" inside the tower on their own floor.
+  // Returns null when the module is not loaded (keeps old behaviour in isolation tests).
+  function towerResidentAccess(state, rel) {
+    var TG = window.KenshiThievesGuild;
+    if (!TG || typeof TG.residentAccess !== 'function') return null;
+    try { return TG.residentAccess(state, rel); } catch (e) { return null; }
+  }
 
   function renderNpcBattleProfile(profile, openByDefault, relation) {
     if (!profile) return '';
@@ -2977,7 +2984,11 @@ function syncLastAssistantSnapshot(state) {
     var allRelations = Array.isArray(s['人际关系']) ? s['人际关系'] : [];
     var relations = allRelations.filter(function(r) { return r && typeof r === 'object'; });
     var located = relations.filter(function(r) { return !isUnknownPlace(r['位置'] || r['location']); });
-    var here = located.filter(function(r) { return npcLocationMatches(r['位置'] || r['location'], current); });
+    var here = located.filter(function(r) {
+      if (!npcLocationMatches(r['位置'] || r['location'], current)) return false;
+      var ta = towerResidentAccess(s, r);
+      return !ta || ta.ok;
+    });
     var elsewhere = located.filter(function(r) { return here.indexOf(r) === -1; });
     var unknown = relations.length - located.length;
     var settingLine = (info['天气'] || '未知') + ' · ' + (info['时间'] || '--');
@@ -3004,6 +3015,21 @@ function syncLastAssistantSnapshot(state) {
       var merchantInfo = !isAnimal && window.KenshiMerchants ? window.KenshiMerchants.identifyMerchant(r) : null;
       var isTempEncounter = !!r['临时遭遇'];
       var localGenerated = !!(r['本地生成'] && typeof r['本地生成'] === 'object');
+      var towerAccess = towerResidentAccess(s, r);
+      var towerResident = !!(towerAccess && towerAccess.resident);
+      var towerResidentLabel = '';
+      if (towerResident) {
+        var towerSpot = towerAccess.spot || '';
+        if (towerSpot && towerAccess.floorLabel && towerSpot.indexOf(towerAccess.floorLabel) === 0) towerResidentLabel = towerSpot;
+        else {
+          var towerBits = [];
+          if (towerAccess.floorLabel) towerBits.push(towerAccess.floorLabel);
+          if (towerAccess.furnitureName && towerAccess.furnitureName !== towerSpot) towerBits.push(towerAccess.furnitureName);
+          if (towerSpot) towerBits.push(towerSpot);
+          towerResidentLabel = towerBits.join(' · ');
+        }
+        if (towerAccess.placementLocalPrototype) towerResidentLabel += '（本地原型）';
+      }
       var bounty = r['悬赏'] && typeof r['悬赏'] === 'object' ? r['悬赏'] : null;
       var bountyText = '';
       if (bounty) {
@@ -3069,6 +3095,7 @@ function syncLastAssistantSnapshot(state) {
             '<span class="map-npc-affinity" style="color:' + color + ';">好感 ' + val + '</span></div>' +
           '<div class="map-npc-desc">' + esc(desc) + '</div>' +
           (!isAnimal ? '<div class="map-npc-detail"><span>派系</span>' + esc(npcFaction) + '</div><div class="map-npc-detail"><span>类型</span>' + esc(npcTypeLabel) + '</div>' : '') +
+          (towerResident ? '<div class="map-npc-detail"><span>楼层 / 家具</span>' + esc(towerResidentLabel) + '</div>' : '') +
           (bountyText ? '<div class="map-npc-detail"><span>悬赏</span>' + bountyText + '</div>' : '') +
           '<div class="map-npc-detail"><span>性别</span>' + esc(npcGender) + '</div>' +
           (looks ? '<div class="map-npc-detail"><span>外貌</span>' + esc(looks) + '</div>' : '') +
@@ -3085,7 +3112,9 @@ function syncLastAssistantSnapshot(state) {
       : '<div class="map-empty">当前位置暂无已记录的 NPC、敌人或动物。<br><span>与人物互动或遭遇敌人/野兽后，AI 会把姓名、关系、描述、位置等写入「人际关系」；临时遭遇会带「临时遭遇」标记，位置与当前地点匹配时自动出现在这里。</span></div>';
     var elsewhereHtml = elsewhere.length
       ? elsewhere.map(function(r) {
-          return '<div class="map-trace-row"><span class="map-trace-name">' + esc(r['姓名'] || '未知人物') + '</span><span class="map-trace-loc">' + esc(r['位置'] || '位置未知') + '</span><span class="map-trace-type">' + esc(r['关系类型'] || '') + '</span></div>';
+          var ta = towerResidentAccess(s, r);
+          var locText = esc(r['位置'] || '位置未知') + (ta && ta.resident && ta.floorLabel ? ' · ' + esc(ta.floorLabel) : '');
+          return '<div class="map-trace-row"><span class="map-trace-name">' + esc(r['姓名'] || '未知人物') + '</span><span class="map-trace-loc">' + locText + '</span><span class="map-trace-type">' + esc(r['关系类型'] || '') + '</span></div>';
         }).join('')
       : '<div class="form-hint">没有其他已记录位置的人物。</div>';
 
@@ -4279,6 +4308,8 @@ function syncLastAssistantSnapshot(state) {
       var s = varMgr.getState();
       var rel = s && Array.isArray(s['人际关系']) ? s['人际关系'][index] : null;
       if (!rel || !rel['姓名']) { showToast('当前地点已找不到这名人物', 'err'); renderLocation(); return; }
+      var towerGate = towerResidentAccess(s, rel);
+      if (towerGate && towerGate.resident && !towerGate.ok) { showToast(towerGate.message, 'err'); return; }
       if (kind === 'steal' || kind === 'assassinate') {
         if (isGenerating) { showToast('AI 正在生成剧情，请稍后再进行本地潜行行动', 'err'); return; }
         if (activeBattleInProgress()) { showToast('战斗进行中，不能进行本地潜行行动', 'err'); window.switchView('battle'); return; }
@@ -4338,6 +4369,8 @@ function syncLastAssistantSnapshot(state) {
         } catch (e) { showToast('无法与这只野兽开战：' + e.message, 'err'); }
         return;
       }
+      var towerGate = towerResidentAccess(s, rel);
+      if (towerGate && towerGate.resident && !towerGate.ok) { showToast(towerGate.message, 'err'); return; }
       if (Number(rel['健康']) <= 0 || Number(rel['饱食']) <= 0) { showToast(String(rel['姓名']) + '已经死亡，无法再发起战斗', 'err'); return; }
       if (combatRuntime.allyRelationIndex === index) { showToast('此人正被选为助战同伴，请先在大厅取消其助战选择再攻击', 'err'); return; }
       try {
@@ -5379,7 +5412,7 @@ function syncLastAssistantSnapshot(state) {
   window.ST.ui.attemptLocalStealth = function() {
     if (activeBattleInProgress()) { showToast('战斗进行中，无法潜行', 'err'); return; }
     var Th=window.KenshiThievery, Npc=window.KenshiCombatNpc, state=varMgr.getState(); if(!Th||!Npc){showToast('潜行模块未加载','err');return;}
-    var current=state['角色信息']&&state['角色信息']['位置'], here=(Array.isArray(state['人际关系'])?state['人际关系']:[]).filter(function(r){return r&&r['姓名']&&!Npc.isAnimalRelation(r)&&npcLocationMatches(r['位置']||r['location'],current);}); if(!here.length){showToast('当前没有可用于潜行警觉检定的目标','err');return;}
+    var current=state['角色信息']&&state['角色信息']['位置'], here=(Array.isArray(state['人际关系'])?state['人际关系']:[]).filter(function(r){if(!r||!r['姓名']||Npc.isAnimalRelation(r)||!npcLocationMatches(r['位置']||r['location'],current))return false;var ta=towerResidentAccess(state,r);return !ta||ta.ok;}); if(!here.length){showToast('当前没有可用于潜行警觉检定的目标','err');return;}
     var idx=state['人际关系'].indexOf(here[0]), rel=state['人际关系'][idx], profile=rel['战斗档案']; try{if(!profile||!Npc.validate(profile).ok)profile=Npc.profileFromRelation(rel,{relationIndex:idx,playerRace:state['角色信息']['种族']});}catch(e){showToast('目标档案无效，无法潜行检定','err');return;}
     var info=Th.stealthChance(state,profile,rel), success=Math.random()<info.chance; var next=JSON.parse(JSON.stringify(state)); if(!next['角色信息'])next['角色信息']={}; next['角色信息']['移动状态']=success?'潜行':'站立'; var nr=next['人际关系'][idx]; if(!success){nr['潜行交互']=nr['潜行交互']&&typeof nr['潜行交互']==='object'?nr['潜行交互']:{};nr['潜行交互']['状态']='警觉';}
     if(window.KenshiProgression){var xp=window.KenshiProgression.applyEventXp(next,'潜行',success?0.6:1.5,{});if(xp&&xp.ok)next=xp.state;}

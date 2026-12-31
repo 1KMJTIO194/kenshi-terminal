@@ -36,7 +36,7 @@
   // Building registry: profiles refer to buildings by id; UI and services use the resolved names.
   var BUILDINGS = {
     bar: { id: 'bar', name: '酒吧', kind: 'bar', description: '可进入酒吧租用床位；具体床位与价格由当前城镇/派系资料决定。' },
-    'thieves-tower': { id: 'thieves-tower', name: '盗贼塔', kind: 'thieves-guild', description: '忍者小偷据点盗贼塔；会员入会、会员免费床、本地简化训练设施与忍者商人商店（v0.100），进入时生成塔内常驻 NPC 并绑定建筑（v0.104）；会员可在此与行会整形师对话，免费整形、改变性别与改名（v0.106，改造范围仅外貌与性别，另可改名）。塔内共4层并新增楼层切换：第一层桌凳（入会与忍者商人商店）、第二层训练设施与行会整形师、第三层床×3、顶楼露营床（v0.108；楼层家具数量模糊处与驻塔人物楼层/家具分配为本地原型，切换楼层不推进时间）。' },
+    'thieves-tower': { id: 'thieves-tower', name: '盗贼塔', kind: 'thieves-guild', description: '忍者小偷据点盗贼塔；会员入会、会员免费床、本地简化训练设施与忍者商人商店（v0.100），进入时生成塔内常驻 NPC 并绑定建筑（v0.104）；会员可在此与行会整形师对话，免费整形、改变性别与改名（v0.106，改造范围仅外貌与性别，另可改名）。塔内共4层并新增楼层切换：第一层桌凳（入会与忍者商人商店）、第二层训练设施与行会整形师、第三层床×3、顶楼露营床（v0.108；楼层家具数量模糊处与驻塔人物楼层/家具分配为本地原型，切换楼层不推进时间）。地点页人物列表只显示当前楼层的塔内人物并标注楼层/家具，塔外或其他楼层不能与驻塔人物交谈、偷窃、暗杀或攻击（v0.110，本地原型）。' },
     'small-residence': { id: 'small-residence', name: '小型住宅', kind: 'generic', description: '通用建筑；当前仅提供进入与离开。' },
     'small-shack': { id: 'small-shack', name: '小棚屋', kind: 'shack', description: '含普通床；只有当前城镇资料开放该建筑时才能进入。' }
   };

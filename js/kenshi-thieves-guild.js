@@ -35,6 +35,11 @@
    membership + 忍者商人 shop on floor 1, training + 行会整形师 on floor 2, 床 on floor 3,
    露营床 on the top floor (4). goFloor() switches the current floor (no time/cost); each
    service action checks the player is on the matching floor.
+   v0.110: residentAccess(state, relation) extends the floor binding to the general NPC
+   roster/interactions: a tower resident can only be talked to, observed, stolen from,
+   assassinated or attacked while the player is inside the tower AND on that resident's
+   floor. Same-floor access inside the tower is the only "ok" case; no original dialogue
+   tree or patrol is implied.
    Not implemented here: original floor/stairs scripts, NPC floor patrols, exact original
    floor assignment (the reference does not give one), and floor-dependent combat/dialogue.
    ================================================================================= */
@@ -47,7 +52,7 @@
     root.KenshiProgression, root.KenshiItemMeta, root.KenshiVendorEconomy, root.KenshiTradeCultures);
 })(typeof self !== 'undefined' ? self : this, function(M, P, Shinobi, Progression, ItemMeta, VendorEconomy, TradeCultures) {
   'use strict';
-  var VERSION = 'thieves-guild-0.3';
+  var VERSION = 'thieves-guild-0.4';
   var STATE_KEY = '盗贼塔';
   var FACTION_NAME = '忍者小偷';
   var MEMBERSHIP_KEY = '帮派会员';
@@ -275,6 +280,53 @@
       serviceFloors: serviceFloors(), localPrototype: true,
       localPrototypeNote: '楼层家具数量（模糊处）与驻塔人物的楼层/家具分配为本地原型规则；资料只给出楼层与设施。'
     };
+  }
+
+  // ---- tower resident floor access (v0.110) -----------------------------------------
+  // Tower residents are bound to a floor (local prototype placement). In the general
+  // location roster and NPC actions they can only be interacted with while the player is
+  // inside the tower AND on the same floor. Non-tower relations are never blocked.
+  function residentMeta(relation) {
+    if (!relation || typeof relation !== 'object') return null;
+    var meta = relation['本地生成'];
+    if (!meta || typeof meta !== 'object' || meta['种类'] !== 'tower') return null;
+    var level = Number(meta['楼层']);
+    var valid = Number.isFinite(level) && floorList().some(function(f) { return f.level === level; });
+    return {
+      floor: valid ? level : null,
+      floorLabel: valid ? (clean(meta['楼层名称']) || floorLabel(level)) : '',
+      furniture: meta['家具'] || null,
+      furnitureName: clean(meta['家具名称'] || relation['家具'] || ''),
+      spot: clean(meta['站位'] || ''),
+      placementLocalPrototype: meta['楼层分配'] === '本地原型'
+    };
+  }
+  function residentSpotText(meta) {
+    if (!meta) return '';
+    if (meta.spot && meta.floorLabel && meta.spot.indexOf(meta.floorLabel) === 0) return meta.spot;
+    return (meta.floorLabel || '') + (meta.spot || meta.furnitureName || '');
+  }
+  /** Can the player interact with this relation right now?
+   *  Non-tower relations: {ok:true, resident:false}.
+   *  Tower residents: ok only when inside the tower on the resident's floor;
+   *  outside the tower => reason 'not-tower'; other floor => reason 'floor'. */
+  function residentAccess(state, relation) {
+    var meta = residentMeta(relation);
+    if (!meta) return { ok: true, resident: false, reason: null, message: '' };
+    var name = clean(relation && relation['姓名']) || '这名人物';
+    var tc = towerContext(state);
+    var cf = tc ? currentFloor(state) : null;
+    var base = {
+      resident: true, inTower: !!tc, floor: meta.floor, floorLabel: meta.floorLabel,
+      furniture: meta.furniture, furnitureName: meta.furnitureName, spot: meta.spot,
+      placementLocalPrototype: meta.placementLocalPrototype,
+      currentFloor: cf, currentFloorLabel: cf === null ? '' : floorLabel(cf)
+    };
+    var where = '盗贼塔' + residentSpotText(meta);
+    if (!tc) return Object.assign(base, { ok: false, reason: 'not-tower', message: name + '在' + where + '（本地原型楼层/家具分配）；请先进入盗贼塔。' });
+    if (meta.floor === null) return Object.assign(base, { ok: true, reason: null, message: '' });
+    if (cf !== meta.floor) return Object.assign(base, { ok: false, reason: 'floor', message: name + '在' + where + '（本地原型楼层/家具分配）；请先到' + meta.floorLabel + '再与他互动（当前在' + floorLabel(cf) + '）。' });
+    return Object.assign(base, { ok: true, reason: null, message: '' });
   }
 
   // ---- Guild Plastic Surgeon: free surgery + rename for allied members (v0.106) ----
@@ -650,7 +702,7 @@
     TRAINING: clone(TRAINING), SHOP_RULES: clone(SHOP_RULES),
     membershipFee: membershipFee, membershipOf: membershipOf, isMember: isMember, towerContext: towerContext, isInTower: isInTower,
     floorList: floorList, serviceFloors: serviceFloors, floorLabel: floorLabel, currentFloor: currentFloor,
-    goFloor: goFloor, resetFloor: resetFloor, floorView: floorView,
+    goFloor: goFloor, resetFloor: resetFloor, floorView: floorView, residentAccess: residentAccess,
     join: join, bedOptions: bedOptions, sleepInTower: sleepInTower, trainingOptions: trainingOptions, trainFacility: trainFacility,
     NAME_MAX: NAME_MAX, APPEARANCE_MAX: APPEARANCE_MAX, surgeonRelation: surgeonRelation, surgeryView: surgeryView, reshape: reshape,
     stolenCount: stolenCount, reduceStolen: reduceStolen, isContraband: isContraband,
