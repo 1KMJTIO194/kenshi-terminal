@@ -1,9 +1,9 @@
 # AI 交接文档 · Kenshi 大陆 · 废土终端
 
 > 编写日期：2026-12-31
-> 应用版本：**v0.104**（tag `v0.104`，P0-1 剩余 A/B/C：塔内常驻 NPC、并存的小偷酒吧小队、野外流浪刺客）
-> 交接文档：**v0.105**（随 v0.104 一并更新）
-> 本交接文档与 v0.104 应用代码均为**本地状态，尚未上传**；远程 `main` 停在 **v0.97**（`f9709c9`）。
+> 应用版本：**v0.106**（tag `v0.106`，P0-1 收尾：行会整形师 Guild Plastic Surgeon 接入——塔内免费整形、改变性别与改名）
+> 交接文档：**v0.107**（随 v0.106 一并更新）
+> 本交接文档与 v0.106 应用代码均为**本地状态，尚未上传**；远程 `main` 停在 **v0.97**（`f9709c9`）。
 > 接手前请先读本文档，再读同目录的 [REMAINING_WORK.md](REMAINING_WORK.md)。
 
 ## 1. 给接手 AI 的优先事项
@@ -11,9 +11,9 @@
 1. **先读未完成清单。** [REMAINING_WORK.md](REMAINING_WORK.md) 按优先级列出剩余内容：P0 是已经录入数据但尚未接入机制的部分；P1 是现有原型的主要缺口；P2 是清理、余项与文档。
 2. **不要自行编造游戏数据。** 这个项目的用户会持续提供 Kenshi Wiki / 世界书资料。没有来源的数值只能标注为“本地原型/暂定规则/未知”，或先向用户确认。已有数据见 [kenshi-shinobi-thieves.js](js/kenshi-shinobi-thieves.js)、[kenshi-town-taxonomy.js](js/kenshi-town-taxonomy.js)、[kenshi-trade-cultures.js](js/kenshi-trade-cultures.js)。
 3. **不要把“数据已录入”说成“机制已实现”。** 当前最容易误解的两块：
-   - 忍者小偷/盗贼塔：v0.100 已接入会员、塔内免费床、本地简化训练设施、塔内忍者商人 50% 商店（12h 补货、收违禁品与赃物）与赃物标记；v0.104 已接入塔内常驻 NPC（进入盗贼塔时生成、绑定 `thieves-tower`）、控制派系城镇额外并存的「忍者小偷酒吧小队」（绑定城镇整体、每日刷新）与 7 区域每日每区域 35% 概率的野外流浪刺客（`wilderness` 绑定）；**整形外科医生行会服务仍未接入**，忍者商人与整形外科医生行会仅作塔内人物（不建通用 `交易档案`，忍者商人交易仍只走塔内 50% 商店）。详见第 7.1/7.6/7.7 节与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)。
+   - 忍者小偷/盗贼塔：v0.100 已接入会员、塔内免费床、本地简化训练设施、塔内忍者商人 50% 商店（12h 补货、收违禁品与赃物）与赃物标记；v0.104 已接入塔内常驻 NPC（进入盗贼塔时生成、绑定 `thieves-tower`）、控制派系城镇额外并存的「忍者小偷酒吧小队」（绑定城镇整体、每日刷新）与 7 区域每日每区域 35% 概率的野外流浪刺客（`wilderness` 绑定）；v0.106 已接入行会整形师（整形外科医生行会 / Guild Plastic Surgeon）——会员在盗贼塔内可与他免费整形、改变性别与改名（改造范围仅外貌与性别，另可改名；本地原型不扣费不推进时间，不改种族/年龄/属性/物品），并录入用户提供的角色资料与专属 `战斗档案` 模板。**仍未接入**：原版训练速率/人数概率、`RELATIONS` 消费、塔内楼层/家具绑定；忍者商人与行会整形师仍不建通用 `交易档案`（忍者商人交易仍只走塔内 50% 商店）。详见第 7.1/7.6/7.7 节与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)。
    - 城镇分类/小队模型：v0.102 已把 `KenshiTownDynamics` 迁到 schema v2——居民小队按建筑绑定（酒保→酒吧、杂货店主→杂货店、警卫→城镇守备、居民→小型住宅，后两者中的建筑为逻辑建筑）、酒吧小队绑定城镇整体（保留每日刷新原型）、旧档自动迁移、`isSupportedTown` 按分类判定（默认仍只生成 `major-town` 与特殊三城）；v0.104 在其上新增 `tower`/`thieves-bar`/`wild` 三类小队与 `城镇动态.野外[regionId]` 记录。**仍没有**：逐城镇覆盖数据（`覆盖: null`/`not-captured`）、次要前哨/巢穴自动生成、逻辑建筑可进入、除流浪刺客以外的野外小队，详见第 7.7 节与 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)、[docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)。
-4. **每次改动运行全量测试。** 当前 82 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
+4. **每次改动运行全量测试。** 当前 83 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
 5. **上传需要用户明确说“上传”。** 仓库带有阻止所有推送的本地 `pre-push` 钩子；只在用户明确授权后推送，不要删除/修改钩子，不要擅自用 `--no-verify`。详见第 11 节。
 
 ## 2. 仓库、线上地址与当前 Git 状态
@@ -24,13 +24,13 @@
 | GitHub 仓库 | <https://github.com/1KMJTIO194/kenshi-terminal> |
 | 线上（GitHub Pages） | <https://1kmjtio194.github.io/kenshi-terminal/> |
 | 当前分支 | `feature/world-map-xp` |
-| 应用 HEAD | tag `v0.104`（P0-1 剩余 A/B/C：塔内常驻 NPC、并存酒吧小偷小队、野外流浪刺客，本地） |
-| 文档 HEAD | tag `v0.105`（交接/存留文档同步，本地） |
+| 应用 HEAD | tag `v0.106`（行会整形师接入：盗贼塔免费整形、改变性别与改名，本地） |
+| 文档 HEAD | tag `v0.107`（交接/存留文档同步，本地） |
 | 本地 `main` | `f9709c9`（v0.97） |
 | `origin/main` | `f9709c9`（v0.97） |
 | 工作区 | 交接文档提交后应为干净状态 |
 
-分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用、v0.99 交接文档、v0.100 应用 / v0.101 交接文档、v0.102 应用 / v0.103 交接文档以及 v0.104 应用 / v0.105 交接文档都没有上传。不要 force-push，不要覆盖远程历史。
+分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用、v0.99 交接文档、v0.100 应用 / v0.101 交接文档、v0.102 应用 / v0.103 交接文档、v0.104 应用 / v0.105 交接文档以及 v0.106 应用 / v0.107 交接文档都没有上传。不要 force-push，不要覆盖远程历史。
 
 ## 3. 项目定位与工作方式
 
@@ -69,7 +69,7 @@ foreach ($f in $tests) {
 $bad -join ', '
 ```
 
-截至交接：**82 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
+截至交接：**83 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
 
 ### 本地运行
 
@@ -137,7 +137,7 @@ js/app.js
   - `身体部位状态`（七部位 `value/max/status/wounds`；`wounds = {cut, blunt, untyped, treated, stun, splint}`）
   - `装备状态`、`物品栏`、`属性与技能`
   - `人际关系`（本地生成的 NPC/店主/守卫/酒客等；可带 `战斗档案`、`交易档案`、`本地生成` 元数据）
-  - `任务与声望.阵营声望`（如 `忍者商人: {value:75, desc:'结盟'}`、`忍者小偷` 数据档案尚未接入状态）
+  - `任务与声望.阵营声望`（如 `忍者商人: {value:75, desc:'结盟'}`；v0.100 起入会会把 `忍者小偷` 写为 `{value:100, desc:'崇敬'}`，会员身份仍看 `任务与声望.帮派会员.忍者小偷.加入`）
   - `场景状态`（当前建筑 `当前建筑`、`住宿` 等）
   - `城镇动态`（TownDynamics 的持久化数据）
 - 本地函数通常返回 `{ ok, state, message, reason, ... }`；UI handler 用 `varMgr.setState(result.state)` 写回并记录 receipt。
@@ -147,7 +147,7 @@ js/app.js
 
 AI 负责叙事和允许的 MVU 更新；本地模块负责战斗、交互、交易、医疗、建筑等。不要用 AI 提示词替代本地结算，也不要在本地函数里偷偷调用 API。用户对“AI 重复发经验/编数值”很敏感。
 
-## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.104）
+## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.106）
 
 这是当前项目最需要小心接续的部分。链路：
 
@@ -156,10 +156,11 @@ WorldData (261 地点, 70 区域)
   → TownTaxonomy.classify (广义城镇 + 暂定子分类)
   → TownProfiles.resolve (默认 → 地点派系 → 城镇 → 酒吧所属派系政策)
   → app.js renderTownBuildingPanel (建筑面板)
-  → HubServices (进入/离开/租床/睡觉/棚屋床)
+  → HubServices (进入/离开/租床/睡觉/棚屋床；进入盗贼塔时另调 TownDynamics.ensureTowerResidents)
   → TownDynamics v2 (v0.102：按分类开关生成；居民小队绑定建筑、酒吧小队绑定城镇整体)
-  → TownDynamics 0.3 (v0.104：依赖 ShinobiThieves；A 塔内小队 / B 小偷酒吧小队 / C 野外流浪刺客)
-  → ThievesGuild (v0.100：盗贼塔入会/免费床/训练/忍者商人商店/赃物标记)
+  → TownDynamics 0.4 (v0.104：依赖 ShinobiThieves；A 塔内小队 / B 小偷酒吧小队 / C 野外流浪刺客；v0.106：整形外科医生行会描述与物品栏)
+  → ThievesGuild (v0.100：盗贼塔入会/免费床/训练/忍者商人商店/赃物标记；v0.106：surgeryView/reshape 行会整形师免费整形/改性别/改名)
+  → CombatNpc 0.2 (v0.106：profileFromGuildSurgeon，只读依赖 ShinobiThieves)
 ```
 
 `TownDynamics`、`KenshiMerchants`、NPC 模板/角色、贸易文化各自仍独立，**还没有统一读取这些档案**。
@@ -168,13 +169,15 @@ WorldData (261 地点, 70 区域)
 
 全局 `window.KenshiShinobiThieves`。目前导出：
 
+   - `SURGEON`（v0.106）：整形外科医生行会 / 行会整形师（Guild Plastic Surgeon）资料——5 个资料种族、50% 女性、属性/技能范围（`灵巧性→敏捷`、`知觉→感知`、`撬锁→开锁`；`1±3` 夹到 `[1,4]`；`科学/耕作/烹饪 1.2` 取 1；`智力/魅力` 资料未给，本地回退 3）、古人制造 3 档忍者之刃、护甲赝品（15% 标准）、五件防具、`基础急救包×1`、`service: {free:true, scope:['外貌','性别'], also:['改名']}`。v0.106 已接入服务（见下）。
 - `FACTION` / `TOWER` / `TOWER_TOWNS` / `BAR_SQUAD_CONTROLLERS` / `WILD_REGIONS` / `RACE_WEIGHTS` / `RELATIONS` / `MEMBERSHIP`。
 - 8 座有盗贼塔的城镇：`阿德马克、科隆斯城、开顿城、赫夫特城、恒城、蒙格勒、枢纽城、小巴泰镇`。
 - 入会费 10,000 开币、由小偷头头办理；会员权益（床、训练设施、忍者商人与整形外科医生服务）；未结盟限制。
 - 塔内居民、四层设施（第一层至顶楼）、库存/生成比例、商人规则（价格倍率 0.5、现金公式、库存数量/补货/赃物与违禁品）等。
 - 详细字段与未接入项见 [docs/shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)。
 - **v0.100 已接入**（见 [docs/thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)）：`KenshiThievesGuild` 模块实现 8 座有塔城镇盗贼塔内的会员入会、会员免费床、三座训练设施、忍者商人 50% 商店（12h 补货/收违禁品与赃物）；建筑面板按会员状态显示对应按钮。
-- **v0.104 已接入**（见 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)）：`KenshiTownDynamics` 直接消费本模块数据——`TOWER.residents.tower`（A 塔内常驻 NPC）、`BAR_SQUAD_CONTROLLERS`（B 控制派系城镇额外并存的酒吧小偷小队）、`WILD_REGIONS` 与 `TOWER.residents.wild`（C 野外流浪刺客，35%/区域/日）、`RACE_WEIGHTS`（种族加权）。**仍没有**：整形外科医生行会服务（仅塔内人物）、`RELATIONS` 关系数据消费、原版逐城生成概率/人数（当前均为明确标注的本地原型）。
+- **v0.104 已接入**（见 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)）：`KenshiTownDynamics` 直接消费本模块数据——`TOWER.residents.tower`（A 塔内常驻 NPC）、`BAR_SQUAD_CONTROLLERS`（B 控制派系城镇额外并存的酒吧小偷小队）、`WILD_REGIONS` 与 `TOWER.residents.wild`（C 野外流浪刺客，35%/区域/日）、`RACE_WEIGHTS`（种族加权）。
+- **v0.106 已接入**（见 [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)）：`SURGEON` 数据被 `KenshiCombatNpc.profileFromGuildSurgeon`（塔内行会整形师专属 `战斗档案`，`stationedTemplate: 'guild-plastic-surgeon-v1'`，`profileSource: 'user-shinobi-surgeon'`）、`KenshiTownDynamics`（行会整形师关系描述/想法/`物品栏`）与 `KenshiThievesGuild.surgeryView/reshape`（服务范围/免费规则）消费；模块版本升 `shinobi-thieves-data-0.2`。**仍没有**：`RELATIONS` 关系数据消费、原版逐城生成概率/人数（当前均为明确标注的本地原型）、原版外貌贴图/耗时。
 
 ### 7.2 `js/kenshi-town-taxonomy.js`（v0.98，纯数据）
 
@@ -216,7 +219,7 @@ WorldData (261 地点, 70 区域)
 - `rentBed(state, type, options?)`：从档案 `services.bar.beds` 读取 `type/price/multiplier/race`；仅 `kind === 'bar'` 的建筑可用；结盟免费条件来自 `services.bar.freeBedAlliance`；住宿写入 `场景状态.住宿`，并写 `机械床` 标志。
 - `sleepOneHour(state)`：按住宿记录恢复，`机械床` 标记决定是否走骨人修理床逻辑；旧存档缺字段时按类型名回退。
 - `sleepShackBed(state, options?)`：要求当前档案开放且 `kind === 'shack'`，倍率来自 `services.shack.freeBedMultiplier`。
-- 只支持酒吧/小棚屋的服务。`thieves-tower` 的进入/离开仍由 HubServices 处理；进入后 app 调用 `KenshiThievesGuild.syncTower` 初始化/补货货架，塔内动作走 `ST.ui.thievesGuild`（见 7.6）。
+- 只支持酒吧/小棚屋的服务。`thieves-tower` 的进入/离开仍由 HubServices 处理；进入后 app 调用 `KenshiThievesGuild.syncTower` 初始化/补货货架并调用 `KenshiTownDynamics.ensureTowerResidents` 生成/补齐塔内常驻 NPC（v0.106 起），塔内动作走 `ST.ui.thievesGuild`（见 7.6）。
 
 ### 7.5 `app.js` 建筑面板
 
@@ -224,11 +227,11 @@ WorldData (261 地点, 70 区域)
 - 未进入建筑：显示城镇/派系 badge、建筑按钮（带 description title）、`profile.notes`。
 - 酒吧：床位按钮来自 `profile.services.bar.beds`；仅存在 `freeBedAlliance` 时显示结盟提示；住宿状态显示。
 - 小棚屋：显示免费倍率和“睡棚屋床1小时（免费×N）”。
-- 其他 kind（包括 `thieves-guild`）：`thieves-guild` 在 v0.100 由 `renderThievesTowerBody(state)` 渲染入会/床/训练/忍者商人面板；其他未识别 kind 仍只有“离开建筑”。
-- `window.ST.ui.hubService(kind, arg)` 在 `app.js` 后半部分；enter/leave/rent/sleep/shackSleep。进入 `thieves-guild` 建筑时会调用 `KenshiThievesGuild.syncTower` 初始化并写回货架状态。
-- `window.ST.ui.thievesGuild(action, arg)`：`join` / `sleep` / `train` / `buy` / `sell` / `restock`；成功时写回状态、receipt（`盗贼塔.<action>`）、保存会话并重绘。
+- 其他 kind（包括 `thieves-guild`）：`thieves-guild` 在 v0.100 由 `renderThievesTowerBody(state)` 渲染入会/床/训练/忍者商人面板；v0.106 起会员且塔内已有行会整形师时另渲染“与<姓名>（行会整形师）对话”表单（`#towerSurgeryName` / `#towerSurgeryGender` / `#towerSurgeryLooks`）；其他未识别 kind 仍只有“离开建筑”。
+- `window.ST.ui.hubService(kind, arg)` 在 `app.js` 后半部分；enter/leave/rent/sleep/shackSleep。进入 `thieves-guild` 建筑时会调用 `KenshiThievesGuild.syncTower` 初始化并写回货架状态，并调用 `KenshiTownDynamics.ensureTowerResidents` 确保塔内人物已生成（v0.106）。
+- `window.ST.ui.thievesGuild(action, arg)`：`join` / `sleep` / `train` / `buy` / `sell` / `restock` / `reshape`（v0.106；`arg` 可为 `{name, gender, looks}`，否则从上述三个表单控件读取）；成功时写回状态、receipt（`盗贼塔.<action>`）、保存会话并重绘。
 
-### 7.6 `js/kenshi-thieves-guild.js`（v0.100，盗贼塔本地规则）与赃物标记
+### 7.6 `js/kenshi-thieves-guild.js`（v0.100，当前 `thieves-guild-0.2`；盗贼塔本地规则）与赃物标记
 
 - 全局 `window.KenshiThievesGuild`，依赖 Medical/TownProfiles/ShinobiThieves/Progression/ItemMeta/VendorEconomy/TradeCultures；脚本位于 `kenshi-town-dynamics.js` 之后。
 - 会员：`join(state)` 要求当前在盗贼塔建筑内；扣 `Shinobi.MEMBERSHIP.fee`（10,000）；写 `任务与声望.帮派会员.忍者小偷 = {加入:true, 入会时间, 已付, 办理人:'小偷头头', 地点}` 与 `阵营声望.忍者小偷 = {value:100, desc:'崇敬'}`；重复入会/开币不足拒绝。
@@ -239,8 +242,9 @@ WorldData (261 地点, 70 区域)
 - 赃物标记：顶层 `state['赃物标记'] = {物品名: 件数}`。`KenshiThievery.stealFromNpc` 成功时 +1；普通 `KenshiMerchants` 商人（非 shinobi）拒收（`code:'stolen'`，`tradeView` 行 `blockedReason:'stolen'`）；shinobi 商人与塔内商店收购后按件清除。
 - 数据未给出的数值均为明确标注的本地原型；完整说明与未接入项见 [docs/thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)。
 - **v0.104 塔内常驻 NPC**：进入盗贼塔（`场景状态.当前建筑` 解析为 `kind === 'thieves-guild'` 且在 8 座有塔城镇）时由 `TownDynamics.ensureTowerResidents` / `syncCurrentTown` 生成小偷头头×1、小偷 3–5、忍者警卫 2–3、忍者商人×1、整形外科医生行会×1；`tower:<placeId>:static` 小队 `building` 绑定 `thieves-tower`、`资金:0`、不刷新；成员 `位置` 为 `<城镇> · 盗贼塔`、`来源:'盗贼塔生成'`、`类型` 为 `thieves_leader/thief/ninja_guard/shinobi_trader/surgeon_guild`。忍者商人/整形外科医生行会**不写交易档案**、不走 `KenshiMerchants` 通用交易；忍者商人 50% 商店仍只由本模块面板驱动；入会仍由按钮办理（`办理人` 仍为 `小偷头头`）。详见 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)。
+- **v0.106 行会整形师服务**（见 [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)）：新增 `NAME_MAX:24`、`APPEARANCE_MAX:200`、`surgeonRelation(state)`（在 `人际关系` 找 `类型 === 'surgeon_guild'` 且 `本地生成.种类 === 'tower'` 或无 `本地生成` 的关系）、`surgeryView(state)`（返回 `{ok, inTower, allied, member, surgeon:{name, roleLabel, relationType}, current:{name, gender, looks}, free:true, scope:['外貌','性别','姓名'], localPrototype:true}`）与 `reshape(state, changes)`（输入不可变）。门槛顺序：`not-tower`（不在盗贼塔建筑内）→ `not-member`（`任务与声望.帮派会员.忍者小偷.加入 !== true`；只有 `阵营声望.忍者小偷` 不算）→ `no-surgeon`（塔内无行会整形师）。可改 `name`（去空白非空、`Array.from` 计长 ≤24，`name-empty`/`name-long`）、`gender`（只接受 `男`/`女`，否则 `gender`）、`looks`（≤200，`looks-long`，可清空；缺 `角色详情` 惰性创建）；无改动 `no-change`；任何校验失败整单不生效。成功返回 `{ok:true, state, changed:['姓名'|'性别'|'外貌'], free:true, message}`，免费、不扣开币、不推进时间，只写 `角色信息.姓名/性别` 与 `角色详情.当前外貌`，不动种族/年龄/属性技能/物品/装备/人际关系。`join` 成功消息与塔面板 footer 已加入整形提示。
 
-### 7.7 `js/kenshi-town-dynamics.js`（v0.104 版本 `town-dynamics-0.3`，schema 仍为 v2：居民绑定建筑、酒吧绑定城镇、A/B/C 忍者小偷小队）
+### 7.7 `js/kenshi-town-dynamics.js`（v0.106 版本 `town-dynamics-0.4`，schema 仍为 v2：居民绑定建筑、酒吧绑定城镇、A/B/C 忍者小偷小队、行会整形师物品栏）
 
 依赖：`WorldData`、`CombatNpc`、`Merchants`、`NpcRoles`、`TownTaxonomy`、`TownProfiles`、`ShinobiThieves`（v0.104 新增，只读）。完整规则见 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md) 与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)。
 
@@ -257,9 +261,10 @@ WorldData (261 地点, 70 区域)
   - **B 小偷酒吧小队**：`ensureThievesBarSquad`（`syncCurrentTown` 在 `refreshBarSquad` 后调用）——仅 `thievesBarEligible(place)`（`place.faction.zh` ∈ `BAR_SQUAD_CONTROLLERS`）的受支持城镇；小队 `thieves-bar:<placeId>:<cycle>:<ordinal>`、`种类:'thieves-bar'`、`名称:<城镇名>忍者小偷酒吧小队`、`town` 绑定、`资金:0`；编制 = 小偷/小偷销赃犯/忍者各 1 + 50% 追加 1 小偷（3–4 人本地原型）；城镇记录 `帮派酒吧小队/帮派酒吧周期/帮派酒吧代次`；每日替换（同伴/昏迷成员按 `barRelationPreserved` 保留）；不参与采购；`summary` 新增 `thievesBarEligible` 与 `thievesBar`。
   - **C 野外流浪刺客**：`syncWilderness(state, options)`（纯函数；`app.js varMgr.setState` 在 `syncCurrentTown` 后自动调用）——`WorldData.findPlaceForLocation` 必须落在 `WILD_REGIONS` 且解析出非 `isSupportedTown` 的地点；`state.城镇动态.野外[regionId] = {区域,区域id,周期,代次,命中,小队}`；每区域每日一次（种子 `hash('wild|'+regionId+'|'+cycle+'|'normal'|'force'')`），`rng.next() < 0.35`；命中生成 `wild:<regionId>:<cycle>:<ordinal>` 小队（`种类:'wild'`、`名称:<区域名>流浪刺客`、`wilderness` 绑定、`刷新语义:'每日概率刷新原型（35%）'`、`资金:0`）与 2–3 名 `wandering_assassin`（`关系类型:'流浪刺客'`、`来源:'本地野外生成'`）；未命中 `小队:null`；跨日命中替换旧成员（同伴/昏迷保留）。
   - **修正**：`appendRelation` 接受 `spec.location` 与 `ctx.binding`，关系 `本地生成` 记 `绑定类型/绑定对象/绑定对象名称`。
-- **仍未接入**：逐城镇覆盖数据、默认生成次要前哨/巢穴、逻辑建筑进入、原版“城镇整体刷新”语义、犯罪/押送、商队；A/B/C 已接入（v0.104）但仍缺整形外科服务、原版人数/概率、塔内楼层绑定与 `RELATIONS` 消费。
+  - **v0.106 增量**：`TOWER_RESIDENT_TEXT['整形外科医生行会']` 描述/想法改为服务已接入口径；`towerResidentSpecs` 为 `surgeon_guild` 写入 `SURGEON.inventory`（关系 `物品栏: ['基础急救包:1']`），其他塔内角色仍 `inventory: []`。
+- **仍未接入**：逐城镇覆盖数据、默认生成次要前哨/巢穴、逻辑建筑进入、原版“城镇整体刷新”语义、犯罪/押送、商队；A/B/C（v0.104）与行会整形师服务（v0.106）已接入，但仍缺原版训练速率/人数概率、塔内楼层绑定与 `RELATIONS` 消费。
 
-- **角色（v0.104）**：`js/kenshi-npc-roles.js` 升至 `npc-roles-0.3`（27 → 35 个角色），新增 `thieves_leader / thief / ninja_guard / shinobi_trader / surgeon_guild / fence / ninja / wandering_assassin`；全部不带 `merchantType`，`KenshiMerchants.identifyMerchant` 返回 `null`；旧别名 `忍者商人` 仍解析为通用黑市商人 `black_market_merchant`（塔内商人用 `shinobi_trader`）。
+- **角色（v0.104，v0.106 升 `npc-roles-0.4`）**：`js/kenshi-npc-roles.js` 由 `npc-roles-0.2` 升至 `npc-roles-0.3`（27 → 35 个角色），新增 `thieves_leader / thief / ninja_guard / shinobi_trader / surgeon_guild / fence / ninja / wandering_assassin`；全部不带 `merchantType`，`KenshiMerchants.identifyMerchant` 返回 `null`；旧别名 `忍者商人` 仍解析为通用黑市商人 `black_market_merchant`（塔内商人用 `shinobi_trader`）。v0.106 仅把 `surgeon_guild` 别名扩为 `整形外科医生行会/整形外科医生/行会整形师/整形医生/Guild Plastic Surgeon/surgeon guild`，不改其他角色。
 
 ## 8. 其他核心模块与工作流
 
@@ -298,7 +303,8 @@ WorldData (261 地点, 70 区域)
   - `tests/hub-services-test.js`、`hub-shack-test.js`、`hub-shack-ui-test.js`：建筑/床位/棚屋/面板；
   - `tests/town-taxonomy-test.js`：城镇分类与小队模型；
   - `tests/shinobi-thieves-data-test.js`：盗贼塔数据档案；
-  - `tests/thieves-guild-test.js` / `thieves-guild-ui-test.js`：盗贼塔入会/床/训练/忍者商人 50% 商店/12h 补货/赃物标记与面板 handler；
+  - `tests/thieves-guild-test.js` / `thieves-guild-ui-test.js`：盗贼塔入会/床/训练/忍者商人 50% 商店/12h 补货/赃物标记与面板 handler；v0.106 起 `thieves-guild-ui-test.js` 还覆盖会员整形表单、`ST.ui.thievesGuild('reshape')` 真实 DOM 交互与回填；
+  - `tests/surgeon-service-test.js`（v0.106 新增）：`SURGEON` 数据与角色别名、行会整形师 `战斗档案`（属性/技能范围、三档古人忍者之刃、赝品/标准面具、物品栏、幂等、旧档重建）、400 确定性样本（15% 标准面具、50% 女性、种族覆盖）、服务门槛与整形/改名边界；
   - `tests/lookup-lore-test.js` / `npc-opening-expansion-test.js`：世界书版本、条目长度与静态文案断言（改世界书要同步）；
   - `tests/limb-cut-ui-test.js`：状态页/战斗卡血条、红黄切割段、伤口文字、骨人蓝/有机绿；
   - `tests/town-dynamics-test.js` / `town-dynamics-ui-test.js`：城镇 NPC 生成、酒吧每日刷新、采购、联合城悬赏；
@@ -307,7 +313,7 @@ WorldData (261 地点, 70 区域)
   - `tests/merchant-trade-test.js` / `vendor-restock-test.js`：商人交易与 Hub 酒吧刷新；
   - `tests/medical-*`、`tests/combat-*` 等。
 - 修改共享函数、数据字段或 UI 文案后，除新测试外要检查既有测试的静态字符串断言；测试有源码断言时更新它们不是可选步骤。
-- 文档中测试数量：README 当前写 **82 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
+- 文档中测试数量：README 当前写 **83 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
 
 ## 10. 开发约定与风格
 
@@ -319,12 +325,12 @@ WorldData (261 地点, 70 区域)
 - **脚本顺序与测试**：新增模块先写 UMD，更新 `index.html`，更新或新增测试；所有脚本按 HTML 顺序加载。
 - **README**：保持压缩；功能详细记录放 `docs/development-stages.md` 或具体 `docs/*.md`，README 加链接，不重新塞回长段落。
 - **历史文档**：旧阶段文档保留历史口径，不批量改写；新版本用新 doc 说明当前状态。必要时在旧 doc 顶部加“vX 后续”注记（已有先例）。
-- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.104、handoff v0.105。建议继续 v0.105+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
+- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.106、handoff v0.107。建议继续 v0.108+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
 - **上传**：仅用户明确“上传”时。
 
 ## 11. 上传规则（GitHub Pages）
 
-当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98–v0.105 均未上传，远程 `main` 仍 v0.97。
+当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98–v0.107 均未上传，远程 `main` 仍 v0.97。
 
 只有用户明确说“上传”后：
 
@@ -341,7 +347,8 @@ WorldData (261 地点, 70 区域)
 ## 12. 当前已完成的关键线索（便于快速导航）
 
 - [README.md](README.md)：压缩后的功能概览、环境/部署/测试。
-- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制、v0.102 城镇动态绑定、v0.104 忍者小偷 NPC。
+- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制、v0.102 城镇动态绑定、v0.104 忍者小偷 NPC、v0.106 行会整形师服务。
+- [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)：v0.106 行会整形师（Guild Plastic Surgeon）资料、专属 `战斗档案` 模板、会员免费整形/改性别/改名规则、门槛、可改字段与未接入边界。
 - [docs/thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)：v0.100 盗贼塔会员/床位/训练/忍者商人 50% 商店/赃物标记规则与未接入项。
 - [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)：v0.104 塔内常驻 NPC、并存小偷酒吧小队、野外流浪刺客（A/B/C）规则、状态结构、测试与未接入项。
 - [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)：v0.102 城镇动态 schema v2（分类开关、居民建筑绑定、酒吧城镇绑定、旧档迁移）。
@@ -353,4 +360,4 @@ WorldData (261 地点, 70 区域)
 
 ## 13. 下一步建议
 
-按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-2 的 schema/绑定/迁移已在 v0.102 完成，P0-1 剩余 A/B/C 已在 v0.104 接入（塔内常驻 NPC、并存小偷酒吧小队、野外流浪刺客；见 7.7 与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)）。剩余：整形外科医生服务（需要用户先定规则）、`RELATIONS` 数据消费、逐城镇覆盖数据（待用户资料）、P0-2 余项与 P1 缺口。每次开始一项前先和用户确认未定义的设计细节，不要用臆造数值推进。
+按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-2 的 schema/绑定/迁移已在 v0.102 完成，P0-1 剩余 A/B/C 已在 v0.104 接入，行会整形师服务已在 v0.106 按用户资料与规则接入（免费整形、改变性别与改名，改造范围仅外貌与性别；见 7.6/7.7 与 [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)）。剩余：`RELATIONS` 数据消费、原版训练速率/塔内人数概率、塔内楼层/家具绑定、逐城镇覆盖数据（待用户资料）、P0-2 余项与 P1 缺口。每次开始一项前先和用户确认未定义的设计细节，不要用臆造数值推进。
