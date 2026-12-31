@@ -3,7 +3,8 @@
 
    Source: user-provided Kenshi Chinese wiki pages (2027-01-01): 食人族（派系）、
    食人族（种族）、食人族（一般角色）、干瘦食人族、食人族之村, plus the follow-up
-   pages for 食人族领袖 / 大力士罐头人 / 肉大人 / 食人族大巫.
+   pages for 食人族领袖 / 大力士罐头人 / 肉大人 / 食人族大巫 and the 食人族斯卡夫
+   （Cannibal Skav）race page (v0.114) for the 干瘦食人族-exclusive race.
    This module is DATA ONLY (plus read-only helpers). Combat profiles are built in
    KenshiCombatNpc, the 食人族之都 stronghold roster in KenshiTownDynamics, and the
    faction profile in KenshiTownProfiles.
@@ -26,7 +27,7 @@
   else root.KenshiCannibals = factory();
 })(typeof self !== 'undefined' ? self : this, function() {
   'use strict';
-  var VERSION = 'cannibals-data-0.1';
+  var VERSION = 'cannibals-data-0.2';
 
   function clean(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
@@ -86,6 +87,10 @@
   // schema orders limbs as 头部、躯干、腹部、左臂、右臂、左腿、右腿 (胸部 maps to 躯干).
   var CANNIBAL_HIT_WEIGHTS = { '头部': 80, '躯干': 140, '腹部': 140, '左臂': 80, '右臂': 40, '左腿': 80, '右腿': 80 };
   var CANNIBAL_LIMB_HP = [100, 100, 100, 100, 100, 100, 100];
+  // 食人族斯卡夫（Cannibal Skav）race page (v0.114): 头部 100 HP, 胸部/腹部/双臂/双腿 80 HP;
+  // same hit-weight row as 食人族 (右臂 40, rest 80/140). Run speed formula from the page:
+  // {[70 + (120 - 70) × 奔跑 / 100] × 2.237 / 10} mph -> 15.659 at 奔跑 0, 26.844 at 奔跑 100.
+  var SKAV_LIMB_HP = [100, 80, 80, 80, 80, 80, 80];
   var RACES = {
     '食人族': {
       name: '食人族',
@@ -125,25 +130,44 @@
     },
     '食人族斯卡夫': {
       name: '食人族斯卡夫',
-      englishName: 'Scrawny Cannibal',
+      englishName: 'Cannibal Skav',
       faction: '食人族',
+      exclusiveTo: '干瘦食人族',
       playable: false,
       exclusiveToFaction: true,
-      localPrototype: true,
-      bodyFrom: '食人族',
-      speedMph: null,
-      hungerRate: null,
-      sightMultiplier: null,
-      combatMoveSpeed: null,
-      health: null,
+      specialRecruit: false,
+      speedMph: { formula: '{[70 + (120 - 70) × 奔跑 / 100] × 2.237 / 10}', run0: 15.659, run100: 26.844 },
+      hungerRate: '0.6x',
+      sightMultiplier: '1',
+      combatMoveSpeed: 1,
+      health: { bloodMin: 75, bloodMax: 150, bleedRate: '1x', healRate: '1x' },
       limbOrder: ['头部', '躯干', '腹部', '左臂', '右臂', '左腿', '右腿'],
-      limbHp: CANNIBAL_LIMB_HP.slice(),
+      limbHp: SKAV_LIMB_HP.slice(),
       hitWeights: clone(CANNIBAL_HIT_WEIGHTS),
-      bodyParts: [],
-      weather: null,
+      bodyParts: [
+        { part: '头部', hp: 100, hitWeight: 80, cutLimb: null },
+        { part: '胸部', hp: 80, hitWeight: 140, cutLimb: null },
+        { part: '腹部', hp: 80, hitWeight: 140, cutLimb: null },
+        { part: '右臂', hp: 80, hitWeight: 40, cutLimb: '食人族斯卡夫的右臂残肢' },
+        { part: '左臂', hp: 80, hitWeight: 80, cutLimb: '食人族斯卡夫的左臂残肢' },
+        { part: '右腿', hp: 80, hitWeight: 80, cutLimb: '食人族斯卡夫的右腿残肢' },
+        { part: '左腿', hp: 80, hitWeight: 80, cutLimb: '食人族斯卡夫的左腿残肢' }
+      ],
+      weather: {
+        immune: ['酸'],
+        notImmune: ['燃烧', '沙尘暴', '毒气'],
+        note: '资料原文免疫项为“酸”（与食人族页的酸性地面/酸雨/在酸液中游泳同属酸类）；本项仅记录，本地未接入天气系统。'
+      },
       equipmentSlots: ['铠甲', '裤子', '头盔', '衬衫', '靴子'],
-      xp: null,
-      note: '资料只给出干瘦食人族的种族名“食人族斯卡夫”，未给独立种族页；本地战斗/受击暂沿用食人族身体数据（本地原型），待有独立数据再替换。'
+      equipmentSlotNote: '资料列出的槽位为 铠甲/裤子/头盔/衬衫/靴子；本地战斗护甲槽“鞋子”对应资料“靴子”。',
+      xp: {
+        bonuses: [{ skill: '烹饪', multiplier: 1.2, note: '获取经验速率略微加快 +20%' }],
+        penalties: [{ skill: '耕作', note: '减益；资料未给具体倍率' }],
+        note: '资料：烹饪经验 +20%；耕作减益（未给数值）。本地只录入资料，不改既有技能经验表。'
+      },
+      detail: '与其他食人族相比，它们的身体要小得多。',
+      cutLimbNote: '资料列出各肢体断肢种类（食人族斯卡夫的右/左臂残肢、右/左腿残肢）；本地断肢没有分种族残肢物品，仅录入数据。',
+      note: '食人族斯卡夫（Cannibal Skav）为干瘦食人族独有的种族；玩家不能在开局中选择该种族，也没有任何特殊招募角色属于这个种族。'
     }
   };
 

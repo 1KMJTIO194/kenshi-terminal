@@ -3,6 +3,7 @@
 > 应用版本：v0.112
 > 关联资料：[shinobi-thieves-data-v0.95.md](shinobi-thieves-data-v0.95.md)、[town-binding-v0.102.md](town-binding-v0.102.md)、[thieves-npcs-v0.104.md](thieves-npcs-v0.104.md)、[surgeon-service-v0.106.md](surgeon-service-v0.106.md)
 > 资料来源：用户提供的食人族 Wiki 中文页面（食人族派系、食人族种族、食人族一般角色、干瘦食人族、食人族之村、食人族领袖、大力士罐头人、肉大人、食人族大巫，2027-01-01）
+> **v0.114 后续**：用户补发了「食人族斯卡夫（Cannibal Skav）」Wiki 种族页，本文中“食人族斯卡夫无独立种族页、沿用食人族身体（本地原型）”的描述为 v0.112 当时口径；v0.114 已把斯卡夫改为独立种族数据（头部 100、其余部位 80 生命，饥饿 0.6x、免疫酸、速度公式等），战斗种族部位生命同步为 `[100,80,80,80,80,80,80]`，详见 [cannibal-skav-race-v0.114.md](cannibal-skav-race-v0.114.md)。
 
 ## 背景与拍板
 

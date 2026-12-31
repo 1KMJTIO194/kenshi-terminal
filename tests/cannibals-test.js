@@ -14,11 +14,12 @@ const N = require(path.join(root, 'js', 'kenshi-combat-npc.js'));
 const R = require(path.join(root, 'js', 'kenshi-npc-roles.js'));
 const TP = require(path.join(root, 'js', 'kenshi-town-profiles.js'));
 const T = require(path.join(root, 'js', 'kenshi-town-dynamics.js'));
+const Combat = require(path.join(root, 'js', 'kenshi-combat.js'));
 const WD = require(path.join(root, 'js', 'kenshi-world-data.js'));
 const clone = x => JSON.parse(JSON.stringify(x));
 
 // ---- 1. Data module -------------------------------------------------------------------------
-assert.strictEqual(C.VERSION, 'cannibals-data-0.1');
+assert.strictEqual(C.VERSION, 'cannibals-data-0.2');
 assert.deepStrictEqual(C.GENERIC_ROLE_IDS, ['cannibal', 'scrawny_cannibal', 'cannibal_chief']);
 assert.deepStrictEqual(C.SPECIAL_ROLE_IDS, ['mighty_canhead', 'meat_lord', 'cannibal_grand_wizard']);
 assert.deepStrictEqual(Object.keys(C.ROLES).sort(), ['cannibal', 'cannibal_chief', 'cannibal_grand_wizard', 'meat_lord', 'mighty_canhead', 'scrawny_cannibal']);
@@ -151,17 +152,73 @@ assert.strictEqual(C.isCannibalPlace({ faction: { zh: '食人族' } }), true);
 assert.strictEqual(C.isCannibalPlace({ faction: { zh: '食人族猎手' } }), false);
 assert.strictEqual(C.templateIdFor('cannibal'), 'cannibal-role-cannibal-v1');
 
+// 食人族斯卡夫 (Cannibal Skav) race page, v0.114: full standalone race data for 干瘦食人族.
+const skavRace = C.RACES['食人族斯卡夫'];
+assert.strictEqual(skavRace.englishName, 'Cannibal Skav');
+assert.strictEqual(skavRace.exclusiveTo, '干瘦食人族');
+assert.strictEqual(skavRace.playable, false);
+assert.strictEqual(skavRace.specialRecruit, false);
+assert.deepStrictEqual(Array.from(skavRace.limbHp), [100, 80, 80, 80, 80, 80, 80]);
+assert.deepStrictEqual(skavRace.hitWeights, C.RACES['食人族'].hitWeights);
+assert.deepStrictEqual(skavRace.bodyParts.map(b => [b.part, b.hp, b.hitWeight, b.cutLimb]), [
+  ['头部', 100, 80, null],
+  ['胸部', 80, 140, null],
+  ['腹部', 80, 140, null],
+  ['右臂', 80, 40, '食人族斯卡夫的右臂残肢'],
+  ['左臂', 80, 80, '食人族斯卡夫的左臂残肢'],
+  ['右腿', 80, 80, '食人族斯卡夫的右腿残肢'],
+  ['左腿', 80, 80, '食人族斯卡夫的左腿残肢']
+]);
+assert.strictEqual(skavRace.speedMph.formula, '{[70 + (120 - 70) × 奔跑 / 100] × 2.237 / 10}');
+assert.strictEqual(skavRace.speedMph.run0, 15.659);
+assert.strictEqual(skavRace.speedMph.run100, 26.844);
+assert.strictEqual(skavRace.hungerRate, '0.6x');
+assert.strictEqual(skavRace.sightMultiplier, '1');
+assert.strictEqual(skavRace.combatMoveSpeed, 1);
+assert.deepStrictEqual(skavRace.health, { bloodMin: 75, bloodMax: 150, bleedRate: '1x', healRate: '1x' });
+assert.deepStrictEqual(skavRace.weather.immune, ['酸']);
+assert.deepStrictEqual(skavRace.weather.notImmune, ['燃烧', '沙尘暴', '毒气']);
+assert.deepStrictEqual(skavRace.equipmentSlots, ['铠甲', '裤子', '头盔', '衬衫', '靴子']);
+assert.strictEqual(skavRace.xp.bonuses[0].skill, '烹饪');
+assert.strictEqual(skavRace.xp.bonuses[0].multiplier, 1.2);
+assert.strictEqual(skavRace.xp.penalties[0].skill, '耕作');
+assert.strictEqual(skavRace.detail, '与其他食人族相比，它们的身体要小得多。');
+assert.ok(!('localPrototype' in skavRace) && !('bodyFrom' in skavRace), 'skav race has its own full data, no local-prototype fallback');
+
 // ---- 2. Combat races (KenshiCombatData) -------------------------------------------------------
-assert.strictEqual(D.VERSION, 'combat-prototype-0.4-cannibal-race');
+assert.strictEqual(D.VERSION, 'combat-prototype-0.5-cannibal-skav-race');
 assert.deepStrictEqual(Array.from(D.RACES['食人族'].limbHp), [100, 100, 100, 100, 100, 100, 100]);
 assert.deepStrictEqual(D.RACES['食人族'].hitWeights, { '头部': 80, '躯干': 140, '腹部': 140, '左臂': 80, '右臂': 40, '左腿': 80, '右腿': 80 });
+assert.deepStrictEqual(Array.from(D.RACES['食人族斯卡夫'].limbHp), [100, 80, 80, 80, 80, 80, 80], 'Cannibal Skav: head 100 HP, other six parts 80 HP');
+assert.deepStrictEqual(D.RACES['食人族斯卡夫'].weights, [80, 140, 140, 80, 40, 80, 80]);
 assert.deepStrictEqual(D.RACES['食人族斯卡夫'].hitWeights, D.RACES['食人族'].hitWeights);
-assert.strictEqual(D.RACES['食人族斯卡夫'].localPrototype, true);
-assert.strictEqual(D.RACES['食人族斯卡夫'].bodyFrom, '食人族');
-assert.ok(D.SOURCE.cannibalRaces && D.SOURCE.cannibalRaces.added.includes('食人族'), 'race provenance recorded');
+assert.ok(!('localPrototype' in D.RACES['食人族斯卡夫']) && !('bodyFrom' in D.RACES['食人族斯卡夫']), 'skav combat race no longer reuses the cannibal body as a local prototype');
+assert.ok(D.SOURCE.cannibalRaces && D.SOURCE.cannibalRaces.added.includes('食人族') && D.SOURCE.cannibalRaces.skav.includes('头部 100'), 'race provenance recorded');
 const dataWin = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'js', 'kenshi-data.js'), 'utf8'), dataWin);
 assert.ok(!dataWin.window.KENSHI_PLAYABLE_RACES.includes('食人族') && !dataWin.window.KENSHI_PLAYABLE_RACES.includes('食人族斯卡夫'), 'cannibal races are not playable at character creation');
+function makeSkavBattlePlayer() {
+  const attrs = {}, combat = {}, survival = {};
+  ['力量', '敏捷', '韧性', '感知', '智力', '魅力'].forEach(n => { attrs[n] = { value: 20, xp: 0 }; });
+  ['近战攻击', '近战防御', '闪避', '武术'].forEach(n => { combat[n] = { value: 20, xp: 0 }; });
+  ['奔跑', '急救'].forEach(n => { survival[n] = { value: 20, xp: 0 }; });
+  const race = '绿原之子';
+  const limbs = {};
+  D.LIMB_ORDER.forEach((p, i) => { limbs[p] = { value: D.RACES[race].limbHp[i], max: D.RACES[race].limbHp[i], status: '正常' }; });
+  return {
+    '角色信息': { '姓名': '测试者', '种族': race, '性别': '男', '年龄': 24, '位置': '边境之地 - 枢纽城', '时间': '4676年07月12日 16:00', '天气': '晴朗' },
+    '生命状态': { '健康值': '100.0/100.0', '饱食度': '250.0/250.0', '疲劳度': '0.0/100.0', '身体状态': '正常', '负重状态': '5.5/35.0 kg', '开币': 1000 },
+    '身体部位状态': limbs,
+    '装备状态': { '武器': { '主武器': '铁棒 - 制造者未知', '副武器': '无装备', '当前使用': '铁棒 - 制造者未知' }, '护甲': { '头盔': '无', '铠甲': '无', '裤子': '无', '衬衫': '无', '鞋子': '无' } },
+    '属性与技能': { '基础属性': attrs, '战斗技能': combat, '生存与劳动技能': survival },
+    '当前状态效果': [], '任务与声望': { '当前任务': '无进行中任务', '阵营声望': {} }, '物品栏': [], '人际关系': []
+  };
+}
+const skavProfile = N.profileFromCannibal({ 姓名: '斯卡夫战斗样本', 关系类型: '干瘦食人族', 种族: '食人族斯卡夫', 性别: '男' }, 'scrawny_cannibal', 0);
+const skavBattle = Combat.createBattleWithEnemyDef(makeSkavBattlePlayer(), skavProfile, { seed: 7 });
+assert.strictEqual(skavBattle.enemy.race, '食人族斯卡夫');
+assert.strictEqual(skavBattle.enemy.limbs['头部'].max, 100);
+['躯干', '腹部', '左臂', '右臂', '左腿', '右腿'].forEach(p => assert.strictEqual(skavBattle.enemy.limbs[p].max, 80, 'skav limb max HP 80: ' + p));
 
 // ---- 3. Roles layer (KenshiNpcRoles) ---------------------------------------------------------
 assert.strictEqual(R.VERSION, 'npc-roles-0.5');
@@ -448,4 +505,4 @@ const capPlace = WD.findPlaceForLocation('食人族之都').place;
 assert.strictEqual(C.isCannibalPlace(capPlace), true);
 assert.strictEqual(capTownRec['名称'], '食人族之都');
 
-console.log('CANNIBALS TESTS PASSED! - 食人族 faction/race/6 roles data, 2 combat races, user-data combat profiles (ranges, 古人 weapon grades, 锡罐/神圣胸甲 5% upgrades, 50%/100% bounties), role inference vs 食人族猎手, no-building faction profile, and the 食人族之都 stronghold roster (15 local-prototype members, no bar/generic NPCs, explicit-only other cannibal places)');
+console.log('CANNIBALS TESTS PASSED! - 食人族 faction/race/6 roles data, 2 combat races (食人族 100 HP body; 食人族斯卡夫 / Cannibal Skav standalone race: head 100 / others 80 HP, hunger 0.6x, acid immunity, speed formula), user-data combat profiles (ranges, 古人 weapon grades, 锡罐/神圣胸甲 5% upgrades, 50%/100% bounties), role inference vs 食人族猎手, no-building faction profile, and the 食人族之都 stronghold roster (15 local-prototype members, no bar/generic NPCs, explicit-only other cannibal places)');
