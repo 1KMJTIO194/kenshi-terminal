@@ -1,0 +1,324 @@
+# AI 交接文档 · Kenshi 大陆 · 废土终端
+
+> 编写日期：2026-12-31
+> 应用版本：**v0.98**（提交 `d63bb63`）
+> 交接文档：**v0.99**（仅文档提交，不含功能代码）
+> 本交接文档与 v0.98 应用代码均为**本地状态，尚未上传**；远程 `main` 当时停在 **v0.97**（`f9709c9`）。
+> 接手前请先读本文档，再读同目录的 [REMAINING_WORK.md](REMAINING_WORK.md)。
+
+## 1. 给接手 AI 的优先事项
+
+1. **先读未完成清单。** [REMAINING_WORK.md](REMAINING_WORK.md) 按优先级列出剩余内容：P0 是已经录入数据但尚未接入机制的部分；P1 是现有原型的主要缺口；P2 是清理、余项与文档。
+2. **不要自行编造游戏数据。** 这个项目的用户会持续提供 Kenshi Wiki / 世界书资料。没有来源的数值只能标注为“本地原型/暂定规则/未知”，或先向用户确认。已有数据见 [kenshi-shinobi-thieves.js](js/kenshi-shinobi-thieves.js)、[kenshi-town-taxonomy.js](js/kenshi-town-taxonomy.js)、[kenshi-trade-cultures.js](js/kenshi-trade-cultures.js)。
+3. **不要把“数据已录入”说成“机制已实现”。** 当前最容易误解的两块：
+   - 忍者小偷/盗贼塔：数据档案已完成，但会员、训练、免费床、50% 商人、塔内 NPC、酒吧小队都未接入交互。
+   - 城镇分类/小队模型：数据模型已完成，但 `KenshiTownDynamics` 仍使用原来的本地生成、刷新原型，未迁移到建筑绑定/城镇整体绑定模型，也没有逐城镇覆盖数据。
+4. **每次改动运行全量测试。** 当前 77 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
+5. **上传需要用户明确说“上传”。** 仓库带有阻止所有推送的本地 `pre-push` 钩子；只在用户明确授权后推送，不要删除/修改钩子，不要擅自用 `--no-verify`。详见第 11 节。
+
+## 2. 仓库、线上地址与当前 Git 状态
+
+| 项目 | 值 |
+| --- | --- |
+| 本地仓库 | `D:\kenshi-terminal - 交互游戏` |
+| GitHub 仓库 | <https://github.com/1KMJTIO194/kenshi-terminal> |
+| 线上（GitHub Pages） | <https://1kmjtio194.github.io/kenshi-terminal/> |
+| 当前分支 | `feature/world-map-xp` |
+| 应用 HEAD | `d63bb63`，tag `v0.98` |
+| 文档 HEAD | tag `v0.99`（本交接文档提交） |
+| 本地 `main` | `f9709c9`（v0.97） |
+| `origin/main` | `f9709c9`（v0.97） |
+| 工作区 | 交接文档提交后应为干净状态 |
+
+分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用和 v0.99 交接文档没有上传。不要 force-push，不要覆盖远程历史。
+
+## 3. 项目定位与工作方式
+
+- **产品**：纯前端 AI 互动文字 RPG。AI 负责叙事，本地确定性 JavaScript 负责战斗、技能/经验、医疗、商人、建筑、城镇动态、世界资料等规则。
+- **技术栈**：原生 HTML/CSS/JavaScript，无构建步骤、无后端、无 `package.json`。浏览器直接用 `fetch` 调用用户配置的 OpenAI 兼容 API。
+- **数据入口**：`index.html` 按固定顺序加载所有脚本；`js/app.js` 是 UI 总控；`varMgr` 管理 MVU 状态；会话和状态在 IndexedDB。
+- **重要原则**：
+  - 本地规则函数不调用 AI；本地交易、医疗、战斗结果写回后由程序展示。
+  - AI 只写允许的 MVU 字段，不允许直接决定本地交易/战斗/医疗结算。
+  - 大多数计算模块接受输入状态、返回新状态（`clone` 后修改），不原地改输入。
+  - UI 中文；用户对“显示/数据与说法不一致”很敏感，必须写清楚已实现与未实现。
+
+## 4. 本机环境与运行命令
+
+本次工作的本机路径（另一台机器请按实际环境替换）：
+
+- Node：`F:\install\node\node.exe`
+- Git：`F:\AI生图\sd-webui-aki-v4.10\git\cmd\git.exe`
+- 测试用 JSDOM：`D:/角色卡生成器/node_modules/jsdom`
+- 本地仓库：`D:\kenshi-terminal - 交互游戏`
+
+项目没有依赖管理文件；测试脚本是普通 Node 脚本。UI 测试（例如 `tests/hub-shack-ui-test.js`、`tests/limb-cut-ui-test.js`）把 `require('D:/角色卡生成器/node_modules/jsdom')` 写成绝对路径，复制到别的机器时需安装 JSDOM 或调整路径。
+
+### 全量测试（PowerShell）
+
+```powershell
+$node = 'F:\install\node\node.exe'
+$root = 'D:\kenshi-terminal - 交互游戏'
+$tests = Get-ChildItem -LiteralPath "$root\tests" -Filter '*-test.js'
+$bad = @()
+foreach ($f in $tests) {
+  $o = & $node $f.FullName 2>&1
+  if ($LASTEXITCODE -ne 0) { $bad += $f.Name; "FAILED: $($f.Name)" }
+}
+"tests=$($tests.Count) failed=$($bad.Count)"
+$bad -join ', '
+```
+
+截至交接：**77 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
+
+### 本地运行
+
+可直接打开 `index.html`，或用任意静态服务器（`python -m http.server 8080` / `npx serve .`）。线上站点由 `main` 分支根目录发布，`.nojekyll` 已在仓库。
+
+## 5. 脚本加载顺序（修改/新增模块前必读）
+
+`index.html` 中当前脚本顺序：
+
+```text
+js/kenshi-yaml.js
+js/kenshi-mvu.js
+js/kenshi-story-summary.js
+js/kenshi-data.js
+js/kenshi-lorebook-rolebook.js
+js/kenshi-presets.js
+js/kenshi-world-data.js
+js/kenshi-atlas.js
+js/kenshi-world-context.js
+js/kenshi-shinobi-thieves.js
+js/kenshi-town-taxonomy.js
+js/kenshi-town-profiles.js
+js/kenshi-skills.js
+js/kenshi-locale.js
+js/kenshi-combat-data.js
+js/kenshi-nutrition.js
+js/kenshi-injury.js
+js/kenshi-weapon-moves.js
+js/kenshi-limbs.js
+js/kenshi-backpacks.js
+js/kenshi-items.js
+js/kenshi-item-meta.js
+js/kenshi-trade-cultures.js
+js/kenshi-npc-templates.js
+js/kenshi-npc-roles.js
+js/kenshi-vendor-economy.js
+js/kenshi-merchants.js
+js/kenshi-medical.js
+js/kenshi-hub-services.js
+js/kenshi-skill-formulas.js
+js/kenshi-travel.js
+js/kenshi-bleeding.js
+js/kenshi-animal-combat.js
+js/kenshi-combat.js
+js/kenshi-combat-npc.js
+js/kenshi-combat-npc-ai.js
+js/kenshi-progression.js
+js/kenshi-npc-progression.js
+js/kenshi-thievery.js
+js/kenshi-town-dynamics.js
+js/kenshi-local-receipts.js
+js/app.js
+```
+
+模块通常使用 UMD 写法：Node 下 `require` 依赖并导出；浏览器下挂到 `window.Kenshi*`。新增模块必须同时处理这两条加载路径，并在 `index.html` 中放在依赖之后。`KenshiTownProfiles` 依赖 `WorldData`、`ShinobiThieves`、`TownTaxonomy`；`KenshiHubServices` 依赖 `Medical`、`TownProfiles`。顺序改错会导致 UI 测试或真实页面加载失败。
+
+## 6. 数据流与状态约定
+
+### 6.1 存档与 MVU
+
+- `varMgr` 读取/保存当前 MVU 状态；常见顶层字段：
+  - `角色信息`（姓名、种族、性别、位置、时间、天气等）
+  - `生命状态`（健康值、饱食、疲劳、开币等）
+  - `身体部位状态`（七部位 `value/max/status/wounds`；`wounds = {cut, blunt, untyped, treated, stun, splint}`）
+  - `装备状态`、`物品栏`、`属性与技能`
+  - `人际关系`（本地生成的 NPC/店主/守卫/酒客等；可带 `战斗档案`、`交易档案`、`本地生成` 元数据）
+  - `任务与声望.阵营声望`（如 `忍者商人: {value:75, desc:'结盟'}`、`忍者小偷` 数据档案尚未接入状态）
+  - `场景状态`（当前建筑 `当前建筑`、`住宿` 等）
+  - `城镇动态`（TownDynamics 的持久化数据）
+- 本地函数通常返回 `{ ok, state, message, reason, ... }`；UI handler 用 `varMgr.setState(result.state)` 写回并记录 receipt。
+- 新增状态字段时，必须考虑旧存档缺省值、读档/迁移、JSON 导出、IndexedDB、AI MVU 契约，以及是否会影响 `syncLastAssistantSnapshot`。
+
+### 6.2 本地规则与 AI
+
+AI 负责叙事和允许的 MVU 更新；本地模块负责战斗、交互、交易、医疗、建筑等。不要用 AI 提示词替代本地结算，也不要在本地函数里偷偷调用 API。用户对“AI 重复发经验/编数值”很敏感。
+
+## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.98）
+
+这是当前项目最需要小心接续的部分。链路：
+
+```text
+WorldData (261 地点, 70 区域)
+  → TownTaxonomy.classify (广义城镇 + 暂定子分类)
+  → TownProfiles.resolve (默认 → 地点派系 → 城镇 → 酒吧所属派系政策)
+  → app.js renderTownBuildingPanel (建筑面板)
+  → HubServices (进入/离开/租床/睡觉/棚屋床)
+```
+
+`TownDynamics`、`KenshiMerchants`、NPC 模板/角色、贸易文化各自仍独立，**还没有统一读取这些档案**。
+
+### 7.1 `js/kenshi-shinobi-thieves.js`（v0.95，纯数据）
+
+全局 `window.KenshiShinobiThieves`。目前导出：
+
+- `FACTION` / `TOWER` / `TOWER_TOWNS` / `BAR_SQUAD_CONTROLLERS` / `WILD_REGIONS` / `RACE_WEIGHTS` / `RELATIONS` / `MEMBERSHIP`。
+- 8 座有盗贼塔的城镇：`阿德马克、科隆斯城、开顿城、赫夫特城、恒城、蒙格勒、枢纽城、小巴泰镇`。
+- 入会费 10,000 开币、由小偷头头办理；会员权益（床、训练设施、忍者商人与整形外科医生服务）；未结盟限制。
+- 塔内居民、四层设施（第一层至顶楼）、库存/生成比例、商人规则（价格倍率 0.5、现金公式、库存数量/补货/赃物与违禁品）等。
+- 详细字段与未接入项见 [docs/shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)。
+- **这些内容目前没有写进存档/状态，也没有对应的会员、训练、交易或 NPC 逻辑。** `TownProfiles` 仅在 8 座城镇开放 `thieves-tower` 建筑；进入后 UI 只提供“离开建筑”。
+
+### 7.2 `js/kenshi-town-taxonomy.js`（v0.98，纯数据）
+
+全局 `window.KenshiTownTaxonomy`。导出：
+
+- `TOWN_DEFINITION`：用户提供的 Wiki 广义城镇定义。
+- `TOWN_SUBCATEGORIES`：`major-town` 主要城镇、`minor-outpost` 次要前哨、`nest` 巢穴。
+- `SQUAD_TYPES`：`resident`（绑定建筑，含酒吧老板及护卫）、`bar`（绑定城镇整体，随城镇刷新，区域卸载不消失）、`wild`（不绑定城镇）。
+- `COVERAGE_MODEL`：城镇覆盖结构；`dataStatus: 'not-captured'`，**没有逐城镇覆盖值**。
+- `classify(place)` / `withTaxonomy(place)` / `allPlaces()` / `countBySubcategory()`。
+- 当前 261 地点全部 `town: true`；暂定地图类型映射：type 2 → 主要城镇（27 个），type 0 → 巢穴（当前快照 0 个），其他已知类型 → 次要前哨（234 个）。映射带 `provisional: true`，不要把它说成原版逐地点分类。
+- 详见 [docs/town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)。
+
+### 7.3 `js/kenshi-town-profiles.js`（v0.93，当前 0.1 版）
+
+全局 `window.KenshiTownProfiles`。结构：
+
+- `BUILDINGS` 注册表：`bar` 酒吧（kind `bar`）、`thieves-tower` 盗贼塔（kind `thieves-guild`）、`small-residence`、`small-shack`。
+- `DEFAULT_PROFILE`：通用建筑 `['bar','small-residence']`；默认酒吧床位（露营床 25×4、床 50×8、骨人修理床 200×8）；默认小棚屋倍率 8；默认说明文案。
+- `FACTIONS`：`忍者商人`（酒吧结盟免费规则，reputation 75）、`忍者小偷`（由 `ShinobiThieves.factionProfile()` 注入，只是数据，不是控制任何地图地点的派系）。
+- `TOWNS`：`枢纽城`（`bar`,`thieves-tower`,`small-shack`；酒吧 owner `忍者商人`；不开放小型住宅）；另由 `Shinobi.TOWER_TOWNS` 生成其余 7 个有塔城镇档案（`bar`,`thieves-tower`,`small-residence`）；其余地点用默认。
+- `merge` 规则：对象递归合并，数组整体替换；未知/重复建筑 id 被忽略并生成 `warnings`。
+- `resolve(stateOrLocation, options?)` 返回：
+  - `rawLocation/place/region/townName/factionName/townLabel/factionLabel`
+  - `settlement`（来自 TownTaxonomy；区域单独匹配时为 `null`）
+  - `townConfigured/factionConfigured/barOwnerFaction`
+  - `townProfile/factionProfile/profile/buildings/layers/warnings`
+  - `layers` 顺序：`default` → `faction` → `town` → `bar-owner-faction`（若适用）。
+- `BUILDINGS` 与 `TOWNS`、`FACTIONS` 导出的是副本；修改返回值不应污染源数据。
+- 城镇/派系档案目前只驱动建筑面板和 HubServices 的床位/棚屋规则；**没有迁移 NPC 生成、城镇动态、贸易市场**。
+- 详细字段见 [docs/town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[docs/hub-remove-residence-v0.94.md](docs/hub-remove-residence-v0.94.md)。
+
+### 7.4 `js/kenshi-hub-services.js`（v0.3）
+
+全局 `window.KenshiHubServices`。调用 `TownProfiles.resolve`。导出：
+
+- `availableBuildings(state, options?)`：当前档案允许的建筑名。
+- `enter(state, name, options?)` / `leave(state)`：进入/离开建筑；已知但当前城镇未开放的建筑返回 `reason: 'location'`；未知建筑返回 `reason: 'building'`。
+- `rentBed(state, type, options?)`：从档案 `services.bar.beds` 读取 `type/price/multiplier/race`；仅 `kind === 'bar'` 的建筑可用；结盟免费条件来自 `services.bar.freeBedAlliance`；住宿写入 `场景状态.住宿`，并写 `机械床` 标志。
+- `sleepOneHour(state)`：按住宿记录恢复，`机械床` 标记决定是否走骨人修理床逻辑；旧存档缺字段时按类型名回退。
+- `sleepShackBed(state, options?)`：要求当前档案开放且 `kind === 'shack'`，倍率来自 `services.shack.freeBedMultiplier`。
+- 只支持酒吧/小棚屋的服务。`thieves-tower` 目前仅可进入/离开，**没有会员、训练、塔内商人、床位**。
+
+### 7.5 `app.js` 建筑面板
+
+- `renderTownBuildingPanel(state, ctx)`：由 `renderLocation()` 调用，使用 `TownProfiles.resolve(s)`。
+- 未进入建筑：显示城镇/派系 badge、建筑按钮（带 description title）、`profile.notes`。
+- 酒吧：床位按钮来自 `profile.services.bar.beds`；仅存在 `freeBedAlliance` 时显示结盟提示；住宿状态显示。
+- 小棚屋：显示免费倍率和“睡棚屋床1小时（免费×N）”。
+- 其他 kind（包括 `thieves-guild`）目前只有“离开建筑”。
+- `window.ST.ui.hubService(kind, arg)` 在 `app.js` 后半部分；只有 enter/leave/rent/sleep/shackSleep。
+
+### 7.6 `js/kenshi-town-dynamics.js`（v0.82 原型，仍是独立旧模型）
+
+当前行为（与 v0.98 数据模型不同，接手时不要混淆）：
+
+- `isSupportedTown(place)`：只支持 `place.type === 2` 或 `SPECIAL_BAR_TOWNS`（`枢纽城、叛军基地、中继站`）。
+- `syncCurrentTown(state, {force?})`：
+  - 首次到达支持城镇：`generateBaseTown` 生成酒保、杂货店主、常驻守卫 2–4、居民 1–3；常驻小队进 `城镇动态.城镇[id].常驻小队`，`可刷新: false`。
+  - `refreshBarSquad`：对支持城镇生成每日酒吧小队；3 个特殊城镇为“漂流者 + 酒吧赏金猎人”，其余为普通酒客；旧酒吧小队成员被替换，除非是同伴/被制服/不可刷新。
+  - `simulateShopping`：常驻居民/酒吧小队按共享资金到本地商店购买，扣商人库存、加商人现金、写进 NPC 物品栏。
+  - 悬赏、NPC 成长通过其他函数接入。
+- 状态 `state['城镇动态']`（`ensureDynamic`）：`版本`、`城镇`（按 place id）、`小队`（按 squad id）、`最近事件`、`悬赏记录`。
+- 关系 `本地生成` 字段包括 `编号/城镇/城镇名/小队/种类/角色/周期/可刷新`；小队对象包括 `编号/种类/名称/城镇/城镇名/派系/成员/资金/初始资金/创建周期` 等。
+- 未迁移：建筑绑定、城镇居民 vs 酒吧小队的模型、逐城镇覆盖、区域卸载持久化语义（现实现是每天替换，不是原版刷新机制）、安全/犯罪/押送、完整 NPC 与商队、酒吧小队雇佣等。详见 [REMAINING_WORK.md](REMAINING_WORK.md) 和 [docs/npc-town-dynamics-v0.82.md](docs/npc-town-dynamics-v0.82.md)。
+
+## 8. 其他核心模块与工作流
+
+| 模块/文件 | 作用与入口 |
+| --- | --- |
+| `js/app.js` | 页面渲染、状态读取、AI 请求、所有 UI handler、`renderLocation`、`renderBattle`、`renderStatus`、`renderInventory`、`trade`、`medical` 等。改动 UI 常在这里。 |
+| `js/kenshi-mvu.js` / `js/kenshi-data.js` | MVU 命令引擎、开局、世界书、默认协议、数据。新增变量先看规则与迁移。 |
+| `js/kenshi-world-data.js` / `kenshi-atlas.js` / `kenshi-world-context.js` | 261 地点/70 区域只读快照、地图、场景 Prompt 短卡。地图来源许可见 docs。 |
+| `js/kenshi-combat.js` / `kenshi-combat-data.js` / `kenshi-weapon-moves.js` / `kenshi-animal-combat.js` | 回合制 1v1 引擎、武器/护甲快照、招式、动物本地战斗。 |
+| `js/kenshi-combat-npc.js` / `kenshi-npc-roles.js` / `kenshi-npc-templates.js` / `kenshi-npc-progression.js` | NPC 档案、角色、模板、成长；含 Hub 酒保专属模板。 |
+| `js/kenshi-progression.js` / `kenshi-skills.js` | 战斗/事件 XP、技能 schema 与经验曲线。 |
+| `js/kenshi-injury.js` / `kenshi-nutrition.js` / `kenshi-limbs.js` / `kenshi-backpacks.js` / `kenshi-bleeding.js` | 伤势有效属性、营养、假肢、背包、流血。 |
+| `js/kenshi-medical.js` | 包扎、夹板、修理包、时间医疗、恶化/自愈、床位恢复。导出 `bandage`、`applySplint`、`repairWithKit`、`bandageAndAdvance`、`applyTimePassage`、`sleepHours` 等。 |
+| `js/kenshi-merchants.js` / `kenshi-vendor-economy.js` / `kenshi-trade-cultures.js` | 本地商人、交易档案、贸易文化、库存/现金/价格。 |
+| `js/kenshi-thievery.js` | 潜行/开锁/偷窃/暗杀本地判定；不是盗贼塔会员系统。 |
+| `js/kenshi-story-summary.js` / `kenshi-presets.js` / `kenshi-lorebook-rolebook.js` | 剧情总结、预设、世界书。 |
+
+### 战斗/医疗/经济当前注意点
+
+- 战斗原型不是原版逐帧复刻；十字弩/远程战斗、1v1 多目标/射程、原版动作时序等仍是缺口（见未完成清单）。
+- 医疗：角色状态页伤口文字行会计算 `splintBtn`，但当前 `woundLine` 只拼接 `bandageBtn`，**`上夹板`按钮在部位行未渲染**；夹板实际操作可从背包医疗物品的 `useMedicalItem` 入口进行。见 `app.js` `limbOrder` 伤口行。
+- 商人：`KenshiMerchants` 有 10 类、本地库存/现金/交易；Hub 黑市酒保有 `refreshHubBar` 24 小时刷新；普通商店补货、城镇±30%、交易技能/声望折扣、偷盗物品标记与销赃、完整原版品类尚未实现。贸易文化卡为只读提示。
+- `README.md` 已压缩（v0.97）；历史阶段细节在 [docs/development-stages.md](docs/development-stages.md)。部分旧 doc 有历史性“尚未上线/未实现”描述，可能已被后续版本覆盖（尤其 `docs/combat-prototype.md`），开发前用当前代码/最新测试核实。
+
+## 9. 测试体系与注意事项
+
+- 测试文件是 `tests/*-test.js`，没有统一框架，多用 Node `assert`。JSDOM 测试模式：
+  - 读 `index.html`，去掉 `<script src>` 后创建 JSDOM；
+  - 按 HTML 中脚本顺序 `w.eval(...)` 注入脚本；
+  - stub `w.ST.idb`、`w.confirm`、`w.scrollTo` 等；
+  - `w.ST.chat.createFromOpening(...)` 创建会话，`w.switchView(...)` 触发渲染；
+  - 用 `w.ST.ui.*` 调真实 handler，断言状态/DOM/无错误。
+- UI 测试的 JSDOM 依赖是绝对路径 `D:/角色卡生成器/node_modules/jsdom`；新增 UI 测试请沿用当前入口模式。
+- 重要测试：
+  - `tests/town-profiles-test.js`：档案优先级、数组替换、Hub/塔城镇、兼容回退；
+  - `tests/hub-services-test.js`、`hub-shack-test.js`、`hub-shack-ui-test.js`：建筑/床位/棚屋/面板；
+  - `tests/town-taxonomy-test.js`：城镇分类与小队模型；
+  - `tests/shinobi-thieves-data-test.js`：盗贼塔数据档案；
+  - `tests/limb-cut-ui-test.js`：状态页/战斗卡血条、红黄切割段、伤口文字、骨人蓝/有机绿；
+  - `tests/town-dynamics-test.js` / `town-dynamics-ui-test.js`：旧城镇动态；
+  - `tests/merchant-trade-test.js` / `vendor-restock-test.js`：商人交易与 Hub 酒吧刷新；
+  - `tests/medical-*`、`tests/combat-*` 等。
+- 修改共享函数、数据字段或 UI 文案后，除新测试外要检查既有测试的静态字符串断言；测试有源码断言时更新它们不是可选步骤。
+- 文档中测试数量：README 当前写 **77 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
+
+## 10. 开发约定与风格
+
+- **不伪造数据**：资料不足时用 `unknown` / `provisional` / `not-captured` / `notes` 明确标记（参考 `KenshiTradeCultures`、`TownTaxonomy`、Shinobi 档案）。
+- **资料优先**：用户给出 Wiki / 世界书时，先结构化数据、加来源/未接入说明，再考虑接机制；最近 v0.95 与 v0.98 都是这种先例。
+- **输入不可变**：模块函数先 `clone` 输入，返回新 state；不要意外改写 `WorldData.PLACES` 或档案常量。
+- **纯函数/本地规则**：交易、战斗、医疗、经验由本地模块结算，AI 不参与骰子/数值；调用 AI 的地方要防 CORS/错误/不覆盖合法候选。
+- **UI**：中文标签；新增交互要有 handler、状态写回、toast、本地 receipt、将状态纳入存档；对未实现按钮不要伪装可点。
+- **脚本顺序与测试**：新增模块先写 UMD，更新 `index.html`，更新或新增测试；所有脚本按 HTML 顺序加载。
+- **README**：保持压缩；功能详细记录放 `docs/development-stages.md` 或具体 `docs/*.md`，README 加链接，不重新塞回长段落。
+- **历史文档**：旧阶段文档保留历史口径，不批量改写；新版本用新 doc 说明当前状态。必要时在旧 doc 顶部加“vX 后续”注记（已有先例）。
+- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.98、handoff v0.99。建议继续 v0.100 或 v1.x，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
+- **上传**：仅用户明确“上传”时。
+
+## 11. 上传规则（GitHub Pages）
+
+当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98/v0.99 未上传，远程 `main` 仍 v0.97。
+
+只有用户明确说“上传”后：
+
+1. 检查 `git status --short --branch` 干净；确认当前 HEAD 与待上传版本。
+2. 先 `git ls-remote origin refs/heads/main` 确认远程状态（网络偶发连接失败，可重试；此前用 `git -c http.version=HTTP/1.1` 可以成功）。
+3. 确认远程 `main` 是 HEAD 的祖先（快进）：`git merge-base --is-ancestor origin/main HEAD`。
+4. 不修改钩子；已获明确的“上传”授权后，可用一次性的 `git -c http.version=HTTP/1.1 push --no-verify origin HEAD:refs/heads/main` 推送（这是已确认授权下的上传，不要静默使用）。若远程有未知新提交，先合并/确认，禁止 force push。
+5. 验证远程 `ls-remote` 的 `refs/heads/main` 等于目标提交。
+6. 等待 GitHub Pages 部署（约 10–120 秒），用带缓存破坏参数的 GET 检查线上 `README.md`、新增文档、`js/app.js`/`css/style.css` 的标记；确认线上更新再回复用户。
+7. 上传后可更新本地 `main` 到当前提交：`git branch -f main HEAD`（当前分支不必切换）。不要把未授权内容上传。
+
+用户为本项目的所有者；不要修改 `origin` URL、不要删除 `.git/hooks/pre-push`。
+
+## 12. 当前已完成的关键线索（便于快速导航）
+
+- [README.md](README.md)：压缩后的功能概览、环境/部署/测试。
+- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引。
+- [docs/town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)：城镇/派系档案。
+- [docs/shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)：忍者小偷数据档案。
+- [docs/town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)：城镇分类与小队模型。
+- [docs/restore-cut-segments-v0.96.md](docs/restore-cut-segments-v0.96.md)：当前血条显示最终状态。
+- [docs/merchant-trading-v0.21.md](docs/merchant-trading-v0.21.md)、[docs/npc-town-dynamics-v0.82.md](docs/npc-town-dynamics-v0.82.md)、[docs/combat-prototype.md](docs/combat-prototype.md)：原型与历史边界（部分历史句子已过时，以最新代码为准）。
+
+## 13. 下一步建议
+
+按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-1 是忍者小偷/盗贼塔机制接入（数据已就绪），P0-2 是城镇分类/小队模型接入。每次开始一项前先和用户确认未定义的设计细节（尤其是训练速率/时间、会员状态字段、逐城镇覆盖数据来源），不要用臆造数值推进。
