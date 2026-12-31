@@ -12,9 +12,9 @@
    It is read-only: WorldData and save state are never modified.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'));
-  else root.KenshiTownProfiles = factory(root.KenshiWorldData);
-})(typeof self !== 'undefined' ? self : this, function(World) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'));
+  else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves);
+})(typeof self !== 'undefined' ? self : this, function(World, Shinobi) {
   'use strict';
   var VERSION = 'town-profiles-0.1';
 
@@ -36,11 +36,11 @@
   // Building registry: profiles refer to buildings by id; UI and services use the resolved names.
   var BUILDINGS = {
     bar: { id: 'bar', name: '酒吧', kind: 'bar', description: '可进入酒吧租用床位；具体床位与价格由当前城镇/派系资料决定。' },
-    'thieves-tower': { id: 'thieves-tower', name: '盗贼塔', kind: 'generic', description: '通用建筑；当前仅提供进入与离开。' },
+    'thieves-tower': { id: 'thieves-tower', name: '盗贼塔', kind: 'thieves-guild', description: '忍者小偷据点盗贼塔；会员、训练设施、床位与商人规则已录入资料，尚未接入交互。' },
     'small-residence': { id: 'small-residence', name: '小型住宅', kind: 'generic', description: '通用建筑；当前仅提供进入与离开。' },
     'small-shack': { id: 'small-shack', name: '小棚屋', kind: 'shack', description: '含普通床；只有当前城镇资料开放该建筑时才能进入。' }
   };
-  var DEFAULT_BUILDINGS = ['bar', 'thieves-tower', 'small-residence'];
+  var DEFAULT_BUILDINGS = ['bar', 'small-residence'];
   var DEFAULT_BEDS = [
     { type: '露营床', price: 25, multiplier: 4, race: 'organic' },
     { type: '床', price: 50, multiplier: 8, race: 'organic' },
@@ -63,6 +63,9 @@
       notes: '忍者商人：与忍者商人结盟（声望≥75）时，其经营酒吧的床位免费。'
     }
   };
+  if (Shinobi && typeof Shinobi.factionProfile === 'function') {
+    FACTIONS[Shinobi.FACTION.name] = Shinobi.factionProfile();
+  }
 
   // Town profiles keyed by WorldData place.name.zh. Town data overrides faction data.
   // The Hub entry below is the existing Hub-only behaviour migrated into data.
@@ -70,9 +73,20 @@
     '枢纽城': {
       buildings: ['bar', 'thieves-tower', 'small-shack'],
       services: { bar: { ownerFaction: '忍者商人' } },
-      notes: '枢纽城专属资料：开放小棚屋、不开放小型住宅；酒吧由忍者商人经营。'
+      notes: '枢纽城专属资料：开放小棚屋、不开放小型住宅；酒吧由忍者商人经营；存在盗贼塔。'
     }
   };
+  // The user-provided Shinobi Thieves reference lists exactly eight towns with a Thieves Guild tower.
+  // Other places keep the generic bar / small-residence buildings and no thieves tower.
+  if (Shinobi && Array.isArray(Shinobi.TOWER_TOWNS)) {
+    Shinobi.TOWER_TOWNS.forEach(function(townName) {
+      if (TOWNS[townName]) return;
+      TOWNS[townName] = {
+        buildings: ['bar', 'thieves-tower', 'small-residence'],
+        notes: townName + '专属资料：存在盗贼塔；塔内会员、设施、库存与居民资料见 KenshiShinobiThieves。'
+      };
+    });
+  }
 
   function building(id) { return BUILDINGS[id] ? clone(BUILDINGS[id]) : null; }
   function buildingByName(name) {

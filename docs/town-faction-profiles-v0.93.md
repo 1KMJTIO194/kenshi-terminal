@@ -1,6 +1,8 @@
 # v0.93：城镇与派系差异化数据框架
 
 > v0.94 后续：枢纽城城镇档案已移除 `small-residence`（小型住宅），只保留 `bar`、`thieves-tower`、`small-shack`；通用默认与其他城市仍保留小型住宅。见 [v0.94 说明](hub-remove-residence-v0.94.md)。
+>
+> v0.95 后续：通用默认建筑已改为 `bar`、`small-residence`，不再默认包含盗贼塔；盗贼塔仅在用户资料列出的 8 座城镇档案中开放。见 [v0.95 说明](shinobi-thieves-data-v0.95.md)。
 
 ## 目标
 

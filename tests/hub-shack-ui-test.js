@@ -57,23 +57,23 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(text.includes('床位免费') && text.includes('睡觉1小时') && text.includes('· 免费'), 'location panel shows the allied free lease');
   assert.ok(buildingPanelText().includes('与酒吧所属忍者商人结盟（声望≥75）时床位免费'), 'Hub bar alliance hint comes from the bar-owner faction profile');
 
-  // Non-Hub town: generic building list and generic bar services, no Hub shack and no Hub alliance hint.
+  // Non-Hub, non-tower town: generic building list and generic bar services, no Hub shack or alliance hint.
   s = clone(w.ST.varMgr.getState());
-  s['角色信息']['位置'] = '赫夫特城';
+  s['角色信息']['位置'] = '巴克镇';
   s['角色信息']['时间'] = '2026年12月28日 16:00';
   s['场景状态'] = {};
   s['生命状态']['开币'] = 300;
   s['任务与声望']['阵营声望'] = { '忍者商人': { value: 75, desc: '结盟' } };
   w.ST.varMgr.setState(s, true); w.switchView('location');
   let panelText = buildingPanelText();
-  assert.ok(panelText.includes('赫夫特城 · 联合城'), 'non-Hub building panel shows its own town and controlling faction');
-  assert.ok(panelText.includes('进入酒吧') && panelText.includes('进入盗贼塔') && panelText.includes('进入小型住宅'), 'non-Hub keeps the generic building buttons');
-  assert.ok(!panelText.includes('进入小棚屋') && panelText.includes('通用建筑与服务'), 'non-Hub does not inherit the Hub-only small shack or Hub notes');
+  assert.ok(panelText.includes('巴克镇 · 联合城'), 'generic non-tower building panel shows its own town and controlling faction');
+  assert.ok(panelText.includes('进入酒吧') && panelText.includes('进入小型住宅'), 'generic non-tower town keeps the shared building buttons');
+  assert.ok(!panelText.includes('进入小棚屋') && !panelText.includes('进入盗贼塔') && panelText.includes('通用建筑与服务'), 'generic non-tower town has neither the Hub shack nor a thieves tower');
   w.ST.ui.hubService('enter', '酒吧');
   panelText = buildingPanelText();
   assert.ok(panelText.includes('租露营床 25/天×4') && panelText.includes('租床 50/天×8') && panelText.includes('租骨人修理床 200/天×8'), 'bar beds and prices come from the resolved profile');
   assert.ok(!panelText.includes('床位免费') && !panelText.includes('忍者商人'), 'non-Hub bar does not show the Hub-only free-bed alliance hint even with Ninja Trader reputation');
   assert.deepStrictEqual(errs, [], 'no uncaught UI errors');
   dom.window.close();
-  console.log('HUB SHACK UI TESTS PASSED! - profile-driven building panel: Hub shack and Ninja Trader alliance data, generic non-Hub fallback without the Hub shack/alliance hint');
+  console.log('HUB SHACK UI TESTS PASSED! - profile-driven building panel: Hub shack and Ninja Trader alliance data, generic non-Hub/non-tower fallback without the Hub shack, tower or alliance hint');
 })().catch(err => { console.error(err); process.exit(1); });

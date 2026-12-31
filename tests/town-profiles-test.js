@@ -21,7 +21,7 @@ assert.strictEqual(ctx.place.name.zh, '枢纽城');
 assert.strictEqual(ctx.townName, '枢纽城');
 assert.strictEqual(ctx.factionName, '圣国逃犯');
 assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧', '盗贼塔', '小棚屋']);
-assert.deepStrictEqual(ctx.buildings.map(b => b.kind), ['bar', 'generic', 'shack']);
+assert.deepStrictEqual(ctx.buildings.map(b => b.kind), ['bar', 'thieves-guild', 'shack']);
 assert.ok(!ctx.buildings.some(b => b.id === 'small-residence'), 'Hub no longer offers the generic small residence');
 assert.strictEqual(H.enter(base('边境之地 - 枢纽城'), '小型住宅').reason, 'location', 'Hub service refuses the removed small residence as a known building unavailable here');
 assert.strictEqual(ctx.townConfigured, true);
@@ -32,16 +32,29 @@ assert.deepStrictEqual(ctx.profile.services.bar.freeBedAlliance, { faction: '忍
 assert.deepStrictEqual(ctx.profile.services.bar.beds.map(b => b.type), ['露营床', '床', '骨人修理床']);
 assert.deepStrictEqual(ctx.layers.map(l => l.type), ['default', 'town', 'bar-owner-faction']);
 assert.ok(ctx.profile.notes.includes('不开放小型住宅'), 'Hub notes describe the removal');
+assert.ok(TP.FACTIONS['忍者小偷'], 'the Shinobi Thieves faction profile is available');
+assert.strictEqual(TP.FACTIONS['忍者小偷'].membershipFee, 10000);
+assert.strictEqual(TP.buildingByName('盗贼塔').kind, 'thieves-guild');
+for (const town of ['阿德马克', '科隆斯城', '开顿城', '赫夫特城', '恒城', '蒙格勒', '枢纽城', '小巴泰镇']) {
+  const towerCtx = TP.resolve(base(town));
+  assert.ok(towerCtx.buildings.some(b => b.id === 'thieves-tower'), town + ' is a tower town');
+}
 
-// 2. Every other mapped place uses the shared defaults until a faction/town profile is added.
+// 2. A tower town gets its own profile; generic non-tower places use the shared defaults.
 ctx = TP.resolve(base('赫夫特城'));
 assert.strictEqual(ctx.townName, '赫夫特城');
 assert.strictEqual(ctx.factionName, '联合城');
 assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧', '盗贼塔', '小型住宅']);
-assert.strictEqual(ctx.townConfigured, false);
+assert.strictEqual(ctx.townConfigured, true);
 assert.strictEqual(ctx.factionConfigured, false);
 assert.strictEqual(ctx.profile.services.bar.freeBedAlliance, null);
 assert.ok(!ctx.buildings.some(b => b.kind === 'shack'));
+assert.ok(ctx.profile.notes.includes('存在盗贼塔'));
+ctx = TP.resolve(base('巴克镇'));
+assert.strictEqual(ctx.townName, '巴克镇');
+assert.strictEqual(ctx.factionName, '联合城');
+assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧', '小型住宅']);
+assert.strictEqual(ctx.townConfigured, false);
 assert.ok(ctx.profile.notes.includes('通用建筑与服务'));
 
 // 3. A region without a matched place keeps the generic fallback (the UI also hides the panel there).
@@ -49,12 +62,13 @@ ctx = TP.resolve(base('边境之地'));
 assert.strictEqual(ctx.place, null);
 assert.strictEqual(ctx.townName, '');
 assert.strictEqual(ctx.factionName, '');
-assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧', '盗贼塔', '小型住宅']);
+assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧', '小型住宅']);
 assert.deepStrictEqual(ctx.layers.map(l => l.type), ['default']);
 assert.ok(!H.availableBuildings(base('边境之地')).includes('小棚屋'));
+assert.ok(!H.availableBuildings(base('边境之地')).includes('盗贼塔'));
 
 // 4. Faction data can override the default, even without any town profile.
-ctx = TP.resolve(base('赫夫特城'), {
+ctx = TP.resolve(base('巴克镇'), {
   factionProfile: {
     buildings: ['bar'],
     services: { bar: { beds: [{ type: '派系床', price: 10, multiplier: 5, race: 'organic' }] } }
@@ -66,7 +80,7 @@ assert.ok(ctx.layers.some(l => l.type === 'faction' && l.id === '联合城'));
 assert.strictEqual(ctx.factionConfigured, false, 'configured flags reflect built-in data, not inline test overrides');
 
 // 5. Town data overrides faction data; arrays are replaced, not concatenated.
-const both = TP.resolve(base('赫夫特城'), {
+const both = TP.resolve(base('巴克镇'), {
   factionProfile: {
     buildings: ['bar', 'small-shack'],
     services: { bar: { beds: [{ type: '派系床', price: 10, multiplier: 5, race: 'organic' }] } }
@@ -81,7 +95,7 @@ assert.deepStrictEqual(both.profile.services.bar.beds.map(b => b.type), ['城镇
 assert.deepStrictEqual(both.layers.map(l => l.type), ['default', 'faction', 'town']);
 
 // 6. Invalid/duplicate building ids are ignored with warnings instead of breaking the panel.
-const invalid = TP.resolve(base('赫夫特城'), {
+const invalid = TP.resolve(base('巴克镇'), {
   townProfile: { buildings: ['bar', 'bar', 'missing-building', 'small-shack'] }
 });
 assert.deepStrictEqual(invalid.buildings.map(b => b.name), ['酒吧', '小棚屋']);
