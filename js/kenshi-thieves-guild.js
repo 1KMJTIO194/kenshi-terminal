@@ -23,9 +23,14 @@
      - Stolen goods marking: top-level state.赃物标记 = {物品名: 件数}; KenshiThievery adds a
        mark on a successful steal. Ordinary merchants refuse marked items; the tower shop
        (and existing 黑市/忍者商人 relations) buy them and clear the mark.
+     - Guild Plastic Surgeon (v0.106): after joining (结盟 = 帮派会员.忍者小偷), talking to the
+       tower's 行会整形师 allows free 整形 and 改名. Scope: 外貌 (角色详情.当前外貌), 性别
+       (角色信息.性别) and 姓名 (角色信息.姓名); race/age/attributes are untouched. Local
+       prototype: no Cats cost, no time advance. The surgeon's own stats/gear come from
+       user-provided data (KenshiShinobiThieves.SURGEON) via KenshiCombatNpc.
 
-   Not implemented here: spawning tower residents as relation NPCs, bar squads, 整形外科医生
-   行会 appearance service (no appearance system exists), training caps/durability.
+   Not implemented here: exact original-time cost of 整形 (the reference says free only),
+   and any surgery beyond 外貌/性别/姓名 (race, age, attributes, limbs).
    ================================================================================= */
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(
@@ -36,7 +41,7 @@
     root.KenshiProgression, root.KenshiItemMeta, root.KenshiVendorEconomy, root.KenshiTradeCultures);
 })(typeof self !== 'undefined' ? self : this, function(M, P, Shinobi, Progression, ItemMeta, VendorEconomy, TradeCultures) {
   'use strict';
-  var VERSION = 'thieves-guild-0.1';
+  var VERSION = 'thieves-guild-0.2';
   var STATE_KEY = '盗贼塔';
   var FACTION_NAME = '忍者小偷';
   var MEMBERSHIP_KEY = '帮派会员';
@@ -120,6 +125,68 @@
   }
   function isInTower(state) { return !!towerContext(state); }
 
+  // ---- Guild Plastic Surgeon: free surgery + rename for allied members (v0.106) ----
+  // 结盟 uses the existing Shinobi Thieves membership (join also sets 阵营声望.忍者小偷 崇敬).
+  // Scope is limited to 角色信息.姓名 / 角色信息.性别 / 角色详情.当前外貌. Local prototype: free,
+  // no time advance, race/age/attributes untouched.
+  var NAME_MAX = 24;
+  var APPEARANCE_MAX = 200;
+  function surgeonRelation(state) {
+    var rels = state && Array.isArray(state['人际关系']) ? state['人际关系'] : [];
+    for (var i = 0; i < rels.length; i++) {
+      var r = rels[i];
+      if (!r || r['类型'] !== 'surgeon_guild') continue;
+      var meta = r['本地生成'];
+      if (!meta || meta['种类'] === 'tower') return r;
+    }
+    return null;
+  }
+  function surgeryView(state) {
+    var tc = towerContext(state);
+    var allied = isMember(state);
+    var surgeon = surgeonRelation(state);
+    var info = obj(state && state['角色信息']);
+    var detail = obj(state && state['角色详情']);
+    return {
+      ok: !!(tc && allied && surgeon), inTower: !!tc, allied: allied, member: allied,
+      surgeon: surgeon ? { name: clean(surgeon['姓名']), roleLabel: '行会整形师', relationType: clean(surgeon['关系类型']) } : null,
+      current: { name: clean(info['姓名']), gender: clean(info['性别']), looks: clean(detail['当前外貌']) },
+      free: true, scope: ['外貌', '性别', '姓名'], localPrototype: true
+    };
+  }
+  function reshape(inputState, changes) {
+    changes = changes || {};
+    var out = clone(inputState || {});
+    if (!towerContext(out)) return { ok: false, reason: 'not-tower', message: '要先进入盗贼塔，才能与整形外科医生行会对话。' };
+    if (!isMember(out)) return { ok: false, reason: 'not-member', message: '未与忍者小偷结盟时不能获取整形外科医生行会的服务；请先入会。' };
+    if (!surgeonRelation(out)) return { ok: false, reason: 'no-surgeon', message: '塔内的整形外科医生行会尚未生成，无法对话。' };
+    if (!isObj(out['角色信息'])) out['角色信息'] = {};
+    var info = out['角色信息'];
+    var changed = [];
+    if (changes.name !== undefined && changes.name !== null) {
+      var newName = clean(changes.name);
+      if (!newName) return { ok: false, reason: 'name-empty', message: '新姓名不能为空。' };
+      if (Array.from(newName).length > NAME_MAX) return { ok: false, reason: 'name-long', message: '新姓名过长（最多 ' + NAME_MAX + ' 个字符）。' };
+      if (newName !== clean(info['姓名'])) { info['姓名'] = newName; changed.push('姓名'); }
+    }
+    if (changes.gender !== undefined && changes.gender !== null) {
+      var newGender = clean(changes.gender);
+      if (newGender !== '男' && newGender !== '女') return { ok: false, reason: 'gender', message: '性别只能选择「男」或「女」。' };
+      if (newGender !== clean(info['性别'])) { info['性别'] = newGender; changed.push('性别'); }
+    }
+    if (changes.looks !== undefined && changes.looks !== null) {
+      var newLooks = clean(changes.looks);
+      if (Array.from(newLooks).length > APPEARANCE_MAX) return { ok: false, reason: 'looks-long', message: '外貌描述过长（最多 ' + APPEARANCE_MAX + ' 个字符）。' };
+      if (!isObj(out['角色详情'])) out['角色详情'] = {};
+      if (newLooks !== clean(out['角色详情']['当前外貌'])) { out['角色详情']['当前外貌'] = newLooks; changed.push('外貌'); }
+    }
+    if (!changed.length) return { ok: false, reason: 'no-change', message: '外貌、性别和姓名都没有变化，行会整形师没有动手。' };
+    return {
+      ok: true, state: out, changed: changed, free: true,
+      message: '行会整形师免费为你完成了' + changed.join('、') + '（改造范围：外貌与性别，另可改名；本地原型不推进时间，不改变种族、年龄与属性）。'
+    };
+  }
+
   function join(inputState) {
     var out = clone(inputState || {});
     var tc = towerContext(out);
@@ -139,7 +206,7 @@
     out['任务与声望']['阵营声望'][FACTION_NAME] = { value: 100, desc: '崇敬' };
     return {
       ok: true, state: out, fee: fee, townName: tc.townName,
-      message: '已向小偷头头缴纳 ' + fee + ' 开币加入忍者小偷（阵营声望记为崇敬）。你现在可以免费使用盗贼塔的床与训练设施，并接受忍者商人的服务。'
+      message: '已向小偷头头缴纳 ' + fee + ' 开币加入忍者小偷（阵营声望记为崇敬）。你现在可以免费使用盗贼塔的床与训练设施，接受忍者商人的服务，也可以找行会整形师免费整形、改变性别与改名。'
     };
   }
 
@@ -414,6 +481,7 @@
     TRAINING: clone(TRAINING), SHOP_RULES: clone(SHOP_RULES),
     membershipFee: membershipFee, membershipOf: membershipOf, isMember: isMember, towerContext: towerContext, isInTower: isInTower,
     join: join, bedOptions: bedOptions, sleepInTower: sleepInTower, trainingOptions: trainingOptions, trainFacility: trainFacility,
+    NAME_MAX: NAME_MAX, APPEARANCE_MAX: APPEARANCE_MAX, surgeonRelation: surgeonRelation, surgeryView: surgeryView, reshape: reshape,
     stolenCount: stolenCount, reduceStolen: reduceStolen, isContraband: isContraband,
     towerPool: towerPool, baseValue: baseValue, buyPrice: buyPrice, sellPrice: sellPrice,
     syncTower: syncTower, shopView: shopView, restockShop: restockShop, buyItem: buyItem, sellItem: sellItem

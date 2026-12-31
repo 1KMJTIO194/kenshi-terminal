@@ -8,7 +8,7 @@ const N = require(path.join(root, 'js', 'kenshi-combat-npc.js'));
 const clone = x => JSON.parse(JSON.stringify(x));
 
 // 1. Schema / policy / binding constants.
-assert.strictEqual(T.VERSION, 'town-dynamics-0.3');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.4');
 assert.strictEqual(T.SCHEMA_VERSION, 2);
 assert.deepStrictEqual(Array.from(T.GENERATION_POLICY.autoSubcategories), ['major-town']);
 assert.deepStrictEqual(Array.from(T.GENERATION_POLICY.explicitPlaces), ['枢纽城', '叛军基地', '中继站']);

@@ -55,6 +55,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   text = locationText();
   assert.ok(text.includes('入会费 10000 开币') && text.includes('向小偷头头缴纳 10000 开币入会'), 'non-member sees the 10,000 Cats join button');
   assert.ok(!text.includes('在床上睡1小时') && !text.includes('训练暗杀') && !text.includes('买入 '), 'non-member sees no active bed, training or shop buttons');
+  assert.ok(!d.getElementById('towerSurgeryName') && text.includes('未与忍者小偷结盟时不能使用塔内的床与训练设施，也不能获取忍者商人与整形外科医生行会的服务'), 'non-member sees no surgeon form and is told alliance is required');
   assert.ok(text.includes('塔内常驻 NPC（进入盗贼塔时生成到人际关系，绑定建筑：盗贼塔，不随机刷新）') && text.includes('（小偷头头）') && text.includes('（小偷）') && text.includes('（忍者警卫）') && text.includes('（忍者商人）') && text.includes('（整形外科医生行会）'), 'tower panel lists the spawned residents');
 
   // Join through the real UI handler: 10,000 Cats deducted, membership + reputation recorded.
@@ -70,7 +71,30 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(text.includes('在床上睡1小时（免费×8）') && text.includes('在露营床上睡1小时（免费×4）'), 'member bed buttons offer free x8/x4 rest');
   assert.ok(text.includes('暗杀人形模型 ×1 · 训练暗杀（1小时）') && text.includes('训练模型 ×2 · 训练近战攻击（1小时）') && text.includes('锁匠训练盒 ×2 · 训练开锁（1小时）'), 'member training buttons list the three recorded facilities');
   assert.ok(text.includes('忍者商人（买/卖均为基准价×50%') && text.includes('买入 ') && text.includes('卖出 '), 'member sees the 50% Ninja Trader shop');
-  assert.ok(text.includes('整形外科医生行会') && text.includes('整形外科医生行会的服务未接入') && text.includes('忍者商人的交易仍只走本面板的 50% 商店'), 'tower panel labels unimplemented parts and the tower-only shop honestly');
+  assert.ok(text.includes('忍者商人的交易仍只走本面板的 50% 商店'), 'tower panel keeps the tower-only shop boundary');
+  const surgeonRel = cur['人际关系'].find(r => r['类型'] === 'surgeon_guild');
+  assert.ok(surgeonRel && surgeonRel['战斗档案'] && surgeonRel['战斗档案']['stationedTemplate'] === w.KenshiCombatNpc.GUILD_SURGEON_TEMPLATE, 'tower surgeon uses the user-provided Guild Plastic Surgeon profile');
+  assert.ok(text.includes('与' + surgeonRel['姓名'] + '（行会整形师）对话：免费整形、改变性别与改名') && text.includes('当前：姓名 盗贼塔测试 · 性别 男 · 外貌 未填写'), 'member sees the free surgeon dialogue with current identity');
+  assert.ok(text.includes('改造范围：外貌与性别，另可改名') && text.includes('不改变种族、年龄与属性') && text.includes('本地原型不推进时间'), 'surgeon panel states its scope and local-prototype boundaries');
+  assert.ok(d.getElementById('towerSurgeryName') && d.getElementById('towerSurgeryGender') && d.getElementById('towerSurgeryLooks'), 'surgeon form controls exist for members');
+  assert.ok(!text.includes('整形外科医生行会的服务未接入'), 'old unimplemented surgery note is gone');
+
+  // Real UI surgery: free, no time advance, changes name/gender/looks only; race/age stay.
+  const raceBefore = cur['角色信息']['种族'], ageBefore = cur['角色信息']['年龄'];
+  d.getElementById('towerSurgeryName').value = '改头换面者';
+  d.getElementById('towerSurgeryGender').value = '女';
+  d.getElementById('towerSurgeryLooks').value = '深色短发，左眼下一道新疤';
+  w.ST.ui.thievesGuild('reshape');
+  cur = w.ST.varMgr.getState();
+  assert.strictEqual(cur['角色信息']['姓名'], '改头换面者');
+  assert.strictEqual(cur['角色信息']['性别'], '女');
+  assert.strictEqual(cur['角色详情']['当前外貌'], '深色短发，左眼下一道新疤');
+  assert.strictEqual(cur['角色信息']['种族'], raceBefore);
+  assert.strictEqual(cur['角色信息']['年龄'], ageBefore);
+  assert.strictEqual(cur['角色信息']['时间'], '2026年12月28日 13:00', 'free surgery does not advance time');
+  assert.strictEqual(cur['生命状态']['开币'], 2000, 'free surgery costs no Cats');
+  text = locationText();
+  assert.ok(text.includes('当前：姓名 改头换面者 · 性别 女 · 外貌 深色短发，左眼下一道新疤') && d.getElementById('towerSurgeryName').value === '改头换面者' && d.getElementById('towerSurgeryGender').value === '女' && d.getElementById('towerSurgeryLooks').value === '深色短发，左眼下一道新疤', 'panel form refreshes with the new identity');
 
   // Repeat join is rejected without charging again.
   w.ST.ui.thievesGuild('join');

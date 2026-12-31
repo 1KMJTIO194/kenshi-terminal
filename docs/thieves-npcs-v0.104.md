@@ -1,6 +1,7 @@
 # v0.104：忍者小偷 NPC 接入 —— 塔内常驻 / 酒吧小偷小队 / 野外流浪刺客（P0-1 剩余 A/B/C）
 
 > 应用版本：v0.104
+> **v0.106 后续**：本文中“整形外科医生行会的服务标注为未接入”为 v0.104 当时口径；v0.106 已接入行会整形师（Guild Plastic Surgeon）的免费整形、改变性别与改名服务，并录入用户提供的角色资料与专属 `战斗档案` 模板，见 [surgeon-service-v0.106.md](surgeon-service-v0.106.md)。
 > 关联资料：[shinobi-thieves-data-v0.95.md](shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](thieves-guild-v0.100.md)、[town-binding-v0.102.md](town-binding-v0.102.md)、[town-taxonomy-model-v0.98.md](town-taxonomy-model-v0.98.md)
 
 ## 背景与拍板

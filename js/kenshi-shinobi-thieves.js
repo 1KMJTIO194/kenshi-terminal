@@ -1,16 +1,17 @@
 /* =================================================================================
    KenshiShinobiThieves — reference data archive for the Shinobi Thieves / Thieves Guild.
 
-   Source: user-provided Shinobi Thieves and Thieves (Thieves Guild) reference text.
-   This module is DATA ONLY. Membership, training facilities, merchant pricing, tower
-   NPCs and bar squads are not wired into any local mechanic by this file yet.
-   ================================================================================= */
+   Source: user-provided Shinobi Thieves and Thieves (Thieves Guild) reference text,
+   plus the user-provided Guild Plastic Surgeon data (v0.106).
+   This module is DATA ONLY. Membership/tower services live in KenshiThievesGuild, tower
+   residents/bar squads/wild squads in KenshiTownDynamics, and the surgeon combat profile
+   in KenshiCombatNpc. ================================================================================= */
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.KenshiShinobiThieves = factory();
 })(typeof self !== 'undefined' ? self : this, function() {
   'use strict';
-  var VERSION = 'shinobi-thieves-data-0.1';
+  var VERSION = 'shinobi-thieves-data-0.2';
 
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
   function clean(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
@@ -131,6 +132,61 @@
     quote: '这里是个安全的地方，你可以休息养伤。我们有特殊的训练设备，你还可以出售你偷来的东西，你也可以低价买进一些很难找到的特殊装备。'
   };
 
+  // Guild Plastic Surgeon (行会整形师), user-provided v0.106 data.
+  // Skill names are mapped to this engine's schema: 灵巧性 -> 敏捷, 知觉 -> 感知, 撬锁 -> 开锁.
+  // The reference does not list 智力/魅力; the combat-profile builder keeps the existing local
+  // template fallback of 3 for those two attributes. Fractional levels (1.2) clamp to the
+  // integer 1..100 schema. "1±3" is read as base 1 with ±3 clamped to a minimum of 1 -> [1,4].
+  var SURGEON = {
+    id: 'guild-plastic-surgeon',
+    role: '整形外科医生行会',
+    title: '行会整形师',
+    englishName: 'Guild Plastic Surgeon',
+    faction: '忍者小偷',
+    fcsType: 'OT_ADVENTURER',
+    location: '盗贼塔',
+    races: ['绿原之子', '焦土之子', '蜂巢族王子', '蜂巢族工蜂', '蜂巢族兵蜂'],
+    femaleChance: 0.5,
+    attributes: {
+      '力量': [17, 23],
+      '韧性': [17, 23],
+      '敏捷': [47, 53],
+      '感知': [1, 4]
+    },
+    attributeNotes: {
+      '敏捷': '资料原文「灵巧性」',
+      '感知': '资料原文「知觉」',
+      '智力': '资料未给，本地沿用模板回退值 3',
+      '魅力': '资料未给，本地沿用模板回退值 3'
+    },
+    skills: {
+      '近战攻击': [12, 18], '近战防御': [37, 43], '躲闪': [1, 4], '武术': [1, 4],
+      '武士刀': [17, 23], '军刀': [1, 4], '砍刀': [1, 4], '重型武器': [1, 4], '钝器': [1, 4], '长柄刀': [1, 4],
+      '炮塔': [1, 4], '十字弩': [1, 4], '精准射击': [1, 4],
+      '潜行': [57, 63], '开锁': [1, 4], '偷窃': [57, 63], '暗杀': [1, 1],
+      '奔跑': [67, 73], '游泳': [1, 4],
+      '战地医生': [12, 18], '工程师': [1, 4], '机器人学': [1, 4], '科学': [1, 1],
+      '武器工匠': [1, 4], '盔甲工匠': [1, 4], '十字弩工匠': [1, 1], '劳动': [1, 1], '耕作': [1, 1], '烹饪': [1, 1]
+    },
+    equipment: {
+      weaponMaker: '古人',
+      weaponBase: '忍者之刃',
+      weaponIds: ['ninja-blade--mid-grade-salvage', 'ninja-blade--old-refitted-blade', 'ninja-blade--refitted-blade'],
+      armorQuality: { base: 'shoddy', upgrade: 'standard', upgradeChance: 0.15 },
+      head: 'ninja-mask',
+      shirts: ['martial-artist-bindings', 'turtleneck'],
+      armor: ['ninja-gi'],
+      pants: ['ninja-pants']
+    },
+    inventory: { '基础急救包': 1 },
+    service: {
+      free: true,
+      scope: ['外貌', '性别'],
+      also: ['改名'],
+      localPrototype: '免费，不推进时间；只改外貌、性别与姓名，不改种族、年龄与属性。'
+    }
+  };
+
   function isTowerTown(name) { return TOWER_TOWNS.indexOf(clean(name)) !== -1; }
   function isBarSquadController(name) { return BAR_SQUAD_CONTROLLERS.indexOf(clean(name)) !== -1; }
   function isWildRegion(name) { return WILD_REGIONS.indexOf(clean(name)) !== -1; }
@@ -163,6 +219,7 @@
     RACE_WEIGHTS: clone(RACE_WEIGHTS),
     RELATIONS: clone(RELATIONS),
     MEMBERSHIP: clone(MEMBERSHIP),
+    SURGEON: clone(SURGEON),
     isTowerTown: isTowerTown,
     isBarSquadController: isBarSquadController,
     isWildRegion: isWildRegion,

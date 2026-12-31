@@ -2833,7 +2833,20 @@ function syncLastAssistantSnapshot(state) {
           html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'restock\')">忍者商人补货（已到补货时间）</button></div>';
         }
       }
-      html += '<div class="form-hint">整形外科医生行会：资料已录入为会员服务，但本游戏没有外貌改造系统，暂未接入。</div>';
+      var sv = TG.surgeryView ? TG.surgeryView(state) : null;
+      if (sv && sv.surgeon && sv.allied) {
+        html += '<div class="form-hint">与' + esc(sv.surgeon.name) + '（行会整形师）对话：免费整形、改变性别与改名（改造范围：外貌与性别，另可改名；不改变种族、年龄与属性；本地原型不推进时间）。当前：姓名 ' + esc(sv.current.name || '未知') + ' · 性别 ' + esc(sv.current.gender || '未知') + ' · 外貌 ' + esc(sv.current.looks || '未填写') + '。</div>' +
+          '<div class="location-npc-actions">' +
+            '<label class="form-hint">新姓名 <input id="towerSurgeryName" class="form-input" type="text" maxlength="' + esc(TG.NAME_MAX || 24) + '" value="' + esc(sv.current.name) + '" style="width:140px;"></label>' +
+            '<label class="form-hint">性别 <select id="towerSurgeryGender" class="form-select" style="width:auto;"><option value="男"' + (sv.current.gender === '女' ? '' : ' selected') + '>男</option><option value="女"' + (sv.current.gender === '女' ? ' selected' : '') + '>女</option></select></label>' +
+            '<label class="form-hint">外貌 <input id="towerSurgeryLooks" class="form-input" type="text" maxlength="' + esc(TG.APPEARANCE_MAX || 200) + '" value="' + esc(sv.current.looks) + '" placeholder="例如：浅褐短发，左脸有一道旧疤" style="width:260px;"></label>' +
+            '<button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'reshape\')">请行会整形师免费整形/改名</button>' +
+          '</div>';
+      } else if (sv && sv.surgeon) {
+        html += '<div class="form-hint">整形外科医生行会：' + esc(sv.surgeon.name) + ' 在塔内；未与忍者小偷结盟时不能获取服务。</div>';
+      } else {
+        html += '<div class="form-hint">整形外科医生行会：塔内人物尚未生成；进入盗贼塔时由本地程序生成。</div>';
+      }
     }
     var TD = window.KenshiTownDynamics;
     var residents = TD && TD.towerResidents ? TD.towerResidents(state) : null;
@@ -2842,7 +2855,7 @@ function syncLastAssistantSnapshot(state) {
     } else {
       html += '<div class="form-hint">塔内常驻 NPC（小偷头头、小偷、忍者警卫、忍者商人、整形外科医生行会）尚未生成；进入盗贼塔时由本地程序生成。</div>';
     }
-    html += '<div class="form-hint">盗贼塔资料：第一层桌凳；第二层暗杀人形模型×1、训练模型×2、锁匠训练盒×2；第三层床×3；顶楼许多露营床。忍者商人的交易仍只走本面板的 50% 商店（塔内人物不走通用商人档案）；整形外科医生行会的服务未接入。</div>';
+    html += '<div class="form-hint">盗贼塔资料：第一层桌凳；第二层暗杀人形模型×1、训练模型×2、锁匠训练盒×2；第三层床×3；顶楼许多露营床。忍者商人的交易仍只走本面板的 50% 商店（塔内人物不走通用商人档案）；会员可在塔内与行会整形师（Guild Plastic Surgeon）对话，免费整形、改性别与改名（改造范围：外貌与性别，另可改名；本地原型不推进时间），不改种族、年龄与属性。</div>';
     return html;
   }
 
@@ -5238,7 +5251,10 @@ function syncLastAssistantSnapshot(state) {
     var r=kind==='enter'?HB.enter(varMgr.getState(),arg):(kind==='leave'?{ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'}:(kind==='rent'?HB.rentBed(varMgr.getState(),arg):(kind==='sleep'?HB.sleepOneHour(varMgr.getState()):(kind==='shackSleep'?HB.sleepShackBed(varMgr.getState()):{ok:false,message:'未知操作'}))));
     if (kind==='enter' && r && r.ok && r.state && window.KenshiThievesGuild && window.KenshiTownProfiles) {
       var entered = window.KenshiTownProfiles.buildingByName(r.state['场景状态'] && r.state['场景状态']['当前建筑']);
-      if (entered && entered.kind === 'thieves-guild') { var towerSync = window.KenshiThievesGuild.syncTower(r.state); if (towerSync && towerSync.state) r.state = towerSync.state; }
+      if (entered && entered.kind === 'thieves-guild') {
+        var towerSync = window.KenshiThievesGuild.syncTower(r.state); if (towerSync && towerSync.state) r.state = towerSync.state;
+        if (window.KenshiTownDynamics && window.KenshiTownDynamics.ensureTowerResidents) { var towerRes = window.KenshiTownDynamics.ensureTowerResidents(r.state); if (towerRes && towerRes.ok && towerRes.state) r.state = towerRes.state; }
+      }
     }
     if(r.state)varMgr.setState(r.state); if(r.ok)recordLocalReceipt('建筑.'+kind,r.message,{kind:kind,arg:arg||null}); if((kind==='sleep'||kind==='shackSleep')&&r.ok)renderAll(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
   };
@@ -5253,6 +5269,16 @@ function syncLastAssistantSnapshot(state) {
     else if (action === 'buy') r = TG.buyItem(s, arg, 1);
     else if (action === 'sell') r = TG.sellItem(s, arg, 1);
     else if (action === 'restock') r = TG.restockShop(s);
+    else if (action === 'reshape') {
+      var payload = arg && typeof arg === 'object' ? arg : null;
+      if (!payload) {
+        var nameEl = document.getElementById('towerSurgeryName');
+        var genderEl = document.getElementById('towerSurgeryGender');
+        var looksEl = document.getElementById('towerSurgeryLooks');
+        payload = { name: nameEl ? nameEl.value : undefined, gender: genderEl ? genderEl.value : undefined, looks: looksEl ? looksEl.value : undefined };
+      }
+      r = TG.reshape(s, payload);
+    }
     else r = { ok: false, message: '未知的盗贼塔操作。' };
     if (r && r.ok && r.state) {
       varMgr.setState(r.state, false);

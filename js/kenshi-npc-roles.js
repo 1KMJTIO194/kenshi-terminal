@@ -17,7 +17,7 @@
   else root.KenshiNpcRoles = factory(root.KenshiNpcTemplates);
 })(typeof self !== 'undefined' ? self : this, function(Templates) {
   'use strict';
-  var VERSION = 'npc-roles-0.3';
+  var VERSION = 'npc-roles-0.4';
   var TYPES = {};
   function add(def) { TYPES[def.id] = def; return def; }
 
@@ -50,7 +50,7 @@
   add({ id: 'thief', label: '小偷', category: 'civilian', aliases: ['小偷','扒手','thief'] });
   add({ id: 'ninja_guard', label: '忍者警卫', category: 'service', aliases: ['忍者警卫','盗贼塔警卫','忍者守卫','ninja guard'] });
   add({ id: 'shinobi_trader', label: '忍者商人', category: 'service', aliases: ['塔内忍者商人','盗贼塔忍者商人','shinobi trader'] });
-  add({ id: 'surgeon_guild', label: '整形外科医生行会', category: 'service', aliases: ['整形外科医生行会','整形外科医生','整形医生','surgeon guild'] });
+  add({ id: 'surgeon_guild', label: '整形外科医生行会', category: 'service', aliases: ['整形外科医生行会','整形外科医生','行会整形师','整形医生','Guild Plastic Surgeon','guild plastic surgeon','surgeon guild'] });
   add({ id: 'fence', label: '小偷销赃犯', category: 'civilian', aliases: ['小偷销赃犯','销赃犯','酒吧销赃犯','thief fence'] });
   add({ id: 'ninja', label: '忍者', category: 'combat', aliases: ['忍者'] });
   add({ id: 'wandering_assassin', label: '流浪刺客', category: 'combat', aliases: ['流浪刺客','流浪忍者','wandering assassin'] });

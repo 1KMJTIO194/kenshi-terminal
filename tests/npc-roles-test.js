@@ -11,7 +11,7 @@ const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const clone = x => JSON.parse(JSON.stringify(x));
 
-assert.strictEqual(R.VERSION, 'npc-roles-0.3');
+assert.strictEqual(R.VERSION, 'npc-roles-0.4');
 assert.strictEqual(M.VERSION, 'merchants-prototype-0.2');
 assert.strictEqual(R.allIds().length, 35);
 for (const t of T.TEMPLATES) {

@@ -5,15 +5,15 @@
    it is the local, reproducible baseline that future AI NPC generation can replace.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'), require('./kenshi-skills.js'), require('./kenshi-npc-templates.js'), require('./kenshi-npc-roles.js'));
-  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale, root.KenshiSkills, root.KenshiNpcTemplates, root.KenshiNpcRoles);
-})(typeof self !== 'undefined' ? self : this, function(Data, Locale, Skills, Templates, Roles) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-combat-data.js'), require('./kenshi-locale.js'), require('./kenshi-skills.js'), require('./kenshi-npc-templates.js'), require('./kenshi-npc-roles.js'), require('./kenshi-shinobi-thieves.js'));
+  else root.KenshiCombatNpc = factory(root.KenshiCombatData, root.KenshiLocale, root.KenshiSkills, root.KenshiNpcTemplates, root.KenshiNpcRoles, root.KenshiShinobiThieves);
+})(typeof self !== 'undefined' ? self : this, function(Data, Locale, Skills, Templates, Roles, Shinobi) {
   'use strict';
   if (!Data) throw new Error('KenshiCombatNpc requires KenshiCombatData');
   if (!Skills) throw new Error('KenshiCombatNpc requires KenshiSkills');
   if (!Templates) throw new Error('KenshiCombatNpc requires KenshiNpcTemplates');
   if (!Roles) throw new Error('KenshiCombatNpc requires KenshiNpcRoles');
-  var VERSION = 'npc-generator-0.1';
+  var VERSION = 'npc-generator-0.2';
   var TIER_LABEL = { 1: '入门', 2: '有挑战', 3: '高难' };
   var WEAPON_NAMES = ['Iron Club', 'Iron Stick', 'Katana', 'Nodachi', 'Wakizashi', 'Ringed Sabre', 'Short-Cleaver', 'Mercenary Club', 'Staff'];
   // Base thievery profile per archetype. Other missing skills are derived below so
@@ -125,6 +125,12 @@
   // See the user-provided 部分酒吧信息.txt: Barman stats/gear and 黑市酒吧 (Bar blackmarket).
   var HUB_BARTENDER_TEMPLATE = 'hub-blackmarket-bar-bartender-v1';
   var HUB_BAR_FACTION = '忍者商人';
+  var GUILD_SURGEON_TEMPLATE = 'guild-plastic-surgeon-v1';
+  function isGuildSurgeon(relation) {
+    if (!relation || typeof relation !== 'object') return false;
+    var role = Roles.getRole(relation);
+    return !!(role && role.id === 'surgeon_guild');
+  }
   function isHubBarBartender(relation) {
     if (!relation || typeof relation !== 'object') return false;
     var place = String(relation['位置'] || relation['location'] || '');
@@ -159,6 +165,61 @@
       stationedTemplate: HUB_BARTENDER_TEMPLATE, templateTitle: '忍者商人酒保', profileSource: 'wiki-hub-bar-staff'
     };
     var check = validate(def); if (!check.ok) throw new Error('枢纽城酒保模板无效：' + check.errors.join('；'));
+    return def;
+  }
+
+  /** Guild Plastic Surgeon (行会整形师) — user-provided v0.106 tower-surgeon data.
+   *  Stats/ranges, races, gender chance and gear come from KenshiShinobiThieves.SURGEON.
+   *  The reference gives only the maker 古人 for the Ninja Blade, so the local prototype picks
+   *  uniformly among the three Ancient-made Ninja Blade grades (same convention as the
+   *  bar_bounty_hunter template). Armor quality is 赝品 (shoddy) with a 15% chance of 标准
+   *  (standard) for graded pieces (locally only the Ninja Mask has grade variants). */
+  function profileFromGuildSurgeon(relation, index) {
+    var spec = (Shinobi && Shinobi.SURGEON) || {};
+    var races = Array.isArray(spec.races) && spec.races.length ? spec.races : ['绿原之子'];
+    var seed = normalizeSeed(GUILD_SURGEON_TEMPLATE + '|' + clip(relation && relation['姓名'] || '', 30));
+    var rng = rngFor(seed);
+    var relRace = relation && relation['种族'];
+    var race = races.indexOf(relRace) !== -1 ? relRace : races[rng.int(0, races.length - 1)];
+    if (!Data.RACES[race]) race = '绿原之子';
+    var attrs = { '智力': 3, '魅力': 3 };
+    ['力量', '敏捷', '韧性', '感知'].forEach(function(k) {
+      attrs[k] = rollTemplateRange(rng, (spec.attributes && spec.attributes[k]) || [1, 1]);
+    });
+    var skillBase = {};
+    DETAIL_SKILLS.forEach(function(k) {
+      if (spec.skills && spec.skills[k]) skillBase[k] = rollTemplateRange(rng, spec.skills[k]);
+    });
+    var gear = spec.equipment || {};
+    var weaponIds = Array.isArray(gear.weaponIds) && gear.weaponIds.length ? gear.weaponIds : ['ninja-blade--refitted-blade'];
+    var weaponId = weaponIds[rng.int(0, weaponIds.length - 1)];
+    var weapon = weaponName(weaponId);
+    var quality = gear.armorQuality || {};
+    var grade = rng.next() < numeric(quality.upgradeChance, 0) ? (quality.upgrade || 'standard') : (quality.base || 'shoddy');
+    var armors = [];
+    var headId = gear.head || 'ninja-mask';
+    var head = Data.getArmor(headId + '--' + grade) || Data.getArmor(headId) || Data.getArmor(headId + '--' + (quality.base || 'shoddy'));
+    if (head) armors.push(armorName(head.id));
+    [].concat(gear.shirts || [], gear.armor || [], gear.pants || []).forEach(function(id) {
+      var item = Data.getArmor(id);
+      if (item) armors.push(armorName(item.id));
+    });
+    var skills = completeSkills(skillBase, attrs, '', weaponId);
+    var relType = clip(relation && relation['关系类型'], 16) || '整形外科医生行会';
+    var gender = relation && relation['性别'];
+    if (gender !== '男' && gender !== '女') gender = rng.next() < numeric(spec.femaleChance, 0.5) ? '女' : '男';
+    var def = {
+      id: 'npc-' + seed.toString(36), name: clip(relation && relation['姓名'], 30), title: relType, race: race,
+      threat: 2, difficultyLabel: TIER_LABEL[2], weapon: weapon, armors: armors,
+      attributes: attrs, skills: skills, ai: { aim: 'random', heavyChance: 0.12 }, gender: gender,
+      inventory: clone(spec.inventory || {}), profileVersion: 2,
+      description: '盗贼塔的行会整形师（Guild Plastic Surgeon）。属性、种族与装备按用户提供的资料由本地模板校准；为忍者小偷会员免费整形、改变性别与改名。',
+      generated: false, generatedBy: 'relation-profile', relationIndex: index, generatorSeed: seed,
+      stationedTemplate: GUILD_SURGEON_TEMPLATE, templateTitle: spec.title || '行会整形师',
+      profileSource: 'user-shinobi-surgeon'
+    };
+    var check = validate(def);
+    if (!check.ok) throw new Error('行会整形师模板无效：' + check.errors.join('；'));
     return def;
   }
 
@@ -394,6 +455,11 @@
     var text = name + ' ' + desc;
     var tier = (/老兵|精锐|队长|赏金猎人|剑士|战士|能力约\s*20|20\s*[~～-]\s*25/.test(text)) ? 2 : 1;
     var seed = options.seed !== undefined ? normalizeSeed(options.seed) : normalizeSeed('profile:' + name + '|' + relType + '|' + clip(desc, 120));
+    if (isGuildSurgeon(relation)) {
+      var surgeonDef = profileFromGuildSurgeon(relation, index);
+      applyRelationVitals(surgeonDef, relation);
+      return surgeonDef;
+    }
     if (isHubBarBartender(relation)) {
       var canonical = profileFromHubBartender(relation, index); canonical.name = name || canonical.name;
       applyRelationVitals(canonical, relation); return canonical;
@@ -496,6 +562,12 @@
         var keptCanonical = r['战斗档案'] && upgradeProfile(r['战斗档案']);
         if (!keptCanonical || !validate(keptCanonical).ok || keptCanonical.stationedTemplate !== HUB_BARTENDER_TEMPLATE) r['战斗档案'] = profileFromHubBartender(r, i);
       }
+      var guildSurgeon = !hubBartender && isGuildSurgeon(r);
+      if (guildSurgeon) {
+        var keptSurgeon = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
+        if (!keptSurgeon || !validate(keptSurgeon).ok || keptSurgeon.stationedTemplate !== GUILD_SURGEON_TEMPLATE) r['战斗档案'] = profileFromGuildSurgeon(r, i);
+        if (r['战斗档案'] && r['战斗档案'].race) r['种族'] = r['战斗档案'].race;
+      }
       var upgraded = r['战斗档案'] ? upgradeProfile(r['战斗档案']) : null;
       var valid = upgraded && validate(upgraded).ok;
       if (!valid) r['战斗档案'] = profileFromRelation(r, { relationIndex: i, playerRace: playerRace });
@@ -577,5 +649,5 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), NPC_TEMPLATES: Templates.TEMPLATES, TIER_LABEL: TIER_LABEL, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, ensureRelationGender: ensureRelationGender, inferRelationGender: inferRelationGender, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, isHostileAnimalRelation: isHostileAnimalRelation, inferRelationRace: inferRelationRace };
+  return { VERSION: VERSION, ARCHETYPES: clone(ARCHETYPES), NPC_TEMPLATES: Templates.TEMPLATES, TIER_LABEL: TIER_LABEL, GUILD_SURGEON_TEMPLATE: GUILD_SURGEON_TEMPLATE, generate: generate, validate: validate, upgradeProfile: upgradeProfile, ensureRelationVitals: ensureRelationVitals, ensureRelationGender: ensureRelationGender, inferRelationGender: inferRelationGender, normalizeSeed: normalizeSeed, companionCandidates: companionCandidates, companionFromRelation: companionFromRelation, recruitDefeatedEnemy: recruitDefeatedEnemy, profileFromRelation: profileFromRelation, profileFromGuildSurgeon: profileFromGuildSurgeon, ensureRelationProfiles: ensureRelationProfiles, isAnimalRelation: isAnimalRelation, isHostileAnimalRelation: isHostileAnimalRelation, inferRelationRace: inferRelationRace };
 });

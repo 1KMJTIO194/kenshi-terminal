@@ -24,7 +24,7 @@
   else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles, root.KenshiShinobiThieves);
 })(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles, Shinobi) {
   'use strict';
-  var VERSION = 'town-dynamics-0.3';
+  var VERSION = 'town-dynamics-0.4';
   var SCHEMA_VERSION = 2;
   var STATE_KEY = '城镇动态';
   var SPECIAL_BAR_TOWNS = ['枢纽城', '叛军基地', '中继站'];
@@ -70,7 +70,7 @@
     '小偷': { description: '盗贼塔里听候差遣的小偷。', thought: '靠着墙，目光扫过门口。' },
     '忍者警卫': { description: '盗贼塔的忍者警卫，把守塔内楼层。', thought: '站在阴影里，留意每一层楼梯的动静。' },
     '忍者商人': { description: '盗贼塔的忍者商人；收购违禁品与赃物，也出售塔内库存。', thought: '清点着货箱，盘算今天的进项。' },
-    '整形外科医生行会': { description: '盗贼塔的整形外科医生行会成员；本地暂无外貌改造服务。', thought: '整理着工具，等待需要改头换面的客人。' }
+    '整形外科医生行会': { description: '盗贼塔的行会整形师（Guild Plastic Surgeon），为忍者小偷会员免费整形、改变性别与改名。', thought: '整理着面具与工具，等着需要改头换面的会员。' }
   };
   var THIEVES_BAR_TEXT = {
     '小偷': { description: '酒馆里的忍者小偷成员（小偷），在人群里留意下手的目标。', thought: '和酒馆里的人交换着眼色。' },
@@ -671,9 +671,10 @@
       var n = 0;
       if (typeof entry.count === 'number') n = entry.count;
       else if (entry.count && typeof entry.count === 'object') n = rng.int(num(entry.count.min, 0), num(entry.count.max, 0));
+      var inventory = roleId === 'surgeon_guild' && data.SURGEON && data.SURGEON.inventory ? inventoryFromMap(data.SURGEON.inventory) : [];
       for (var i = 0; i < n; i++) {
         var text = TOWER_RESIDENT_TEXT[roleName] || {};
-        specs.push({ roleId: roleId, relationType: roleName, leader: !!entry.leader, favor: 0, description: text.description || ('盗贼塔里的' + roleName + '。'), thought: text.thought || '', race: thievesRacePick(rng) });
+        specs.push({ roleId: roleId, relationType: roleName, leader: !!entry.leader, favor: 0, description: text.description || ('盗贼塔里的' + roleName + '。'), thought: text.thought || '', race: thievesRacePick(rng), inventory: inventory.slice() });
       }
     });
     return specs;

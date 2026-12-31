@@ -22,11 +22,12 @@
 - **回合制战斗原型**：1v1/助战、指定部位、武器招式、武术、动物战斗、本地/AI 试炼对手与战后招揽；命中、伤害、装备速度与技能经验由本地规则结算。武器/护甲数据来自固化的 Wiki 快照，详见 [战斗原型](docs/combat-prototype.md)。
 - **本地商人交易**：10 类商人识别、买入/卖出、库存/现金与违禁品规则由本地程序结算，不经过 AI；只读贸易文化行情可查。详见 [本地商人交易](docs/merchant-trading-v0.21.md)。
 - **忍者小偷 · 盗贼塔（v0.100）**：8 座有塔城镇可进入盗贼塔；10,000 开币入会、会员免费床（床×8/露营床×4）、本地简化训练设施（暗杀/近战攻击/开锁，每次 1 小时）、塔内忍者商人基准价 50% 买卖与 12 小时补货、收购违禁品与赃物。偷窃成功会写入“赃物标记”，普通商人拒收，黑市与塔内商人收购并清除标记。详见 [盗贼塔本地规则](docs/thieves-guild-v0.100.md)。
-- **忍者小偷 NPC 与野外小队（v0.104）**：进入盗贼塔时生成塔内常驻 NPC（小偷头头/小偷/忍者警卫/忍者商人/整形外科医生行会，绑定建筑、不重复生成）；沙克/科技猎手/圣国/联合城控制的主要城镇额外并存一支每日刷新的「忍者小偷酒吧小队」（小偷/小偷销赃犯/忍者，本地原型 3–4 人）；7 个野外区域每日每区域 35% 概率触发 2–3 名流浪刺客（绑定区域，本地原型）。这些人物的通用交易档案均不建立，忍者商人仍只走塔内 50% 商店。详见 [忍者小偷 NPC 接入](docs/thieves-npcs-v0.104.md)。
+- **忍者小偷 NPC 与野外小队（v0.104）**：进入盗贼塔时生成塔内常驻 NPC（小偷头头/小偷/忍者警卫/忍者商人/整形外科医生行会，绑定建筑、不重复生成；整形外科医生行会于 v0.106 接入免费整形、改性别与改名服务）；沙克/科技猎手/圣国/联合城控制的主要城镇额外并存一支每日刷新的「忍者小偷酒吧小队」（小偷/小偷销赃犯/忍者，本地原型 3–4 人）；7 个野外区域每日每区域 35% 概率触发 2–3 名流浪刺客（绑定区域，本地原型）。这些人物的通用交易档案均不建立，忍者商人仍只走塔内 50% 商店。详见 [忍者小偷 NPC 接入](docs/thieves-npcs-v0.104.md)。
+- **行会整形师 · 免费整形与改名（v0.106）**：整形外科医生行会（Guild Plastic Surgeon）是待在盗贼塔内的忍者小偷角色；进入塔内生成并绑定 `thieves-tower`，资料数值与装备已按用户提供数据录入本地 `战斗档案`。与忍者小偷结盟（入会）后可在塔内向他免费整形、改变性别与改名；改造范围仅限外貌（`角色详情.当前外貌`）与性别（`角色信息.性别`），改名另计（`角色信息.姓名`），不改种族、年龄、属性与物品；本地原型不扣开币、不推进时间。详见 [行会整形师服务](docs/surgeon-service-v0.106.md)。
 - **AI 叙事与提示词**：SillyTavern 风格预设与世界书（分块启停、排序、导入导出）；可信世界场景包；MVU 状态指令、更新补全、剧情总结与玩家称谓处理。
 - **存档与隐私**：IndexedDB 本地存档与导入/导出；API Key 只保存在浏览器，不随仓库上传。
 
-**详细开发记录**：近期版本与阶段记录（含城镇分类模型、v0.81–v0.96 战斗原型补充、试玩统计、阶段 2A–4Q）已收拢到 [开发阶段与补充记录](docs/development-stages.md)。世界地图来源与许可见 [third-party-kenshi-map-notice.md](docs/third-party-kenshi-map-notice.md)；城镇/派系与盗贼塔数据见 [town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)；城镇分类与小队绑定见 [town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)、[town-binding-v0.102.md](docs/town-binding-v0.102.md)；忍者小偷 NPC 接入见 [thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)；血条显示修复见 [restore-cut-segments-v0.96.md](docs/restore-cut-segments-v0.96.md)。
+**详细开发记录**：近期版本与阶段记录（含城镇分类模型、v0.81–v0.96 战斗原型补充、试玩统计、阶段 2A–4Q）已收拢到 [开发阶段与补充记录](docs/development-stages.md)。世界地图来源与许可见 [third-party-kenshi-map-notice.md](docs/third-party-kenshi-map-notice.md)；城镇/派系与盗贼塔数据见 [town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)；城镇分类与小队绑定见 [town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)、[town-binding-v0.102.md](docs/town-binding-v0.102.md)；忍者小偷 NPC 接入见 [thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)；行会整形师服务见 [surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)；血条显示修复见 [restore-cut-segments-v0.96.md](docs/restore-cut-segments-v0.96.md)。
 
 ## 使用前配置
 
@@ -119,7 +120,7 @@ foreach ($f in $tests) {
 "tests=$($tests.Count) failed=$failed"
 ```
 
-当前共 **82 套**测试，覆盖 MVU、开局与预设、世界地图/地点、战斗/NPC/同伴、技能与经验、商人/城镇/派系档案、城镇分类与动态小队绑定/迁移、盗贼塔会员/训练/商店与赃物标记、忍者小偷塔内/酒吧/野外 NPC、伤势/医疗、建筑面板等。各阶段验证与测试来源见 [开发阶段与补充记录](docs/development-stages.md) 和 [分阶段验证报告](docs/verification-report.md)。
+当前共 **83 套**测试，覆盖 MVU、开局与预设、世界地图/地点、战斗/NPC/同伴、技能与经验、商人/城镇/派系档案、城镇分类与动态小队绑定/迁移、盗贼塔会员/训练/商店与赃物标记、忍者小偷塔内/酒吧/野外 NPC、行会整形师免费整形/改名、伤势/医疗、建筑面板等。各阶段验证与测试来源见 [开发阶段与补充记录](docs/development-stages.md) 和 [分阶段验证报告](docs/verification-report.md)。
 
 ## 项目结构
 
@@ -145,7 +146,7 @@ kenshi-terminal/
 │   ├── kenshi-items.js      # 物品重量/价值元数据（装备库 + 在线 Wiki 物品页）
 │   ├── kenshi-limbs.js      # 20 型号×6品质=120条机械假肢（角色卡）、槽位状态与有效修正
 │   ├── kenshi-backpacks.js  # 14种背包属性表（空间/堆叠/重量/价值/清除/攻防/速度/潜行/躲闪）
-│   ├── kenshi-thieves-guild.js # v0.100：盗贼塔会员/免费床/训练设施/忍者商人 50% 商店/赃物规则
+│   ├── kenshi-thieves-guild.js # v0.100：盗贼塔会员/免费床/训练设施/忍者商人 50% 商店/赃物规则；v0.106：行会整形师免费整形、改性别与改名
 │   └── app.js               # 页面控制、状态、提示词装配、AI 请求与存档
 ├── tests/                   # Node 测试
 ├── docs/development-stages.md # 开发阶段与版本补充记录（README 详细历史）
