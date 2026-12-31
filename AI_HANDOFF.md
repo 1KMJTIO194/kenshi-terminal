@@ -1,9 +1,9 @@
 # AI 交接文档 · Kenshi 大陆 · 废土终端
 
 > 编写日期：2026-12-31；最后更新：2027-01-01
-> 应用版本：**v0.110**（tag `v0.110`，继续接入塔内楼层/家具绑定：地点页人物列表按层显示 + 塔内人物同层互动门槛）
-> 交接文档：**v0.111**（随 v0.110 一并更新）
-> 本交接文档与 v0.110 应用代码均为**本地状态，尚未上传**；远程 `main` 停在 **v0.97**（`f9709c9`）。
+> 应用版本：**v0.112**（tag `v0.112`，食人族 Cannibals 派系资料接入：种族/6 角色战斗档案 + 食人族之都改为食人族据点）
+> 交接文档：**v0.113**（随 v0.112 一并更新）
+> 本交接文档与 v0.112 应用代码均为**本地状态，尚未上传**；远程 `main` 停在 **v0.97**（`f9709c9`）。
 > 接手前请先读本文档，再读同目录的 [REMAINING_WORK.md](REMAINING_WORK.md)。
 
 ## 1. 给接手 AI 的优先事项
@@ -12,8 +12,9 @@
 2. **不要自行编造游戏数据。** 这个项目的用户会持续提供 Kenshi Wiki / 世界书资料。没有来源的数值只能标注为“本地原型/暂定规则/未知”，或先向用户确认。已有数据见 [kenshi-shinobi-thieves.js](js/kenshi-shinobi-thieves.js)、[kenshi-town-taxonomy.js](js/kenshi-town-taxonomy.js)、[kenshi-trade-cultures.js](js/kenshi-trade-cultures.js)。
 3. **不要把“数据已录入”说成“机制已实现”。** 当前最容易误解的两块：
    - 忍者小偷/盗贼塔：v0.100 已接入会员、塔内免费床、本地简化训练设施、塔内忍者商人 50% 商店（12h 补货、收违禁品与赃物）与赃物标记；v0.104 已接入塔内常驻 NPC（进入盗贼塔时生成、绑定 `thieves-tower`）、控制派系城镇额外并存的「忍者小偷酒吧小队」（绑定城镇整体、每日刷新）与 7 区域每日每区域 35% 概率的野外流浪刺客（`wilderness` 绑定）；v0.106 已接入行会整形师（整形外科医生行会 / Guild Plastic Surgeon）——会员在盗贼塔内可与他免费整形、改变性别与改名（改造范围仅外貌与性别，另可改名；本地原型不扣费不推进时间，不改种族/年龄/属性/物品），并录入用户提供的角色资料与专属 `战斗档案` 模板；v0.108 已接入塔内 4 层楼层切换、结构化家具、驻塔人物楼层/家具本地原型绑定（关系 `楼层`/`家具`、`本地生成.楼层/楼层名称/家具/家具名称/站位/楼层分配`、小队 `楼层分布`）、旧档回填与各服务楼层门槛（入会/商店一层、训练/整形二层、床三层、露营床顶楼；`reason:'floor'`）；v0.110 把同一套绑定延伸到地点页通用人物列表与 NPC 互动——新增 `KenshiThievesGuild.residentAccess(state, relation)`（塔外 `not-tower`、跨层 `floor`、同层才 `ok`），「当前位置 NPC」只列当前楼层塔内人物并显示 `楼层 / 家具`（标注本地原型），其他楼层人物归入「已知行踪」并标注楼层，交谈/观察/询问/偷窃/暗杀/攻击在塔外或隔层被本地拦截。**仍未接入**：原版训练速率/人数概率、`RELATIONS` 消费、原版楼层/楼梯脚本与 NPC 逐层巡逻、原版精确楼层分布/耗时、按楼层变化的对话或战斗；忍者商人与行会整形师仍不建通用 `交易档案`（忍者商人交易仍只走塔内 50% 商店）。详见第 7.1/7.6/7.7 节与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)、[docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)、[docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)。
-   - 城镇分类/小队模型：v0.102 已把 `KenshiTownDynamics` 迁到 schema v2——居民小队按建筑绑定（酒保→酒吧、杂货店主→杂货店、警卫→城镇守备、居民→小型住宅，后两者中的建筑为逻辑建筑）、酒吧小队绑定城镇整体（保留每日刷新原型）、旧档自动迁移、`isSupportedTown` 按分类判定（默认仍只生成 `major-town` 与特殊三城）；v0.104 在其上新增 `tower`/`thieves-bar`/`wild` 三类小队与 `城镇动态.野外[regionId]` 记录；v0.108 塔内小队增 `楼层分布`、塔内人物关系增楼层/家具字段（`town-dynamics-0.5`）。**仍没有**：逐城镇覆盖数据（`覆盖: null`/`not-captured`）、次要前哨/巢穴自动生成、逻辑建筑可进入、除流浪刺客以外的野外小队，详见第 7.7 节与 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)、[docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)。
-4. **每次改动运行全量测试。** 当前 84 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
+   - 城镇分类/小队模型：v0.102 已把 `KenshiTownDynamics` 迁到 schema v2——居民小队按建筑绑定（酒保→酒吧、杂货店主→杂货店、警卫→城镇守备、居民→小型住宅，后两者中的建筑为逻辑建筑）、酒吧小队绑定城镇整体（保留每日刷新原型）、旧档自动迁移、`isSupportedTown` 按分类判定（默认仍只生成 `major-town` 与特殊三城）；v0.104 在其上新增 `tower`/`thieves-bar`/`wild` 三类小队与 `城镇动态.野外[regionId]` 记录；v0.108 塔内小队增 `楼层分布`、塔内人物关系增楼层/家具字段（`town-dynamics-0.5`）；v0.112 升 `town-dynamics-0.6`：食人族控制地点改用食人族据点生成（`FACTIONS['食人族']` 建筑为空；食人族之都按本地原型编制生成 15 名食人族，不生成酒保/杂货店/守卫/居民/酒馆小队；其他食人族地点仅 `explicitPlaces` 显式开启时生成，`summary.cannibalStronghold`）。**仍没有**：逐城镇覆盖数据（`覆盖: null`/`not-captured`）、次要前哨/巢穴自动生成、逻辑建筑可进入、食人族野外小队与攻击/绑架/囚笼/烹饪坑行为，详见第 7.7 节与 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)、[docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)。
+   - 食人族（Cannibals，v0.112）：新建 `js/kenshi-cannibals.js`（`cannibals-data-0.1`，只读数据）录入派系关系/行为/区域/城镇/村庄建筑、两个种族（`食人族` 与本地原型 `食人族斯卡夫`）、6 个角色（食人族/干瘦食人族/食人族领袖/大力士罐头人/肉大人/食人族大巫）的属性技能范围、武器（古人三档/未知低档）、护甲（锡罐/神圣胸甲 [标准] 5% [高]）与悬赏（10,000/20,000/30,000/40,000，`通缉派系` 多派系记录），以及 `TOWN_ROSTERS` 本地原型编制。`KenshiCombatData` 升 `combat-prototype-0.4-cannibal-race`（新增两种族，不可选开局）；`KenshiNpcRoles` 升 `npc-roles-0.5`（41 个类型）；`KenshiCombatNpc` 新增 `profileFromCannibal`（`profileSource:'user-cannibal-data'`）；`KenshiTownProfiles` 升 `town-profiles-0.2`。**仍未接入**：食人族攻击路人、绑架昏迷可食用角色、囚笼、烹饪坑处决、干瘦食人族就近囚禁、野外小队（6~25 人/3 区域）、大力士罐头人事件、食人族之村等次要地点自动生成、种族速度/天气/经验倍率/分种族断肢。详见第 7.8 节与 [docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)。
+4. **每次改动运行全量测试。** 当前 86 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
 5. **上传需要用户明确说“上传”。** 仓库带有阻止所有推送的本地 `pre-push` 钩子；只在用户明确授权后推送，不要删除/修改钩子，不要擅自用 `--no-verify`。详见第 11 节。
 
 ## 2. 仓库、线上地址与当前 Git 状态
@@ -24,13 +25,13 @@
 | GitHub 仓库 | <https://github.com/1KMJTIO194/kenshi-terminal> |
 | 线上（GitHub Pages） | <https://1kmjtio194.github.io/kenshi-terminal/> |
 | 当前分支 | `feature/world-map-xp` |
-| 应用 HEAD | tag `v0.110`（塔内人物楼层互动门槛与地点页人物列表，本地） |
-| 文档 HEAD | tag `v0.111`（交接/存留文档同步，本地） |
+| 应用 HEAD | tag `v0.112`（食人族派系资料接入与食人族之都据点，本地） |
+| 文档 HEAD | tag `v0.113`（交接/存留文档同步，本地） |
 | 本地 `main` | `f9709c9`（v0.97） |
 | `origin/main` | `f9709c9`（v0.97） |
 | 工作区 | 交接文档提交后应为干净状态 |
 
-分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用、v0.99 交接文档、v0.100 应用 / v0.101 交接文档、v0.102 应用 / v0.103 交接文档、v0.104 应用 / v0.105 交接文档、v0.106 应用 / v0.107 交接文档以及 v0.108 应用 / v0.109 交接文档、v0.110 应用 / v0.111 交接文档都没有上传。不要 force-push，不要覆盖远程历史。
+分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。v0.98 应用、v0.99 交接文档、v0.100 应用 / v0.101 交接文档、v0.102 应用 / v0.103 交接文档、v0.104 应用 / v0.105 交接文档、v0.106 应用 / v0.107 交接文档以及 v0.108 应用 / v0.109 交接文档、v0.110 应用 / v0.111 交接文档、v0.112 应用 / v0.113 交接文档都没有上传。不要 force-push，不要覆盖远程历史。
 
 ## 3. 项目定位与工作方式
 
@@ -69,7 +70,7 @@ foreach ($f in $tests) {
 $bad -join ', '
 ```
 
-截至交接：**84 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
+截至交接：**86 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
 
 ### 本地运行
 
@@ -90,6 +91,7 @@ js/kenshi-world-data.js
 js/kenshi-atlas.js
 js/kenshi-world-context.js
 js/kenshi-shinobi-thieves.js
+js/kenshi-cannibals.js
 js/kenshi-town-taxonomy.js
 js/kenshi-town-profiles.js
 js/kenshi-skills.js
@@ -147,20 +149,21 @@ js/app.js
 
 AI 负责叙事和允许的 MVU 更新；本地模块负责战斗、交互、交易、医疗、建筑等。不要用 AI 提示词替代本地结算，也不要在本地函数里偷偷调用 API。用户对“AI 重复发经验/编数值”很敏感。
 
-## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.110）
+## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.112）
 
 这是当前项目最需要小心接续的部分。链路：
 
 ```text
 WorldData (261 地点, 70 区域)
   → TownTaxonomy.classify (广义城镇 + 暂定子分类)
-  → TownProfiles.resolve (默认 → 地点派系 → 城镇 → 酒吧所属派系政策)
+  → TownProfiles.resolve (默认 → 地点派系 → 城镇 → 酒吧所属派系政策；v0.112：FACTIONS['食人族'] 建筑为空)
   → app.js renderTownBuildingPanel (建筑面板)
   → HubServices (进入/离开/租床/睡觉/棚屋床；进入盗贼塔时另调 TownDynamics.ensureTowerResidents 与 ThievesGuild.resetFloor)
   → TownDynamics v2 (v0.102：按分类开关生成；居民小队绑定建筑、酒吧小队绑定城镇整体)
-  → TownDynamics 0.5 (v0.104：依赖 ShinobiThieves；A 塔内小队 / B 小偷酒吧小队 / C 野外流浪刺客；v0.106：整形外科医生行会描述与物品栏；v0.108：塔内人物楼层/家具/站位字段与小队 楼层分布、旧档回填)
+  → TownDynamics 0.6 (v0.104：依赖 ShinobiThieves；A 塔内小队 / B 小偷酒吧小队 / C 野外流浪刺客；v0.106：整形外科医生行会描述与物品栏；v0.108：塔内人物楼层/家具/站位字段与小队 楼层分布、旧档回填；v0.112：依赖 Cannibals；食人族之都改为食人族据点，其他食人族地点仅显式开启)
   → ThievesGuild 0.4 (v0.100：盗贼塔入会/免费床/训练/忍者商人商店/赃物标记；v0.106：surgeryView/reshape 行会整形师免费整形/改性别/改名；v0.108：floorView/goFloor/resetFloor 楼层切换与各服务 floor 门槛；v0.110：residentAccess 塔内人物同层互动门槛)
-  → CombatNpc 0.2 (v0.106：profileFromGuildSurgeon，只读依赖 ShinobiThieves)
+  → CombatNpc 0.2 (v0.106：profileFromGuildSurgeon，只读依赖 ShinobiThieves；v0.112：profileFromCannibal/cannibalRoleOf 只读依赖 Cannibals)
+  → Cannibals 0.1 (v0.112：派系/种族/6 角色/村庄建筑/据点编制；被 TownProfiles、NpcRoles、CombatNpc、TownDynamics 只读消费)
 ```
 
 `TownDynamics`、`KenshiMerchants`、NPC 模板/角色、贸易文化各自仍独立，**还没有统一读取这些档案**。
@@ -193,13 +196,13 @@ WorldData (261 地点, 70 区域)
 - 当前 261 地点全部 `town: true`；暂定地图类型映射：type 2 → 主要城镇（27 个），type 0 → 巢穴（当前快照 0 个），其他已知类型 → 次要前哨（234 个）。映射带 `provisional: true`，不要把它说成原版逐地点分类。
 - 详见 [docs/town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)。
 
-### 7.3 `js/kenshi-town-profiles.js`（v0.93，当前 0.1 版）
+### 7.3 `js/kenshi-town-profiles.js`（v0.93，当前 `0.2` 版，v0.112 注册食人族派系）
 
 全局 `window.KenshiTownProfiles`。结构：
 
 - `BUILDINGS` 注册表：`bar` 酒吧（kind `bar`）、`thieves-tower` 盗贼塔（kind `thieves-guild`）、`small-residence`、`small-shack`。
 - `DEFAULT_PROFILE`：通用建筑 `['bar','small-residence']`；默认酒吧床位（露营床 25×4、床 50×8、骨人修理床 200×8）；默认小棚屋倍率 8；默认说明文案。
-- `FACTIONS`：`忍者商人`（酒吧结盟免费规则，reputation 75）、`忍者小偷`（由 `ShinobiThieves.factionProfile()` 注入，只是数据，不是控制任何地图地点的派系）。
+- `FACTIONS`：`忍者商人`（酒吧结盟免费规则，reputation 75）、`忍者小偷`（由 `ShinobiThieves.factionProfile()` 注入，只是数据，不是控制任何地图地点的派系）、`食人族`（v0.112 由 `Cannibals.factionProfile()` 注入：`buildings: []`，食人族控制地点不开放通用酒吧/商店/住宅建筑；食人族之都由 `KenshiTownDynamics` 生成据点成员）。
 - `TOWNS`：`枢纽城`（`bar`,`thieves-tower`,`small-shack`；酒吧 owner `忍者商人`；不开放小型住宅）；另由 `Shinobi.TOWER_TOWNS` 生成其余 7 个有塔城镇档案（`bar`,`thieves-tower`,`small-residence`）；其余地点用默认。
 - `merge` 规则：对象递归合并，数组整体替换；未知/重复建筑 id 被忽略并生成 `warnings`。
 - `resolve(stateOrLocation, options?)` 返回：
@@ -233,6 +236,7 @@ WorldData (261 地点, 70 区域)
 - **通用人物列表与互动门槛（v0.110，`renderLocation` / `locationNpcAction` / `attackLocationNpc` / `attemptLocalStealth`）**：模块内辅助 `towerResidentAccess(state, rel)` 调用 `KenshiThievesGuild.residentAccess`。`renderLocation` 的 `here` 过滤要求 `residentAccess.ok`——塔外或非当前楼层的塔内人物不再列为「当前位置 NPC」；人物卡为塔内人物加一行 `楼层 / 家具：第一层 · 桌子 · 桌旁（本地原型）`（警卫为 `第一层楼梯口（本地原型）`，整形师为 `第二层 · 训练区旁（本地原型）`）；「已知行踪」给塔内人物位置追加 ` · <楼层>`。`ST.ui.locationNpcAction`（talk/observe/ask/steal/assassinate）与 `ST.ui.attackLocationNpc` 在动作前检查 `residentAccess`，不通过只 toast 并返回（不切视图、不填 `#aiInput`、不掷骰、不开战、不改状态）；`ST.ui.attemptLocalStealth` 选择“当前目标”时跳过不通过的塔内人物。塔面板本身与 `ST.ui.thievesGuild` 的楼层逻辑未改。
 - `window.ST.ui.hubService(kind, arg)` 在 `app.js` 后半部分；enter/leave/rent/sleep/shackSleep。进入 `thieves-guild` 建筑时会调用 `KenshiThievesGuild.syncTower` 初始化并写回货架状态，调用 `KenshiTownDynamics.ensureTowerResidents` 确保塔内人物已生成（v0.106）并调用 `KenshiThievesGuild.resetFloor` 回到第一层（v0.108）。
 - `window.ST.ui.thievesGuild(action, arg)`：`join` / `floor`（v0.108；`arg` 为 `'up'`/`'down'`/层数/层名，走 `TG.goFloor`；成功含同层 no-op 都写回状态并记 receipt `盗贼塔.floor`，失败只 toast） / `sleep` / `train` / `buy` / `sell` / `restock` / `reshape`（v0.106；`arg` 可为 `{name, gender, looks}`，否则从上述三个表单控件读取）；成功时写回状态、receipt（`盗贼塔.<action>`）、保存会话并重绘。
+- **食人族据点面板与悬赏（v0.112）**：`renderTownDynamicsPanel` 在 `view.cannibalStronghold` 存在时，顶部统计行追加 `· 食人族据点 <n> 人`，并输出“食人族据点驻留成员（本地原型编制，资料未给逐城人数）：…”、“食人族之都为敌对派系据点：不生成酒保、杂货店主、守卫、居民与酒馆小队；驻留成员按本地原型编制生成（…）……”；未生成时提示“尚未生成本地食人族据点驻留成员；进入该地点会自动生成。”；面板 footer 追加食人族据点与未接入边界。人物卡悬赏行在 `悬赏.通缉派系` 存在时追加 `· 通缉派系：圣国、沙克王国、联合城`。建筑面板对 `buildings: []` 的食人族地点显示“该地点没有开放的本地建筑。”+ `Cannibals.factionProfile().notes`，不出现任何“进入…”按钮。
 
 ### 7.6 `js/kenshi-thieves-guild.js`（v0.100，当前 `thieves-guild-0.4`；盗贼塔本地规则）与赃物标记
 
@@ -249,11 +253,11 @@ WorldData (261 地点, 70 区域)
 - **v0.108 楼层/家具与楼层切换**（见 [docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)）：数据来自 `Shinobi.TOWER.floors[].furniture` 与 `Shinobi.TOWER_PLACEMENT`（本地原型）。新增导出 `floorList()`（4 层新副本）、`serviceFloors()`（`{membership:1, shop:1, training:2, bed:3, campBed:4, surgery:2}`，读取 `TOWER_PLACEMENT.serviceFloors` 并在缺失/无效时按数据回退）、`floorLabel(level)`、`currentFloor(state)`（塔外 `null`；塔内读 `盗贼塔.城镇.<城镇>.当前楼层`，缺失/非法回退第一层）、`goFloor(state, target)`（`up`/`down` 及别名/层数/层名；`boundary` 顶楼再上或一层再下；`floor` 不存在/非法；同层 `changed:false`；成功写 `当前楼层`，不推进时间不扣开币、输入不可变）、`resetFloor(state)`（进入塔时归一到第一层）、`floorView(state)`（塔外 `{ok:false, reason:'not-tower', floors:[], current:null, members:[]}`；塔内 `{ok:true, inTower:true, townName, current, floors:[{level,label,features,furniture,isCurrent,residents,unassignedResidents}], members, serviceFloors, localPrototype:true, localPrototypeNote}`）；内部 `resolveFloorTarget`、`towerResidentsInState`。塔内常驻人物楼层/家具见 7.7。
 - **v0.110 塔内人物同层互动门槛**（见 [docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)）：新增并导出只读 `residentAccess(state, relation)`（内部 `residentMeta(relation)`、`residentSpotText(meta)`）——非塔内人物（无 `本地生成.种类 === 'tower'`）恒返回 `{ok:true, resident:false, reason:null, message:''}`；塔内人物：不在盗贼塔建筑内 → `reason:'not-tower'`（消息“<姓名>在盗贼塔<楼层站位>（本地原型楼层/家具分配）；请先进入盗贼塔。”），在塔内但 `currentFloor(state) !== 本地生成.楼层` → `reason:'floor'`（消息带人物所在层、站位/家具与“当前在<当前层>”），同层才 `ok:true`；缺楼层字段的旧档/未知角色 `floor:null` 不拦截。返回同时带 `resident/inTower/floor/floorLabel/furniture/furnitureName/spot/placementLocalPrototype/currentFloor/currentFloorLabel`；只读、不修改 state。`join/reshape/sleepInTower/trainFacility/buyItem/sellItem` 的服务楼层门槛保持 v0.108 不变。
 
-### 7.7 `js/kenshi-town-dynamics.js`（v0.108 版本 `town-dynamics-0.5`，schema 仍为 v2：居民绑定建筑、酒吧绑定城镇、A/B/C 忍者小偷小队、行会整形师物品栏、塔内楼层/家具绑定）
+### 7.7 `js/kenshi-town-dynamics.js`（v0.112 版本 `town-dynamics-0.6`，schema 仍为 v2：居民绑定建筑、酒吧绑定城镇、A/B/C 忍者小偷小队、行会整形师物品栏、塔内楼层/家具绑定、食人族据点）
 
-依赖：`WorldData`、`CombatNpc`、`Merchants`、`NpcRoles`、`TownTaxonomy`、`TownProfiles`、`ShinobiThieves`（v0.104 新增，只读）。完整规则见 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md) 与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)。
+依赖：`WorldData`、`CombatNpc`、`Merchants`、`NpcRoles`、`TownTaxonomy`、`TownProfiles`、`ShinobiThieves`（v0.104 新增）、`Cannibals`（v0.112 新增，只读）。完整规则见 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)、[docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md) 与 [docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)。
 
-- **生成范围与分类开关**：`GENERATION_POLICY = { autoSubcategories:['major-town'], explicitPlaces:[枢纽城,叛军基地,中继站] }`；`isSupportedTown(place, options)` 按 `Taxonomy.classify().subcategory.id` 判定，默认仍是 27 个 `type===2` 城镇 + 特殊三城。`options.allowSubcategories` / `options.explicitPlaces` 可显式开启次要前哨/巢穴；`syncCurrentTown / runNpcShopping / summary / bootstrap` 都透传 options。
+- **生成范围与分类开关**：`GENERATION_POLICY = { autoSubcategories:['major-town'], explicitPlaces:[枢纽城,叛军基地,中继站] }`；`isSupportedTown(place, options)` 按 `Taxonomy.classify().subcategory.id` 判定，默认仍是 27 个 `type===2` 城镇 + 特殊三城。`options.allowSubcategories` / `options.explicitPlaces` 可显式开启次要前哨/巢穴；`syncCurrentTown / runNpcShopping / summary / bootstrap` 都透传 options。**v0.112**：食人族地点（`Cannibals.isCannibalPlace`）不走通用分类规则——`explicitPlaces` 命中时返回 true；否则只有 `食人族之都`（`isCannibalStronghold`）默认生成，食人族之村/第一村庄/疑惧实验室/食人族（巢穴）默认不生成（`allowSubcategories` 不会打开它们）。
 - **城镇记录** `城镇[id]` 新增 `分类`（`{子分类,标签,暂定,来源,分类说明}`）、`覆盖: null`、`覆盖状态: 'not-captured'`、`模型版本: 2`；`常驻小队` 为四支建筑绑定小队 id：`merchant:<id>:bartender`、`merchant:<id>:general`、`guard:<id>:static`、`resident:<id>:static`。
 - **小队绑定字段**：居民小队 `绑定类型:'building'`、`绑定对象` 为 `bar`/`general-store`/`town-guard`/`small-residence`、`绑定对象名称` 为 酒吧/杂货店/城镇守备/小型住宅、`绑定建筑` 为注册表 id（`bar`/`small-residence`）或 `null`（`general-store`/`town-guard` 是 `LOGICAL_BUILDINGS` 逻辑建筑，不可进入）、`漫游:false`、`随城镇刷新:false`、`区域卸载保留:true`；酒吧小队 `绑定类型:'town'`、`绑定对象: place.id`、`绑定对象名称: 城镇名`、`绑定建筑:null`、`漫游:true`、`随城镇刷新:true`、`区域卸载保留:true`、`刷新语义:'每日刷新原型'`。
 - **生成**：`generateBaseTown` 为酒保、杂货店主、警卫（2–4）、居民（1–3）各建独立小队；酒保/杂货店/警卫小队 `资金=0`，居民小队持有居民共享资金（只减不增）。关系 `本地生成` 新增 `绑定类型/绑定对象/绑定对象名称`；`种类` 为 `merchant`/`guard`/`resident`（不再产生 `town`），酒吧成员仍为 `bar`。
@@ -268,9 +272,20 @@ WorldData (261 地点, 70 区域)
   - **修正**：`appendRelation` 接受 `spec.location` 与 `ctx.binding`，关系 `本地生成` 记 `绑定类型/绑定对象/绑定对象名称`。
   - **v0.106 增量**：`TOWER_RESIDENT_TEXT['整形外科医生行会']` 描述/想法改为服务已接入口径；`towerResidentSpecs` 为 `surgeon_guild` 写入 `SURGEON.inventory`（关系 `物品栏: ['基础急救包:1']`），其他塔内角色仍 `inventory: []`。
   - **v0.108 增量（`town-dynamics-0.5`，schema 仍为 2，纯增量）**：`buildBaseRelation` 在 `spec.floor` 非空时写关系 `楼层`（`spec.floorLabel` 或 `第N层`）与 `家具`（`spec.furnitureName` 非空时），并在 `本地生成` 写 `楼层`（数值）/`楼层名称`/`家具`（家具 id 或 `null`）/`家具名称`/`站位`/`楼层分配:'本地原型'`；新增 `towerFloorData(data)`、`towerFloorLabel(data, level)`、`towerPlacementFor(data, roleId, ordinal)`（读 `Shinobi.TOWER_PLACEMENT`，`localPrototype` 必须为 true；数组规则按 `ordinal % length` 取；无规则/无表返回 `null`）、`applyPlacementToRelation(rel, placement)`（就地写入并返回是否变化；`本地生成.家具` 缺失时补 `null`）、`towerFloorDistribution(state, squadId)`（`{楼层: [编号...]}`）、`backfillTowerFloorPlacement(state, data, squadId)`（按同角色序号回填旧档驻塔关系）；`towerResidentSpecs` 按角色独立序号 `roleOrdinals` 计算 placement 并入 spec（`thieves_leader`/`shinobi_trader` 第一层桌子桌旁、`surgeon_guild` 第二层训练区旁（`furnitureId:null, furnitureName/spot:'训练区旁'`）、`thief` 轮换凳子/桌子/床/露营床、`ninja_guard` 轮换各层楼梯口（`furnitureId:null, furnitureName:'楼梯口', spot:'<层>楼梯口'`））；`towerResidentList` 成员扩 `floor/floorLabel/furniture/furnitureName/spot/placementLocalPrototype`；`ensureTowerResidents` 新生成分支成员带 `floor`、小队记录写 `楼层分布`，已有关系分支执行回填并比较/更新小队 `楼层分布`，变化时写城镇事件“<城镇>：盗贼塔常驻小队已补齐楼层/家具绑定（本地原型，不新增人物）。”并返回 `{ok:true, changed:true, created:false, floorBackfilled:true, state, squadId, members, towerName}`；无变化再次调用为 `changed:false`。非塔内关系（酒保/居民/酒吧小队/野外等）不写楼层字段。
-- **仍未接入**：逐城镇覆盖数据、默认生成次要前哨/巢穴、逻辑建筑进入、原版“城镇整体刷新”语义、犯罪/押送、商队；A/B/C（v0.104）、行会整形师服务（v0.106）、塔内楼层/家具绑定（v0.108）、塔内人物同层互动门槛（v0.110）已接入，但仍缺原版训练速率/人数概率、原版楼层/楼梯脚本与逐层巡逻、原版精确楼层分布与按楼层变化的对话/战斗、`RELATIONS` 消费。
+  - **v0.112 增量（`town-dynamics-0.6`，schema 仍为 2）**：常量 `CANNIBAL_FACTION:'食人族'`、`CANNIBAL_STRONGHOLD_PLACE:'食人族之都'`、`CANNIBAL_SQUAD_KIND:'cannibal'`；`NAME_BANKS` 新增 `食人族` / `食人族斯卡夫`（本地原型名字池）；`isCannibalPlace(place)`、`isCannibalStronghold(place)`；`buildBaseRelation` 支持 `spec.fixedName`（固定姓名，重名时加 `-2` 后缀）与无模板角色的 `spec.gender`（否则仍 50/50）；`generateCannibalStronghold` 按 `Cannibals.townRoster(place.name.zh)` 生成关系（`类型=角色id`、`关系类型=角色名`、`派系=食人族`、`好感度=-100`、`种族`、`性别`、`物品栏:['基础急救包:1']`、`来源:'本地食人族据点生成'`、`本地生成.{种类:'cannibal', 角色, 可刷新:false, 绑定类型:'town', 绑定对象/名称}`），写小队 `cannibal:<placeId>:static`（`种类:'cannibal'`、`名称:<地点>食人族据点`、`绑定类型:'town'`、`资金:0`、`本地原型:true`、`刷新语义:'常驻据点，不每日刷新（本地原型）'`）、城镇记录 `食人族据点 = { 编号, 本地原型:true, 编制:[{roleId,label,count,basis}] }` 并把小队加入 `常驻小队`；`generateBaseTown` 对食人族地点只走该函数（酒保/杂货店/守卫/居民都不生成）；`syncCurrentTown` 对食人族地点跳过 `refreshBarSquad` 与 `ensureThievesBarSquad`；`summary` 新增 `isCannibalPlace` 与 `cannibalStronghold`（`{ok, localPrototype:true, squadId, name, faction, roster, members, binding, note}`），`residentSquads` 跳过 `种类==='cannibal'` 的小队。导出 `CANNIBAL_FACTION`、`CANNIBAL_STRONGHOLD_PLACE`、`CANNIBAL_SQUAD_KIND`、`isCannibalPlace`、`isCannibalStronghold`。
+- **仍未接入**：逐城镇覆盖数据、默认生成次要前哨/巢穴、逻辑建筑进入、原版“城镇整体刷新”语义、犯罪/押送、商队；A/B/C（v0.104）、行会整形师服务（v0.106）、塔内楼层/家具绑定（v0.108）、塔内人物同层互动门槛（v0.110）、食人族据点（v0.112，仅食人族之都默认生成）已接入，但仍缺原版训练速率/人数概率、原版楼层/楼梯脚本与逐层巡逻、原版精确楼层分布与按楼层变化的对话/战斗、`RELATIONS` 消费、食人族野外小队与攻击/绑架/囚笼/烹饪坑行为。
 
-- **角色（v0.104，v0.106 升 `npc-roles-0.4`）**：`js/kenshi-npc-roles.js` 由 `npc-roles-0.2` 升至 `npc-roles-0.3`（27 → 35 个角色），新增 `thieves_leader / thief / ninja_guard / shinobi_trader / surgeon_guild / fence / ninja / wandering_assassin`；全部不带 `merchantType`，`KenshiMerchants.identifyMerchant` 返回 `null`；旧别名 `忍者商人` 仍解析为通用黑市商人 `black_market_merchant`（塔内商人用 `shinobi_trader`）。v0.106 仅把 `surgeon_guild` 别名扩为 `整形外科医生行会/整形外科医生/行会整形师/整形医生/Guild Plastic Surgeon/surgeon guild`，不改其他角色。
+- **角色（v0.104，v0.106 升 `npc-roles-0.4`，v0.112 升 `npc-roles-0.5`）**：`js/kenshi-npc-roles.js` 由 `npc-roles-0.2` 升至 `npc-roles-0.3`（27 → 35 个角色），新增 `thieves_leader / thief / ninja_guard / shinobi_trader / surgeon_guild / fence / ninja / wandering_assassin`；全部不带 `merchantType`，`KenshiMerchants.identifyMerchant` 返回 `null`；旧别名 `忍者商人` 仍解析为通用黑市商人 `black_market_merchant`（塔内商人用 `shinobi_trader`）。v0.106 仅把 `surgeon_guild` 别名扩为 `整形外科医生行会/整形外科医生/行会整形师/整形医生/Guild Plastic Surgeon/surgeon guild`，不改其他角色。v0.112 依赖 `KenshiCannibals`，把 6 个食人族角色注册为 `category:'combat'` 类型（`combatRoleId`、`defaultFaction:'食人族'`、别名取自 `Cannibals.ROLES[*].aliases`），类型总数 35 → 41；`食人族猎手/食人族猎人` 仍归 `cannibal_hunter` 模板，不受影响。
+
+### 7.8 `js/kenshi-cannibals.js`（v0.112 新增，`cannibals-data-0.1`，纯数据）与食人族分支
+
+全局 `window.KenshiCannibals`，脚本位于 `kenshi-shinobi-thieves.js` 之后、`kenshi-town-taxonomy.js` 之前，无运行依赖；导出均为 `clone` 副本。详见 [docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)。
+
+- 常量/数据：`FACTION`、`RELATIONS`（默认 -100；反蓄奴者/警察（废案）/食人族猎手/死猫村均 -100）、`BEHAVIOR`（攻击所有人、绑架无意识可食用角色、骨人不可食用但仍攻击、不时杀俘虏投烹饪坑、技术上不吃人、`corpseDisposal:'烹饪坑'` 等，仅记录）、`REGIONS`（`factionRegions` 3 个 / `cannibalWildRegions` 7 个 / `scrawnyWildRegions` 3 个）、`RACES`（`食人族` 完整资料 + `食人族斯卡夫` `localPrototype:true, bodyFrom:'食人族'`；含速度/饥饿/视距/战斗移动/血量/流血/恢复/部位表/断肢种类/天气免疫/装备槽/经验倍率，仅记录）、`TOWNS`（5 个）、`VILLAGE_BUILDINGS`（小屋×3、小帐篷×4、中型帐篷×8~10、篝火、烹饪坑、屠宰桌、尖顶笼子×26~30、食人族储具、临时墙；未给数量的 `count:null` + `reference-unstated`）、`ROLES`（6 个）、`SPECIALS`、`TOWN_ROSTERS`（`localPrototype:true`：食人族之都 大巫×1(固定名)/领袖×4/食人族×6/干瘦×4；第一村庄 肉大人×1(固定名)/领袖×1/食人族×4/干瘦×2；食人族之村 领袖×1/食人族×4/干瘦×2；疑惧实验室与巢穴/默认 食人族×4/干瘦×2）、`GENERIC_ROLE_IDS`/`SPECIAL_ROLE_IDS`。
+- 辅助：`isRoleId`、`roleById`、`roleLabel`、`templateIdFor(id)='cannibal-role-<id>-v1'`、`isCannibalFaction(name)`、`isCannibalPlace(place)`、`townRoster(placeName)`（未知地点回退 `default`）、`factionProfile()`（`buildings: []`）。
+- 6 个角色（`ROLES`）：`cannibal`（食人族，食人族，50% 女，威胁 2，力量/韧性/敏捷 17±5、感知 1±5，暗杀 8.5，血肉砍刀·古人 3 档）、`scrawny_cannibal`（干瘦食人族，食人族斯卡夫，50% 女，威胁 1，9±3/1±3，暗杀 4.5，铁棍·未知 2 档）、`cannibal_chief`（食人族领袖，男，威胁 3，40±6/30±6/30±6/1±6，暗杀 15，血肉砍刀，50% 概率 10,000 悬赏（联合城、圣国），只在食人族控制城镇）、`mighty_canhead`（大力士罐头人，男，威胁 3，60±6…，暗杀 15，月刃刀，锡罐 [标准] 5% [高]，20,000 悬赏（圣国/沙克王国/联合城），事件未接入）、`meat_lord`（肉大人，男，威胁 3，80±6/40±6/40±6/1±6，暗杀 20，长砍刀，30,000 悬赏，位于第一村庄）、`cannibal_grand_wizard`（食人族大巫，男，威胁 3，50±6…，暗杀 25，月刃刀，神圣胸甲 [标准] 5% [高]，40,000 悬赏，位于食人族之都）。全部 `物品栏 {基础急救包:1}`；`cannibal` 的 `spawn` 记 7 区域 6~25 人野外小队与偷袭事件（未生成）。
+- 种族：`js/kenshi-combat-data.js` 升 `combat-prototype-0.4-cannibal-race`，新增 `DATA.races['食人族']` 与 `['食人族斯卡夫']`（七部位 100 生命，受击权重 `[80,140,140,80,40,80,80]`，`DATA.source.cannibalRaces` 记录来源；不在 `KENSHI_PLAYABLE_RACES`）。
+- 战斗档案：`KenshiCombatNpc` 新增并导出 `cannibalRoleOf(relation)`（顺序：`类型`/`NPC类型`/`兵种模板` → `NPC原型`/`原型ID`/`npcArchetype` → `本地生成.角色` → 仅无明示身份时用 `Roles.getRole` 推断）、`isCannibalRole`、`profileFromCannibal(relation, roleId, index)`（`profileSource:'user-cannibal-data'`、`stationedTemplate: Cannibals.templateIdFor(roleId)`、`templateTitle`、`templateVersion`；掷骰顺序 属性→技能→武器→护甲品级→性别→悬赏；`rollTemplateRange` 夹 1..100 取整；`智力/魅力` 3；悬赏 `{派系:'联合城', 金额, 状态:'active', 来源:'user-cannibal-data', 通缉派系:[...]}`）；`profileFromRelation` 在行会整形师之后、`Templates.resolve` 之前分流；`ensureRelationProfiles` 为食人族关系写 `种族`/`战斗档案`（`stationedTemplate` 不符即重建）/`悬赏`；`inferRelationRace` 识别食人族（排除 `食人族猎手/食人族猎人/cannibal hunter*`）。
 
 ## 8. 其他核心模块与工作流
 
@@ -312,7 +327,9 @@ WorldData (261 地点, 70 区域)
   - `tests/thieves-guild-test.js` / `thieves-guild-ui-test.js`：盗贼塔入会/床/训练/忍者商人 50% 商店/12h 补货/赃物标记与面板 handler；v0.106 起 `thieves-guild-ui-test.js` 还覆盖会员整形表单、`ST.ui.thievesGuild('reshape')` 真实 DOM 交互与回填；v0.108 起两者都按楼层适配（会员床/训练/整形先 `goFloor` 到对应层，UI 覆盖楼层按钮/上楼/下楼、按层人物列表、二层训练与整形、三层床、顶楼露营床、回一层商店与买卖/补货）；v0.110 起 `thieves-guild-ui-test.js` 还覆盖地点页人物列表按层过滤、人物卡 `楼层 / 家具` 标注、已知行踪楼层与同层/跨层交谈/攻击拦截；
   - `tests/surgeon-service-test.js`（v0.106 新增）：`SURGEON` 数据与角色别名、行会整形师 `战斗档案`（属性/技能范围、三档古人忍者之刃、赝品/标准面具、物品栏、幂等、旧档重建）、400 确定性样本（15% 标准面具、50% 女性、种族覆盖）、服务门槛与整形/改名边界（v0.108 起整形需在第二层，`surgeryView.onFloor`）；
   - `tests/tower-floors-test.js`（v0.108 新增）：4 层结构化家具与 `countBasis`（reference vs local-prototype）、`TOWER_PLACEMENT` 数据表、塔内生成楼层/家具/站位与小队 `楼层分布`、旧档回填（不新增人物、幂等、事件）、`floorView`/`goFloor`/`resetFloor`（边界/非法/不推进时间/输入不可变）、各服务楼层门槛（加入/买卖/训练/床/露营床/整形）与 `shopView`/`surgeryView` 的 `onFloor`；v0.110 起第 9 节覆盖 `residentAccess`（非塔内人物放行、塔外 `not-tower`、跨层 `floor`、同层 `ok`、守卫消息不重复楼层名、小偷轮换逐层可访问、无楼层字段不拦截、只读）；
-  - `tests/lookup-lore-test.js` / `npc-opening-expansion-test.js`：世界书版本、条目长度与静态文案断言（改世界书要同步）；
+  - `tests/cannibals-test.js`（v0.112 新增）：`KenshiCannibals` 数据（关系/行为/区域/村庄建筑/6 角色范围与装备/据点编制/克隆安全）、两个战斗种族（受击权重/部位生命/不可选开局）、6 个角色类型注册与 `食人族猎手` 区分、`profileFromCannibal`/`ensureRelationProfiles`（范围、古人武器 3 档/铁棍 2 档、暗杀取整、锡罐/神圣胸甲 5% 升 [高]、领袖 50% 悬赏、大巫/肉大人/罐头人 100% 悬赏、50/50 性别、确定性、幂等）、食人族派系 `buildings: []` 与枢纽城不变、食人族之都 15 人据点（无通用 NPC/酒吧小队、`summary.cannibalStronghold`、悬赏不可在食人族之都移交）、第一村庄显式开启 8 人（肉大人固定名）、其他食人族地点仅 `explicitPlaces`；
+  - `tests/cannibals-ui-test.js`（v0.112 新增）：真实 DOM——食人族之都自动生成 15 人据点（全部 `user-cannibal-data` 档案）、城镇动态面板食人族据点区块与“不生成通用服务”说明、无“进入…”建筑按钮、人物卡 40000 悬赏与通缉派系列表、食人族之村不生成人物与建筑；
+  - `tests/lookup-lore-test.js` / `npc-opening-expansion-test.js`：世界书版本、条目长度与静态文案断言（改世界书要同步；v0.112 起版本 `user-detailed-v20-cannibals`、总长 176957、开币条目 30，并断言 `势力格局-食人族` / `食人族平原` 的新文案）；
   - `tests/limb-cut-ui-test.js`：状态页/战斗卡血条、红黄切割段、伤口文字、骨人蓝/有机绿；
   - `tests/town-dynamics-test.js` / `town-dynamics-ui-test.js`：城镇 NPC 生成、酒吧每日刷新、采购、联合城悬赏；
   - `tests/town-binding-test.js` / `town-binding-ui-test.js`：城镇动态 schema v2、分类开关、居民建筑绑定、酒吧城镇绑定、居民小队采购、v1→v2 迁移与面板（改 TownDynamics 必跑；迁移 fixture 使用非控制派系城镇 `边境之地 - 枢纽城`，避免 v0.104 小偷酒吧小队干扰“不新增 NPC”断言）；
@@ -320,7 +337,7 @@ WorldData (261 地点, 70 区域)
   - `tests/merchant-trade-test.js` / `vendor-restock-test.js`：商人交易与 Hub 酒吧刷新；
   - `tests/medical-*`、`tests/combat-*` 等。
 - 修改共享函数、数据字段或 UI 文案后，除新测试外要检查既有测试的静态字符串断言；测试有源码断言时更新它们不是可选步骤。
-- 文档中测试数量：README 当前写 **84 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
+- 文档中测试数量：README 当前写 **86 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
 
 ## 10. 开发约定与风格
 
@@ -332,12 +349,12 @@ WorldData (261 地点, 70 区域)
 - **脚本顺序与测试**：新增模块先写 UMD，更新 `index.html`，更新或新增测试；所有脚本按 HTML 顺序加载。
 - **README**：保持压缩；功能详细记录放 `docs/development-stages.md` 或具体 `docs/*.md`，README 加链接，不重新塞回长段落。
 - **历史文档**：旧阶段文档保留历史口径，不批量改写；新版本用新 doc 说明当前状态。必要时在旧 doc 顶部加“vX 后续”注记（已有先例）。
-- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.110、handoff v0.111。建议继续 v0.112+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
+- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.112、handoff v0.113。建议继续 v0.114+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
 - **上传**：仅用户明确“上传”时。
 
 ## 11. 上传规则（GitHub Pages）
 
-当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98–v0.111 均未上传，远程 `main` 仍 v0.97。
+当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；目前本地 v0.98–v0.113 均未上传，远程 `main` 仍 v0.97。
 
 只有用户明确说“上传”后：
 
@@ -354,7 +371,8 @@ WorldData (261 地点, 70 区域)
 ## 12. 当前已完成的关键线索（便于快速导航）
 
 - [README.md](README.md)：压缩后的功能概览、环境/部署/测试。
-- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制、v0.102 城镇动态绑定、v0.104 忍者小偷 NPC、v0.106 行会整形师服务、v0.108 塔内楼层/家具绑定与楼层切换、v0.110 塔内人物楼层互动门槛与人物列表。
+- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制、v0.102 城镇动态绑定、v0.104 忍者小偷 NPC、v0.106 行会整形师服务、v0.108 塔内楼层/家具绑定与楼层切换、v0.110 塔内人物楼层互动门槛与人物列表、v0.112 食人族派系资料与食人族之都据点。
+- [docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)：v0.112 `KenshiCannibals` 数据表、两个战斗种族、6 个食人族角色与战斗档案、角色层/派系档案、食人族之都本地原型据点（15 人）、UI、测试与未接入边界。
 - [docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)：v0.110 塔内人物同层互动门槛 `residentAccess`、地点页人物列表按层过滤与 `楼层 / 家具` 显示、已知行踪楼层、互动拦截范围与未接入边界。
 - [docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)：v0.108 盗贼塔 4 层结构化家具（资料数量 vs 本地原型数量）、服务楼层、驻塔人物楼层/家具本地原型分配、关系/小队/状态字段、旧档回填、`floorView`/`goFloor`/`resetFloor`、楼层门槛矩阵、UI 与未接入边界。
 - [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)：v0.106 行会整形师（Guild Plastic Surgeon）资料、专属 `战斗档案` 模板、会员免费整形/改性别/改名规则、门槛、可改字段与未接入边界。
@@ -369,4 +387,4 @@ WorldData (261 地点, 70 区域)
 
 ## 13. 下一步建议
 
-按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-2 的 schema/绑定/迁移已在 v0.102 完成，P0-1 剩余 A/B/C 已在 v0.104 接入，行会整形师服务已在 v0.106 按用户资料与规则接入（免费整形、改变性别与改名，改造范围仅外貌与性别；见 7.6/7.7 与 [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)），塔内楼层/家具绑定与楼层切换已在 v0.108 按用户拍板接入（本地原型固定分配 + 楼层切换 + 服务楼层门槛；见 7.6/7.7 与 [docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)），v0.110 继续把同一套绑定接到地点页通用人物列表与 NPC 互动（同层才可交谈/观察/偷窃/暗杀/攻击；见 7.5/7.6 与 [docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)）。剩余：`RELATIONS` 数据消费、原版训练速率/塔内人数概率、原版楼层/楼梯脚本与逐层巡逻、按楼层变化的对话/战斗、逐城镇覆盖数据（待用户资料）、P0-2 余项与 P1 缺口。每次开始一项前先和用户确认未定义的设计细节，不要用臆造数值推进。
+按 [REMAINING_WORK.md](REMAINING_WORK.md) 的优先级工作。P0-2 的 schema/绑定/迁移已在 v0.102 完成，P0-1 剩余 A/B/C 已在 v0.104 接入，行会整形师服务已在 v0.106 按用户资料与规则接入（免费整形、改变性别与改名，改造范围仅外貌与性别；见 7.6/7.7 与 [docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)），塔内楼层/家具绑定与楼层切换已在 v0.108 按用户拍板接入（本地原型固定分配 + 楼层切换 + 服务楼层门槛；见 7.6/7.7 与 [docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)），v0.110 继续把同一套绑定接到地点页通用人物列表与 NPC 互动（同层才可交谈/观察/偷窃/暗杀/攻击；见 7.5/7.6 与 [docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)），v0.112 按用户资料接入食人族派系（数据 + 种族/6 角色战斗档案 + 食人族之都本地原型据点；见 7.7/7.8 与 [docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)）。剩余：食人族行为（攻击/绑架/囚笼/烹饪坑）与野外小队（需用户拍板规则）、`RELATIONS` 数据消费、原版训练速率/塔内人数概率、原版楼层/楼梯脚本与逐层巡逻、按楼层变化的对话/战斗、逐城镇覆盖数据（待用户资料）、P0-2 余项与 P1 缺口。每次开始一项前先和用户确认未定义的设计细节，不要用臆造数值推进。
