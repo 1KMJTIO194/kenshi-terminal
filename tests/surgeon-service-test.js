@@ -25,7 +25,7 @@ function baseState(opts) {
 function inRange(v, range) { return Number.isInteger(v) && v >= range[0] && v <= range[1]; }
 
 // 1. Data archive: Guild Plastic Surgeon (行会整形师) values come from the user-provided data.
-assert.strictEqual(Sh.VERSION, 'shinobi-thieves-data-0.2');
+assert.strictEqual(Sh.VERSION, 'shinobi-thieves-data-0.3');
 const S = Sh.SURGEON;
 assert.ok(S, 'SURGEON data is exported');
 assert.strictEqual(S.englishName, 'Guild Plastic Surgeon');
@@ -158,12 +158,17 @@ assert.ok(Object.keys(seenRaces).length >= 4, 'all recorded surgeon races can be
 const joined = TG.join(ts);
 assert.ok(joined.ok, joined.message);
 const member = joined.state;
-assert.ok(TG.surgeryView(member).ok, 'member in the tower can use the surgeon');
-assert.strictEqual(TG.surgeryView(member).surgeon.name, surgeon['姓名']);
-assert.strictEqual(TG.surgeryView(member).current.gender, '男');
-assert.strictEqual(TG.surgeryView(member).current.looks, '原本的样貌：短褐发，右眉有旧疤');
+// v0.108: the surgeon stands on the second floor; talking to him requires being on that floor.
+assert.strictEqual(TG.surgeryView(member).onFloor, false, 'floor 1 is not the surgeon floor');
+assert.strictEqual(TG.surgeryView(member).ok, false, 'surgery needs the surgeon floor (second floor)');
+assert.strictEqual(TG.reshape(member, { name: '未上二层' }).reason, 'floor', 'surgery on floor 1 is rejected by the floor gate');
+const memberUp = TG.goFloor(member, 2).state;
+assert.ok(TG.surgeryView(memberUp).ok, 'member on the second floor can use the surgeon');
+assert.strictEqual(TG.surgeryView(memberUp).surgeon.name, surgeon['姓名']);
+assert.strictEqual(TG.surgeryView(memberUp).current.gender, '男');
+assert.strictEqual(TG.surgeryView(memberUp).current.looks, '原本的样貌：短褐发，右眉有旧疤');
 
-const nonMember = clone(member);
+const nonMember = clone(memberUp);
 nonMember['任务与声望'] = { '当前任务': '无进行中任务', '阵营声望': {} };
 assert.strictEqual(TG.reshape(nonMember, { name: '无权改名' }).reason, 'not-member');
 assert.strictEqual(TG.surgeryView(nonMember).allied, false);
@@ -172,23 +177,23 @@ const repOnly = clone(nonMember);
 repOnly['任务与声望']['阵营声望'] = { '忍者小偷': { value: 100, desc: '崇敬' } };
 assert.strictEqual(TG.reshape(repOnly, { name: '只有声望' }).reason, 'not-member', 'alliance is the 帮派会员.忍者小偷 membership recorded by join');
 
-const outside = clone(member);
+const outside = clone(memberUp);
 delete outside['场景状态']['当前建筑'];
 assert.strictEqual(TG.reshape(outside, { name: '塔外' }).reason, 'not-tower');
 assert.strictEqual(TG.surgeryView(outside).inTower, false);
-const wrongBuilding = clone(member);
+const wrongBuilding = clone(memberUp);
 wrongBuilding['场景状态']['当前建筑'] = '酒吧';
 assert.strictEqual(TG.reshape(wrongBuilding, { name: '酒吧' }).reason, 'not-tower');
 
-const noSurgeon = clone(member);
+const noSurgeon = clone(memberUp);
 noSurgeon['人际关系'] = noSurgeon['人际关系'].filter(r => r['类型'] !== 'surgeon_guild');
 assert.strictEqual(TG.reshape(noSurgeon, { name: '无医生' }).reason, 'no-surgeon');
 assert.strictEqual(TG.surgeryView(noSurgeon).surgeon, null);
 
 // 4. Free surgery + rename: only 姓名 / 性别 / 当前外貌 change; no Cats, no time, no race/age/attribute changes.
-const beforeMember = clone(member);
-const result = TG.reshape(member, { name: '灰烬·新名', gender: '女', looks: '深色短发，左眼下一道新疤' });
-assert.deepStrictEqual(member, beforeMember, 'reshape never mutates its input');
+const beforeMember = clone(memberUp);
+const result = TG.reshape(memberUp, { name: '灰烬·新名', gender: '女', looks: '深色短发，左眼下一道新疤' });
+assert.deepStrictEqual(memberUp, beforeMember, 'reshape never mutates its input');
 assert.ok(result.ok, result.message);
 assert.strictEqual(result.free, true);
 assert.deepStrictEqual(Array.from(result.changed), ['姓名', '性别', '外貌']);
@@ -196,35 +201,35 @@ const next = result.state;
 assert.strictEqual(next['角色信息']['姓名'], '灰烬·新名');
 assert.strictEqual(next['角色信息']['性别'], '女');
 assert.strictEqual(next['角色详情']['当前外貌'], '深色短发，左眼下一道新疤');
-assert.strictEqual(next['生命状态']['开币'], member['生命状态']['开币'], 'surgery is free');
-assert.strictEqual(next['角色信息']['时间'], member['角色信息']['时间'], 'local prototype: no time advance');
-assert.strictEqual(next['角色信息']['种族'], member['角色信息']['种族'], 'race is never changed');
-assert.strictEqual(next['角色信息']['年龄'], member['角色信息']['年龄'], 'age is never changed');
-assert.deepStrictEqual(next['属性与技能'], member['属性与技能'], 'attributes/skills are never changed');
-assert.strictEqual(JSON.stringify(next['人际关系']), JSON.stringify(member['人际关系']), 'tower NPCs are untouched');
+assert.strictEqual(next['生命状态']['开币'], memberUp['生命状态']['开币'], 'surgery is free');
+assert.strictEqual(next['角色信息']['时间'], memberUp['角色信息']['时间'], 'local prototype: no time advance');
+assert.strictEqual(next['角色信息']['种族'], memberUp['角色信息']['种族'], 'race is never changed');
+assert.strictEqual(next['角色信息']['年龄'], memberUp['角色信息']['年龄'], 'age is never changed');
+assert.deepStrictEqual(next['属性与技能'], memberUp['属性与技能'], 'attributes/skills are never changed');
+assert.strictEqual(JSON.stringify(next['人际关系']), JSON.stringify(memberUp['人际关系']), 'tower NPCs are untouched');
 assert.ok(result.message.includes('免费') && result.message.includes('外貌与性别') && result.message.includes('不推进时间') && result.message.includes('不改变种族、年龄与属性'));
 const afterView = TG.surgeryView(next);
 assert.ok(afterView.ok && afterView.current.name === '灰烬·新名' && afterView.current.gender === '女' && afterView.current.looks === '深色短发，左眼下一道新疤');
 
 // Partial changes and no-op / validation failures.
-let r = TG.reshape(member, { name: '只改姓名' });
-assert.ok(r.ok && r.changed.join('/') === '姓名' && r.state['角色信息']['性别'] === '男' && r.state['角色详情']['当前外貌'] === member['角色详情']['当前外貌']);
-r = TG.reshape(member, { gender: '女' });
+let r = TG.reshape(memberUp, { name: '只改姓名' });
+assert.ok(r.ok && r.changed.join('/') === '姓名' && r.state['角色信息']['性别'] === '男' && r.state['角色详情']['当前外貌'] === memberUp['角色详情']['当前外貌']);
+r = TG.reshape(memberUp, { gender: '女' });
 assert.ok(r.ok && r.changed.join('/') === '性别' && r.state['角色信息']['姓名'] === '测试者');
-r = TG.reshape(member, { looks: '仅换外貌' });
+r = TG.reshape(memberUp, { looks: '仅换外貌' });
 assert.ok(r.ok && r.changed.join('/') === '外貌' && r.state['角色信息']['姓名'] === '测试者');
-const noDetail = clone(member); delete noDetail['角色详情'];
+const noDetail = clone(memberUp); delete noDetail['角色详情'];
 r = TG.reshape(noDetail, { looks: '第一次留下外貌' });
 assert.ok(r.ok && r.changed.join('/') === '外貌' && r.state['角色详情']['当前外貌'] === '第一次留下外貌', 'missing 角色详情 is created lazily');
-assert.strictEqual(TG.reshape(member, {}).reason, 'no-change');
-assert.strictEqual(TG.reshape(member, { name: '测试者', gender: '男', looks: member['角色详情']['当前外貌'] }).reason, 'no-change');
-assert.strictEqual(TG.reshape(member, { name: '   ' }).reason, 'name-empty');
-assert.strictEqual(TG.reshape(member, { name: '字'.repeat(25) }).reason, 'name-long');
-assert.ok(TG.reshape(member, { name: '字'.repeat(24) }).ok, '24-character names are accepted');
-assert.strictEqual(TG.reshape(member, { gender: '机械族' }).reason, 'gender');
-assert.strictEqual(TG.reshape(member, { looks: '貌'.repeat(201) }).reason, 'looks-long');
-assert.ok(TG.reshape(member, { looks: '貌'.repeat(200) }).ok, '200-character looks are accepted');
-assert.strictEqual(TG.reshape(member, { name: '有效改名', gender: '未知' }).ok, false, 'invalid gender rejects the whole request');
-assert.strictEqual(member['角色信息']['姓名'], '测试者', 'rejected requests never partially apply');
+assert.strictEqual(TG.reshape(memberUp, {}).reason, 'no-change');
+assert.strictEqual(TG.reshape(memberUp, { name: '测试者', gender: '男', looks: memberUp['角色详情']['当前外貌'] }).reason, 'no-change');
+assert.strictEqual(TG.reshape(memberUp, { name: '   ' }).reason, 'name-empty');
+assert.strictEqual(TG.reshape(memberUp, { name: '字'.repeat(25) }).reason, 'name-long');
+assert.ok(TG.reshape(memberUp, { name: '字'.repeat(24) }).ok, '24-character names are accepted');
+assert.strictEqual(TG.reshape(memberUp, { gender: '机械族' }).reason, 'gender');
+assert.strictEqual(TG.reshape(memberUp, { looks: '貌'.repeat(201) }).reason, 'looks-long');
+assert.ok(TG.reshape(memberUp, { looks: '貌'.repeat(200) }).ok, '200-character looks are accepted');
+assert.strictEqual(TG.reshape(memberUp, { name: '有效改名', gender: '未知' }).ok, false, 'invalid gender rejects the whole request');
+assert.strictEqual(memberUp['角色信息']['姓名'], '测试者', 'rejected requests never partially apply');
 
 console.log('GUILD PLASTIC SURGEON TESTS PASSED! - user-provided stats/gear/race/gender data builds the canonical tower surgeon profile (Ancient Ninja Blade, 赝品/15% 标准 mask, 基础急救包×1); free surgery requires tower + 帮派会员.忍者小偷 membership, changes only 姓名/性别/当前外貌 with no Cats/time/race/age/attribute changes; validation and old-save profile repair work');

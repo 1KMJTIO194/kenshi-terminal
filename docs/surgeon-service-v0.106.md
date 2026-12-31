@@ -1,8 +1,9 @@
 # v0.106：行会整形师接入 —— 盗贼塔免费整形、改变性别与改名
 
 > 应用版本：v0.106
-> 关联资料：[shinobi-thieves-data-v0.95.md](shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](thieves-guild-v0.100.md)、[thieves-npcs-v0.104.md](thieves-npcs-v0.104.md)
+> 关联资料：[shinobi-thieves-data-v0.95.md](shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](thieves-guild-v0.100.md)、[thieves-npcs-v0.104.md](thieves-npcs-v0.104.md)、[tower-floors-v0.108.md](tower-floors-v0.108.md)
 > 资料来源：用户提供的 Guild Plastic Surgeon（行会整形师）详细数据与规则（2026-12-31）
+> **v0.108 后续**：塔内新增楼层切换后，行会整形师被分配在第二层训练区旁（本地原型）；会员需先到第二层再与他对话，`reshape` 新增 `floor` 门槛（在第二层之前调用返回 `reason:'floor'`），`surgeryView` 新增 `onFloor`/`floor:2`/`currentFloor` 且 `ok` 需在第二层。其余服务规则不变，详见 [tower-floors-v0.108.md](tower-floors-v0.108.md)。
 
 ## 背景与规则
 

@@ -8,6 +8,9 @@
    (threshold: entering a Thieves' Tower; bound to building thieves-tower), an extra town-bound
    「忍者小偷酒吧小队」 in major towns controlled by the 6 recorded controller factions, and
    每日每区域 35% 概率 wilderness 流浪刺客 squads (bindingType wilderness, target = region).
+   v0.108 (floor/furniture binding, additive fields): every tower resident is bound to a floor and
+   a furniture item/spot using the LOCAL PROTOTYPE placement table in KenshiShinobiThieves
+   (TOWER_PLACEMENT); old saves without floor fields are back-filled in place (no new NPCs).
    Source anchors:
    - User worldbook 分类:城镇: broad town definition, building-bound resident squads,
      roaming bar squads bound to the whole town, per-town coverage (not captured yet).
@@ -24,7 +27,7 @@
   else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles, root.KenshiShinobiThieves);
 })(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles, Shinobi) {
   'use strict';
-  var VERSION = 'town-dynamics-0.4';
+  var VERSION = 'town-dynamics-0.5';
   var SCHEMA_VERSION = 2;
   var STATE_KEY = '城镇动态';
   var SPECIAL_BAR_TOWNS = ['枢纽城', '叛军基地', '中继站'];
@@ -453,6 +456,10 @@
     rel['派系'] = spec.faction || (place.faction && place.faction.zh) || '未知';
     rel['类型'] = spec.roleId;
     rel['种族'] = race;
+    if (spec.floor !== undefined && spec.floor !== null) {
+      rel['楼层'] = spec.floorLabel || ('第' + spec.floor + '层');
+      if (spec.furnitureName) rel['家具'] = spec.furnitureName;
+    }
     if (template) rel['NPC原型'] = spec.roleId;
     if (template) rel['物品栏'] = inventoryFromMap(template.inventory || {});
     else {
@@ -466,6 +473,14 @@
       '绑定类型': ctx.binding ? ctx.binding.type : '', '绑定对象': ctx.binding ? ctx.binding.target : '',
       '绑定对象名称': ctx.binding ? ctx.binding.label : ''
     };
+    if (spec.floor !== undefined && spec.floor !== null) {
+      rel['本地生成']['楼层'] = spec.floor;
+      rel['本地生成']['楼层名称'] = spec.floorLabel || ('第' + spec.floor + '层');
+      rel['本地生成']['家具'] = spec.furnitureId || null;
+      rel['本地生成']['家具名称'] = spec.furnitureName || '';
+      rel['本地生成']['站位'] = spec.spot || '';
+      rel['本地生成']['楼层分配'] = '本地原型';
+    }
     ctx.index += 1;
     return rel;
   }
@@ -657,13 +672,81 @@
     if (!squadId) return [];
     var rels = Array.isArray(state['人际关系']) ? state['人际关系'] : [];
     return rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === squadId; }).map(function(r) {
-      var roleId = r['本地生成']['角色'] || roleIdOf(r);
-      return { name: r['姓名'], roleId: roleId, roleLabel: roleLabelOf(roleId), relationType: r['关系类型'] || '', description: r['描述'] || '', position: r['位置'] || '' };
+      var meta = r['本地生成'];
+      var roleId = meta['角色'] || roleIdOf(r);
+      var floor = meta['楼层'] === undefined || meta['楼层'] === null ? null : Number(meta['楼层']);
+      return {
+        name: r['姓名'], roleId: roleId, roleLabel: roleLabelOf(roleId), relationType: r['关系类型'] || '', description: r['描述'] || '', position: r['位置'] || '',
+        floor: Number.isFinite(floor) ? floor : null, floorLabel: meta['楼层名称'] || r['楼层'] || '',
+        furniture: meta['家具'] || null, furnitureName: meta['家具名称'] || r['家具'] || '',
+        spot: meta['站位'] || '', placementLocalPrototype: meta['楼层分配'] === '本地原型'
+      };
     });
+  }
+  // v0.108: floor/furniture binding helpers. Placement comes from KenshiShinobiThieves.TOWER_PLACEMENT
+  // (local prototype rules, explicitly not original data).
+  function towerFloorData(data) { return data && data.TOWER && Array.isArray(data.TOWER.floors) ? data.TOWER.floors : []; }
+  function towerFloorLabel(data, level) {
+    var floors = towerFloorData(data);
+    for (var i = 0; i < floors.length; i++) if (Number(floors[i].level) === Number(level)) return floors[i].label || ('第' + level + '层');
+    return '第' + level + '层';
+  }
+  function towerPlacementFor(data, roleId, ordinal) {
+    var table = data && data.TOWER_PLACEMENT && data.TOWER_PLACEMENT.localPrototype && data.TOWER_PLACEMENT.residents ? data.TOWER_PLACEMENT : null;
+    if (!table) return null;
+    var rule = table.residents[roleId];
+    if (!rule) return null;
+    var pick = Array.isArray(rule) ? rule[Math.max(0, ordinal) % rule.length] : rule;
+    if (!pick) return null;
+    var floor = Number(pick.floor);
+    return {
+      floor: floor, floorLabel: towerFloorLabel(data, floor),
+      furnitureId: pick.furnitureId || null, furnitureName: pick.furnitureName || '',
+      spot: pick.spot || ''
+    };
+  }
+  function applyPlacementToRelation(rel, placement) {
+    if (!rel || !placement || !rel['本地生成'] || typeof rel['本地生成'] !== 'object') return false;
+    var meta = rel['本地生成'], changed = false;
+    if (meta['楼层'] !== placement.floor) { meta['楼层'] = placement.floor; changed = true; }
+    if (meta['楼层名称'] !== placement.floorLabel) { meta['楼层名称'] = placement.floorLabel; changed = true; }
+    if (meta['家具'] === undefined || (meta['家具'] || null) !== (placement.furnitureId || null)) { meta['家具'] = placement.furnitureId || null; changed = true; }
+    if (meta['家具名称'] !== placement.furnitureName) { meta['家具名称'] = placement.furnitureName; changed = true; }
+    if (meta['站位'] !== placement.spot) { meta['站位'] = placement.spot; changed = true; }
+    if (meta['楼层分配'] !== '本地原型') { meta['楼层分配'] = '本地原型'; changed = true; }
+    if (rel['楼层'] !== placement.floorLabel) { rel['楼层'] = placement.floorLabel; changed = true; }
+    if (placement.furnitureName) { if (rel['家具'] !== placement.furnitureName) { rel['家具'] = placement.furnitureName; changed = true; } }
+    else if (rel['家具'] !== undefined) { delete rel['家具']; changed = true; }
+    return changed;
+  }
+  function towerFloorDistribution(state, squadId) {
+    var out = {};
+    (Array.isArray(state['人际关系']) ? state['人际关系'] : []).forEach(function(r) {
+      if (!r || !r['本地生成'] || r['本地生成']['小队'] !== squadId) return;
+      var floor = r['本地生成']['楼层'];
+      if (floor === undefined || floor === null) return;
+      var key = String(floor);
+      if (!out[key]) out[key] = [];
+      out[key].push(r['本地生成']['编号']);
+    });
+    return out;
+  }
+  function backfillTowerFloorPlacement(state, data, squadId) {
+    var ordinals = {}, changed = false;
+    (Array.isArray(state['人际关系']) ? state['人际关系'] : []).forEach(function(r) {
+      if (!r || !r['本地生成'] || r['本地生成']['小队'] !== squadId) return;
+      var meta = r['本地生成'];
+      var roleId = meta['角色'] || roleIdOf(r);
+      var ord = ordinals[roleId] || 0;
+      ordinals[roleId] = ord + 1;
+      var placement = towerPlacementFor(data, roleId, ord);
+      if (placement && applyPlacementToRelation(r, placement)) changed = true;
+    });
+    return changed;
   }
   function towerResidentSpecs(data, rng) {
     var tower = data && data.TOWER && data.TOWER.residents && data.TOWER.residents.tower || [];
-    var specs = [];
+    var specs = [], roleOrdinals = {};
     tower.forEach(function(entry) {
       var roleName = clean(entry && entry.role);
       var roleId = TOWER_ROLE_IDS[roleName];
@@ -674,13 +757,22 @@
       var inventory = roleId === 'surgeon_guild' && data.SURGEON && data.SURGEON.inventory ? inventoryFromMap(data.SURGEON.inventory) : [];
       for (var i = 0; i < n; i++) {
         var text = TOWER_RESIDENT_TEXT[roleName] || {};
-        specs.push({ roleId: roleId, relationType: roleName, leader: !!entry.leader, favor: 0, description: text.description || ('盗贼塔里的' + roleName + '。'), thought: text.thought || '', race: thievesRacePick(rng), inventory: inventory.slice() });
+        var ordinal = roleOrdinals[roleId] || 0;
+        roleOrdinals[roleId] = ordinal + 1;
+        var placement = towerPlacementFor(data, roleId, ordinal);
+        specs.push(Object.assign({
+          roleId: roleId, relationType: roleName, leader: !!entry.leader, favor: 0,
+          description: text.description || ('盗贼塔里的' + roleName + '。'), thought: text.thought || '',
+          race: thievesRacePick(rng), inventory: inventory.slice()
+        }, placement || {}));
       }
     });
     return specs;
   }
   /** (A) Spawn the tower's resident NPCs the first time the player is inside a Thieves' Tower.
-   *  Idempotent; bindingType 'building' / target+建筑 'thieves-tower'. Pure (input is cloned). */
+   *  Idempotent; bindingType 'building' / target+建筑 'thieves-tower'. Pure (input is cloned).
+   *  v0.108: binds each resident to a floor + furniture/spot (local prototype), and back-fills
+   *  old saves that already have tower residents but no floor fields (no new NPCs). */
   function ensureTowerResidents(inputState) {
     var out = clone(inputState || {});
     var place = currentPlace(out);
@@ -704,7 +796,12 @@
       townRec['塔内小队'] = squadId;
       if (!Array.isArray(townRec['常驻小队'])) townRec['常驻小队'] = [];
       if (townRec['常驻小队'].indexOf(squadId) === -1) townRec['常驻小队'].push(squadId);
-      return { ok: true, changed: false, created: false, state: out, squadId: squadId, members: existingNames, towerName: building.name };
+      var existingSquad = dyn['小队'][squadId];
+      var floorChanged = backfillTowerFloorPlacement(out, data, squadId);
+      var dist = towerFloorDistribution(out, squadId);
+      if (JSON.stringify(existingSquad['楼层分布'] || null) !== JSON.stringify(dist)) { existingSquad['楼层分布'] = dist; floorChanged = true; }
+      if (floorChanged) addEvent(dyn, place.name.zh + '：盗贼塔常驻小队已补齐楼层/家具绑定（本地原型，不新增人物）。');
+      return { ok: true, changed: floorChanged, created: false, floorBackfilled: floorChanged, state: out, squadId: squadId, members: towerResidentList(out, place.id), towerName: building.name };
     }
     var rng = rngFor(hash('tower-residents|' + place.id));
     var used = collectUsedNames(out);
@@ -713,12 +810,13 @@
     var ctx = { rng: rng, used: used, cycle: cycle, ordinal: 'static', kind: TOWER_SQUAD_KIND, squadId: squadId, refreshable: false, place: place, index: 0, binding: { type: 'building', target: TOWER_BUILDING_ID, label: towerName } };
     var members = specs.map(function(spec) {
       var rel = appendRelation(out, Object.assign({ faction: THIEVES_FACTION, favor: 0, source: '盗贼塔生成', location: place.name.zh + ' · ' + towerName }, spec), ctx);
-      return { id: rel['本地生成']['编号'], name: rel['姓名'], roleId: spec.roleId, roleLabel: roleLabelOf(spec.roleId), leader: !!spec.leader };
+      return { id: rel['本地生成']['编号'], name: rel['姓名'], roleId: spec.roleId, roleLabel: roleLabelOf(spec.roleId), leader: !!spec.leader, floor: spec.floor === undefined ? null : spec.floor };
     });
     var rec = {
       '编号': squadId, '种类': TOWER_SQUAD_KIND, '名称': place.name.zh + '盗贼塔常驻小队', '城镇': place.id, '城镇名': place.name.zh,
       '派系': THIEVES_FACTION, '成员': members.map(function(m) { return m.id; }), '成员名称': members.map(function(m) { return m.name; }),
-      '资金': 0, '初始资金': 0, '上次购物周期': null, '购物次数': 0, '购物记录': [], '创建周期': cycle
+      '资金': 0, '初始资金': 0, '上次购物周期': null, '购物次数': 0, '购物记录': [], '创建周期': cycle,
+      '楼层分布': towerFloorDistribution(out, squadId)
     };
     applyThievesSquadBinding(rec, 'building', TOWER_BUILDING_ID, towerName, TOWER_BUILDING_ID);
     dyn['小队'][squadId] = rec;

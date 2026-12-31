@@ -2,6 +2,7 @@
 
 > 应用版本：v0.104
 > **v0.106 后续**：本文中“整形外科医生行会的服务标注为未接入”为 v0.104 当时口径；v0.106 已接入行会整形师（Guild Plastic Surgeon）的免费整形、改变性别与改名服务，并录入用户提供的角色资料与专属 `战斗档案` 模板，见 [surgeon-service-v0.106.md](surgeon-service-v0.106.md)。
+> **v0.108 后续**：塔内常驻 NPC 现按用户拍板的本地原型固定分配绑定到楼层/家具与站位（头头/商人第一层桌旁、行会整形师第二层训练区旁、小偷轮换桌凳/床铺/露营床、警卫各层楼梯口），关系写入 `楼层`/`家具` 与 `本地生成.楼层/楼层名称/家具/家具名称/站位/楼层分配`，小队记录写入 `楼层分布`；旧档已有驻塔人物时就地回填（不新增人物）；模块升 `town-dynamics-0.5`，详见 [tower-floors-v0.108.md](tower-floors-v0.108.md)。
 > 关联资料：[shinobi-thieves-data-v0.95.md](shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](thieves-guild-v0.100.md)、[town-binding-v0.102.md](town-binding-v0.102.md)、[town-taxonomy-model-v0.98.md](town-taxonomy-model-v0.98.md)
 
 ## 背景与拍板

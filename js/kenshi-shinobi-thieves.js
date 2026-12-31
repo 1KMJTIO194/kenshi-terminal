@@ -2,7 +2,8 @@
    KenshiShinobiThieves — reference data archive for the Shinobi Thieves / Thieves Guild.
 
    Source: user-provided Shinobi Thieves and Thieves (Thieves Guild) reference text,
-   plus the user-provided Guild Plastic Surgeon data (v0.106).
+   plus the user-provided Guild Plastic Surgeon data (v0.106) and the v0.108 floor/furniture
+   binding data (structured furniture per floor + local-prototype floor placement).
    This module is DATA ONLY. Membership/tower services live in KenshiThievesGuild, tower
    residents/bar squads/wild squads in KenshiTownDynamics, and the surgeon combat profile
    in KenshiCombatNpc. ================================================================================= */
@@ -11,7 +12,7 @@
   else root.KenshiShinobiThieves = factory();
 })(typeof self !== 'undefined' ? self : this, function() {
   'use strict';
-  var VERSION = 'shinobi-thieves-data-0.2';
+  var VERSION = 'shinobi-thieves-data-0.3';
 
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
   function clean(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
@@ -70,12 +71,57 @@
       { list: 'shinobi thief guild special items', chancePercent: 50 }
     ]
   };
+  // v0.108: structured furniture for each reference floor. Counts that the reference states
+  // exactly (1/2/2/3) are kept as reference values; vague reference wording ("几张桌子和凳子",
+  // "许多露营床") is given a LOCAL PROTOTYPE count and flagged with countBasis / countNote.
   var TOWER_FLOORS = [
-    { level: 1, label: '第一层', features: ['几张桌子和凳子'] },
-    { level: 2, label: '第二层', features: ['暗杀人形模型 ×1', '训练模型 ×2', '锁匠训练盒 ×2'] },
-    { level: 3, label: '第三层', features: ['床 ×3'] },
-    { level: 4, label: '顶楼', features: ['许多露营床'] }
+    { level: 1, label: '第一层', features: ['几张桌子和凳子'],
+      furniture: [
+        { id: 'table', name: '桌子', kind: 'table', count: 2, countBasis: 'local-prototype', countNote: '资料只说“几张桌子和凳子”，未给具体数量；本地原型取桌子×2' },
+        { id: 'stool', name: '凳子', kind: 'stool', count: 4, countBasis: 'local-prototype', countNote: '资料只说“几张桌子和凳子”，未给具体数量；本地原型取凳子×4' }
+      ] },
+    { level: 2, label: '第二层', features: ['暗杀人形模型 ×1', '训练模型 ×2', '锁匠训练盒 ×2'],
+      furniture: [
+        { id: 'assassination-dummy', name: '暗杀人形模型', kind: 'training', count: 1, skill: '暗杀', countBasis: 'reference' },
+        { id: 'training-dummy', name: '训练模型', kind: 'training', count: 2, skill: '近战攻击', countBasis: 'reference' },
+        { id: 'lockpick-box', name: '锁匠训练盒', kind: 'training', count: 2, skill: '开锁', countBasis: 'reference' }
+      ] },
+    { level: 3, label: '第三层', features: ['床 ×3'],
+      furniture: [
+        { id: 'bed', name: '床', kind: 'bed', count: 3, countBasis: 'reference' }
+      ] },
+    { level: 4, label: '顶楼', features: ['许多露营床'],
+      furniture: [
+        { id: 'camp-bed', name: '露营床', kind: 'camp-bed', count: 6, countBasis: 'local-prototype', countNote: '资料只说“许多露营床”，未给具体数量；本地原型取露营床×6' }
+      ] }
   ];
+  // v0.108 LOCAL PROTOTYPE placement: the reference lists floors/facilities only. It never says
+  // which floor each tower resident stays on, nor how many people sit at which table/bed.
+  // User confirmed (2026-12-31): local fixed placement by duty + floor switching in the panel.
+  // Everything in TOWER_PLACEMENT is a local rule, NOT original-game data.
+  var TOWER_PLACEMENT = {
+    localPrototype: true,
+    note: '资料只给楼层与设施，未给驻塔NPC的楼层分布；以下按职责固定分配为本地原型。',
+    serviceFloors: { membership: 1, shop: 1, training: 2, bed: 3, campBed: 4, surgery: 2 },
+    stairsSpot: '楼梯口',
+    residents: {
+      thieves_leader: { floor: 1, furnitureId: 'table', furnitureName: '桌子', spot: '桌旁' },
+      shinobi_trader: { floor: 1, furnitureId: 'table', furnitureName: '桌子', spot: '桌旁' },
+      surgeon_guild: { floor: 2, furnitureId: null, furnitureName: '训练区旁', spot: '训练区旁' },
+      thief: [
+        { floor: 1, furnitureId: 'stool', furnitureName: '凳子', spot: '凳子上' },
+        { floor: 1, furnitureId: 'table', furnitureName: '桌子', spot: '桌旁' },
+        { floor: 3, furnitureId: 'bed', furnitureName: '床', spot: '床边' },
+        { floor: 4, furnitureId: 'camp-bed', furnitureName: '露营床', spot: '露营床边' }
+      ],
+      ninja_guard: [
+        { floor: 1, furnitureId: null, furnitureName: '楼梯口', spot: '第一层楼梯口' },
+        { floor: 2, furnitureId: null, furnitureName: '楼梯口', spot: '第二层楼梯口' },
+        { floor: 3, furnitureId: null, furnitureName: '楼梯口', spot: '第三层楼梯口' },
+        { floor: 4, furnitureId: null, furnitureName: '楼梯口', spot: '顶楼楼梯口' }
+      ]
+    }
+  };
   var TOWER = {
     id: 'thieves-tower',
     name: '盗贼塔',
@@ -220,6 +266,7 @@
     RELATIONS: clone(RELATIONS),
     MEMBERSHIP: clone(MEMBERSHIP),
     SURGEON: clone(SURGEON),
+    TOWER_PLACEMENT: clone(TOWER_PLACEMENT),
     isTowerTown: isTowerTown,
     isBarSquadController: isBarSquadController,
     isWildRegion: isWildRegion,

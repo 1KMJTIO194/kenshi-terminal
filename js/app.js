@@ -2790,7 +2790,8 @@ function syncLastAssistantSnapshot(state) {
   }
 
   /** Inner HTML for a Thieves' Guild tower (kind 'thieves-guild'). All rules come from
-   *  KenshiThievesGuild; non-members only see membership info, never active bed/training/shop buttons. */
+   *  KenshiThievesGuild; non-members only see membership info, never active bed/training/shop buttons.
+   *  v0.108: floor navigation; only the current floor's furniture, residents and services are shown. */
   function renderThievesTowerBody(state) {
     var TG = window.KenshiThievesGuild, TM = window.KenshiMedical;
     if (!TG) return '<div class="form-hint">盗贼塔模块尚未加载。</div>';
@@ -2798,64 +2799,108 @@ function syncLastAssistantSnapshot(state) {
     var member = TG.isMember(state);
     var fee = TG.membershipFee();
     if (!member) {
-      html += '<div class="form-hint">忍者小偷 · 盗贼塔：入会费 <b>' + esc(fee) + '</b> 开币，由塔内的小偷头头办理；不歧视种族、性别或技能。未与忍者小偷结盟时不能使用塔内的床与训练设施，也不能获取忍者商人与整形外科医生行会的服务。</div>' +
-        '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'join\')">向小偷头头缴纳 ' + esc(fee) + ' 开币入会</button></div>';
+      html += '<div class="form-hint">忍者小偷 · 盗贼塔：入会费 <b>' + esc(fee) + '</b> 开币，由塔内的小偷头头办理；不歧视种族、性别或技能。未与忍者小偷结盟时不能使用塔内的床与训练设施，也不能获取忍者商人与整形外科医生行会的服务。</div>';
     } else {
       var ms = TG.membershipOf(state) || {};
       html += '<div class="form-hint">你已是忍者小偷会员（入会时间 ' + esc(ms['入会时间'] || '未知') + '，已付 ' + esc(ms['已付'] === undefined ? fee : ms['已付']) + ' 开币）。会员权益：免费使用塔内床铺、暗杀人形模型、训练模型与锁匠训练盒，并可使用忍者商人与整形外科医生行会服务。</div>';
-      var beds = TG.bedOptions();
-      html += '<div class="form-hint">塔内床位（第三层床×3、顶楼露营床；会员免费，不对外出租）：</div><div class="location-npc-actions">' +
-        beds.map(function(b) {
-          return '<button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'sleep\',\'' + escJsStr(b.type) + '\')">在' + esc(b.type) + '上睡1小时（免费×' + esc(b.multiplier) + '）</button>';
-        }).join('') + '</div>';
-      var facilities = TG.trainingOptions();
-      html += '<div class="form-hint">训练设施（第二层；本地简化规则：每次训练1小时并推进游戏时间，资料未提供原版训练速率）：</div><div class="location-npc-actions">' +
-        facilities.map(function(f) {
-          return '<button type="button" class="location-act-btn" title="本地简化训练：' + esc(f.skill) + '，每次' + esc(f.hours) + '小时，事件系数' + esc(f.coefficient) + '" onclick="ST.ui.thievesGuild(\'train\',\'' + escJsStr(f.id) + '\')">' + esc(f.name) + ' ×' + esc(f.count) + ' · 训练' + esc(f.skill) + '（1小时）</button>';
-        }).join('') + '</div>';
-      var shop = TG.shopView(state);
-      if (!shop.ok) {
-        html += '<div class="form-hint">忍者商人：' + esc(shop.message || '货架尚未就绪') + '</div>';
+    }
+    var fv = TG.floorView ? TG.floorView(state) : null;
+    if (!fv || !fv.ok || !fv.current) {
+      html += '<div class="form-hint">盗贼塔楼层：无法解析当前盗贼塔位置。</div>';
+      return html;
+    }
+    var svc = TG.serviceFloors ? TG.serviceFloors() : { membership: 1, shop: 1, training: 2, bed: 3, campBed: 4, surgery: 2 };
+    var cur = fv.current;
+    var firstLevel = fv.floors.length ? fv.floors[0].level : cur.level;
+    var lastLevel = fv.floors.length ? fv.floors[fv.floors.length - 1].level : cur.level;
+    var floorBtns = fv.floors.map(function(f) {
+      return '<button type="button" class="location-act-btn" ' + (f.isCurrent ? 'disabled title="当前楼层"' : 'onclick="ST.ui.thievesGuild(\'floor\',' + esc(f.level) + ')"') + '>' + esc(f.label) + (f.isCurrent ? '（当前）' : '') + '</button>';
+    }).join('');
+    if (cur.level > firstLevel) floorBtns += '<button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'floor\',\'down\')">下楼</button>';
+    if (cur.level < lastLevel) floorBtns += '<button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'floor\',\'up\')">上楼</button>';
+    html += '<div class="form-hint">当前楼层：<b>' + esc(cur.label) + '</b>（进入盗贼塔默认在第一层；上下楼为本地原型，不推进时间）。</div>' +
+      '<div class="location-npc-actions">' + floorBtns + '</div>';
+    var furnText = (cur.furniture || []).map(function(x) {
+      return esc(x.name) + '×' + esc(x.count) + (x.countBasis === 'local-prototype' ? '（本地原型数量）' : '');
+    }).join('、') || '无';
+    html += '<div class="form-hint">' + esc(cur.label) + '设施：' + esc((cur.features || []).join('；') || '无') + '。家具：' + furnText + '。</div>';
+    var floorResidents = (cur.residents || []).concat(cur.unassignedResidents || []);
+    if (floorResidents.length) {
+      html += '<div class="form-hint">本层驻塔人物（本地原型楼层/家具分配）：' + floorResidents.map(function(m) {
+        return esc(m.name) + '（' + esc(m.roleLabel) + (m.spot ? ' · ' + esc(m.spot) : '') + '）';
+      }).join('、') + '。</div>';
+    } else {
+      html += '<div class="form-hint">本层没有驻塔人物。</div>';
+    }
+    var bedsOnFloor = [];
+    (cur.furniture || []).forEach(function(x) {
+      if (x.kind === 'bed' && bedsOnFloor.indexOf('床') === -1) bedsOnFloor.push('床');
+      if (x.kind === 'camp-bed' && bedsOnFloor.indexOf('露营床') === -1) bedsOnFloor.push('露营床');
+    });
+    var hasTraining = (cur.furniture || []).some(function(x) { return x.kind === 'training'; });
+    if (!member) {
+      if (cur.level === svc.membership) {
+        html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'join\')">向小偷头头缴纳 ' + esc(fee) + ' 开币入会</button></div>';
       } else {
-        var pct = Math.round(shop.priceMultiplier * 100);
-        html += '<div class="form-hint">忍者商人（买/卖均为基准价×' + pct + '%，收购赃物与违禁品，每 ' + esc(shop.restockHours) + ' 小时补货）：商人开币 <b>' + esc(shop.cash) + '</b> · 现货 ' + esc(shop.stock.length) + ' 种' + (shop.nextRestock !== null ? ' · 下次补货 ' + esc(TM ? TM.formatTimeMinutes(shop.nextRestock) : shop.nextRestock) : '') + '。</div>';
-        html += '<div class="form-hint">购买现货：</div><div class="location-npc-actions">' + (shop.stock.length ? shop.stock.map(function(row) {
-          var why = row.blockedReason === 'poor' ? '开币不足' : (row.blockedReason === 'full' ? '行囊已满（20种物品）' : '');
-          return '<button type="button" class="location-act-btn" ' + (!row.canBuy ? 'disabled title="' + esc(why) + '"' : '') + ' onclick="ST.ui.thievesGuild(\'buy\',\'' + escJsStr(row.name) + '\')">买入 ' + esc(row.name) + ' · ' + esc(row.price) + ' 开币（库存' + esc(row.qty) + '）</button>';
-        }).join('') : '<span class="form-hint">货架已卖空，等待补货。</span>') + '</div>';
-        var offers = shop.offers.filter(function(o) { return o.unitPrice !== null; });
-        html += '<div class="form-hint">向忍者商人出售（基准价×' + pct + '%）：</div><div class="location-npc-actions">' + (offers.length ? offers.map(function(o) {
-          var tags = (o.stolen ? ' · 赃物×' + o.stolen : '') + (o.contraband ? ' · 违禁品' : '');
-          var why = o.blockedReason === 'merchant-cash' ? '忍者商人开币不足' : '';
-          return '<button type="button" class="location-act-btn" ' + (!o.canSell ? 'disabled title="' + esc(why) + '"' : '') + ' onclick="ST.ui.thievesGuild(\'sell\',\'' + escJsStr(o.name) + '\')">卖出 ' + esc(o.name) + ' · ' + esc(o.unitPrice) + ' 开币（持有' + esc(o.qty) + tags + '）</button>';
-        }).join('') : '<span class="form-hint">行囊里没有可出售的物品。</span>') + '</div>';
-        if (shop.restockDue) {
-          html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'restock\')">忍者商人补货（已到补货时间）</button></div>';
+        html += '<div class="form-hint">入会由第一层入口的小偷头头办理；请先回到第一层。</div>';
+      }
+      if (cur.level === svc.surgery) {
+        var svNon = TG.surgeryView ? TG.surgeryView(state) : null;
+        if (svNon && svNon.surgeon) html += '<div class="form-hint">行会整形师：' + esc(svNon.surgeon.name) + ' 在' + esc(cur.label) + '训练区旁；未与忍者小偷结盟时不能获取服务。</div>';
+      }
+    } else {
+      if (cur.level === svc.shop) {
+        var shop = TG.shopView(state);
+        if (!shop.ok) {
+          html += '<div class="form-hint">忍者商人：' + esc(shop.message || '货架尚未就绪') + '</div>';
+        } else {
+          var pct = Math.round(shop.priceMultiplier * 100);
+          html += '<div class="form-hint">忍者商人（买/卖均为基准价×' + pct + '%，收购赃物与违禁品，每 ' + esc(shop.restockHours) + ' 小时补货）：商人开币 <b>' + esc(shop.cash) + '</b> · 现货 ' + esc(shop.stock.length) + ' 种' + (shop.nextRestock !== null ? ' · 下次补货 ' + esc(TM ? TM.formatTimeMinutes(shop.nextRestock) : shop.nextRestock) : '') + '。</div>';
+          html += '<div class="form-hint">购买现货：</div><div class="location-npc-actions">' + (shop.stock.length ? shop.stock.map(function(row) {
+            var why = row.blockedReason === 'poor' ? '开币不足' : (row.blockedReason === 'full' ? '行囊已满（20种物品）' : '');
+            return '<button type="button" class="location-act-btn" ' + (!row.canBuy ? 'disabled title="' + esc(why) + '"' : '') + ' onclick="ST.ui.thievesGuild(\'buy\',\'' + escJsStr(row.name) + '\')">买入 ' + esc(row.name) + ' · ' + esc(row.price) + ' 开币（库存' + esc(row.qty) + '）</button>';
+          }).join('') : '<span class="form-hint">货架已卖空，等待补货。</span>') + '</div>';
+          var offers = shop.offers.filter(function(o) { return o.unitPrice !== null; });
+          html += '<div class="form-hint">向忍者商人出售（基准价×' + pct + '%）：</div><div class="location-npc-actions">' + (offers.length ? offers.map(function(o) {
+            var tags = (o.stolen ? ' · 赃物×' + o.stolen : '') + (o.contraband ? ' · 违禁品' : '');
+            var why = o.blockedReason === 'merchant-cash' ? '忍者商人开币不足' : '';
+            return '<button type="button" class="location-act-btn" ' + (!o.canSell ? 'disabled title="' + esc(why) + '"' : '') + ' onclick="ST.ui.thievesGuild(\'sell\',\'' + escJsStr(o.name) + '\')">卖出 ' + esc(o.name) + ' · ' + esc(o.unitPrice) + ' 开币（持有' + esc(o.qty) + tags + '）</button>';
+          }).join('') : '<span class="form-hint">行囊里没有可出售的物品。</span>') + '</div>';
+          if (shop.restockDue) {
+            html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'restock\')">忍者商人补货（已到补货时间）</button></div>';
+          }
         }
       }
-      var sv = TG.surgeryView ? TG.surgeryView(state) : null;
-      if (sv && sv.surgeon && sv.allied) {
-        html += '<div class="form-hint">与' + esc(sv.surgeon.name) + '（行会整形师）对话：免费整形、改变性别与改名（改造范围：外貌与性别，另可改名；不改变种族、年龄与属性；本地原型不推进时间）。当前：姓名 ' + esc(sv.current.name || '未知') + ' · 性别 ' + esc(sv.current.gender || '未知') + ' · 外貌 ' + esc(sv.current.looks || '未填写') + '。</div>' +
-          '<div class="location-npc-actions">' +
-            '<label class="form-hint">新姓名 <input id="towerSurgeryName" class="form-input" type="text" maxlength="' + esc(TG.NAME_MAX || 24) + '" value="' + esc(sv.current.name) + '" style="width:140px;"></label>' +
-            '<label class="form-hint">性别 <select id="towerSurgeryGender" class="form-select" style="width:auto;"><option value="男"' + (sv.current.gender === '女' ? '' : ' selected') + '>男</option><option value="女"' + (sv.current.gender === '女' ? ' selected' : '') + '>女</option></select></label>' +
-            '<label class="form-hint">外貌 <input id="towerSurgeryLooks" class="form-input" type="text" maxlength="' + esc(TG.APPEARANCE_MAX || 200) + '" value="' + esc(sv.current.looks) + '" placeholder="例如：浅褐短发，左脸有一道旧疤" style="width:260px;"></label>' +
-            '<button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'reshape\')">请行会整形师免费整形/改名</button>' +
-          '</div>';
-      } else if (sv && sv.surgeon) {
-        html += '<div class="form-hint">整形外科医生行会：' + esc(sv.surgeon.name) + ' 在塔内；未与忍者小偷结盟时不能获取服务。</div>';
-      } else {
-        html += '<div class="form-hint">整形外科医生行会：塔内人物尚未生成；进入盗贼塔时由本地程序生成。</div>';
+      if (hasTraining) {
+        var facilities = TG.trainingOptions();
+        html += '<div class="form-hint">训练设施（' + esc(cur.label) + '；本地简化规则：每次训练1小时并推进游戏时间，资料未提供原版训练速率）：</div><div class="location-npc-actions">' +
+          facilities.map(function(f) {
+            return '<button type="button" class="location-act-btn" title="本地简化训练：' + esc(f.skill) + '，每次' + esc(f.hours) + '小时，事件系数' + esc(f.coefficient) + '" onclick="ST.ui.thievesGuild(\'train\',\'' + escJsStr(f.id) + '\')">' + esc(f.name) + ' ×' + esc(f.count) + ' · 训练' + esc(f.skill) + '（1小时）</button>';
+          }).join('') + '</div>';
+      }
+      if (bedsOnFloor.length) {
+        var beds = TG.bedOptions().filter(function(b) { return bedsOnFloor.indexOf(b.type) !== -1; });
+        html += '<div class="form-hint">塔内床位（' + esc(cur.label) + '；会员免费，不对外出租）：</div><div class="location-npc-actions">' +
+          beds.map(function(b) {
+            return '<button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'sleep\',\'' + escJsStr(b.type) + '\')">在' + esc(b.type) + '上睡1小时（免费×' + esc(b.multiplier) + '）</button>';
+          }).join('') + '</div>';
+      }
+      if (cur.level === svc.surgery) {
+        var sv = TG.surgeryView ? TG.surgeryView(state) : null;
+        if (sv && sv.surgeon && sv.allied) {
+          html += '<div class="form-hint">与' + esc(sv.surgeon.name) + '（行会整形师）对话：免费整形、改变性别与改名（改造范围：外貌与性别，另可改名；不改变种族、年龄与属性；本地原型不推进时间）。当前：姓名 ' + esc(sv.current.name || '未知') + ' · 性别 ' + esc(sv.current.gender || '未知') + ' · 外貌 ' + esc(sv.current.looks || '未填写') + '。</div>' +
+            '<div class="location-npc-actions">' +
+              '<label class="form-hint">新姓名 <input id="towerSurgeryName" class="form-input" type="text" maxlength="' + esc(TG.NAME_MAX || 24) + '" value="' + esc(sv.current.name) + '" style="width:140px;"></label>' +
+              '<label class="form-hint">性别 <select id="towerSurgeryGender" class="form-select" style="width:auto;"><option value="男"' + (sv.current.gender === '女' ? '' : ' selected') + '>男</option><option value="女"' + (sv.current.gender === '女' ? ' selected' : '') + '>女</option></select></label>' +
+              '<label class="form-hint">外貌 <input id="towerSurgeryLooks" class="form-input" type="text" maxlength="' + esc(TG.APPEARANCE_MAX || 200) + '" value="' + esc(sv.current.looks) + '" placeholder="例如：浅褐短发，左脸有一道旧疤" style="width:260px;"></label>' +
+              '<button type="button" class="location-act-btn" onclick="ST.ui.thievesGuild(\'reshape\')">请行会整形师免费整形/改名</button>' +
+            '</div>';
+        } else {
+          html += '<div class="form-hint">整形外科医生行会：塔内人物尚未生成；进入盗贼塔时由本地程序生成。</div>';
+        }
       }
     }
-    var TD = window.KenshiTownDynamics;
-    var residents = TD && TD.towerResidents ? TD.towerResidents(state) : null;
-    if (residents && residents.ok && residents.members.length) {
-      html += '<div class="form-hint">塔内常驻 NPC（进入盗贼塔时生成到人际关系，绑定建筑：' + esc(residents.towerName || '盗贼塔') + '，不随机刷新）：' + residents.members.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') + '。</div>';
-    } else {
-      html += '<div class="form-hint">塔内常驻 NPC（小偷头头、小偷、忍者警卫、忍者商人、整形外科医生行会）尚未生成；进入盗贼塔时由本地程序生成。</div>';
-    }
-    html += '<div class="form-hint">盗贼塔资料：第一层桌凳；第二层暗杀人形模型×1、训练模型×2、锁匠训练盒×2；第三层床×3；顶楼许多露营床。忍者商人的交易仍只走本面板的 50% 商店（塔内人物不走通用商人档案）；会员可在塔内与行会整形师（Guild Plastic Surgeon）对话，免费整形、改性别与改名（改造范围：外貌与性别，另可改名；本地原型不推进时间），不改种族、年龄与属性。</div>';
+    html += '<div class="form-hint">盗贼塔楼层资料：第一层桌凳（桌子×2、凳子×4，数量为本地原型）；第二层暗杀人形模型×1、训练模型×2、锁匠训练盒×2；第三层床×3；顶楼露营床×6（“许多露营床”的本地原型数量）。服务楼层（本地原型）：入会与忍者商人商店在第一层；训练设施与行会整形师在第二层；床在第三层；露营床在顶楼；不在对应楼层无法使用该层设施。驻塔人物楼层/家具分配为本地原型：小偷头头与忍者商人→第一层桌旁，行会整形师→第二层训练区旁，小偷→桌凳/床铺，忍者警卫→各层楼梯口。忍者商人的交易仍只走本面板的 50% 商店（塔内人物不走通用商人档案）；会员可在第二层与行会整形师（Guild Plastic Surgeon）对话，免费整形、改性别与改名（改造范围：外貌与性别，另可改名；本地原型不推进时间），不改种族、年龄与属性。</div>';
     return html;
   }
 
@@ -5254,6 +5299,7 @@ function syncLastAssistantSnapshot(state) {
       if (entered && entered.kind === 'thieves-guild') {
         var towerSync = window.KenshiThievesGuild.syncTower(r.state); if (towerSync && towerSync.state) r.state = towerSync.state;
         if (window.KenshiTownDynamics && window.KenshiTownDynamics.ensureTowerResidents) { var towerRes = window.KenshiTownDynamics.ensureTowerResidents(r.state); if (towerRes && towerRes.ok && towerRes.state) r.state = towerRes.state; }
+        if (window.KenshiThievesGuild.resetFloor) { var towerFloor = window.KenshiThievesGuild.resetFloor(r.state); if (towerFloor && towerFloor.state) r.state = towerFloor.state; }
       }
     }
     if(r.state)varMgr.setState(r.state); if(r.ok)recordLocalReceipt('建筑.'+kind,r.message,{kind:kind,arg:arg||null}); if((kind==='sleep'||kind==='shackSleep')&&r.ok)renderAll(); renderLocation(); if(window.showToast)showToast(r.message,r.ok?'ok':'err');
@@ -5264,6 +5310,7 @@ function syncLastAssistantSnapshot(state) {
     var TG = window.KenshiThievesGuild; if (!TG) { showToast('盗贼塔模块未加载', 'err'); return; }
     var s = varMgr.getState(), r;
     if (action === 'join') r = TG.join(s);
+    else if (action === 'floor') r = TG.goFloor(s, arg);
     else if (action === 'sleep') r = TG.sleepInTower(s, arg);
     else if (action === 'train') r = TG.trainFacility(s, arg);
     else if (action === 'buy') r = TG.buyItem(s, arg, 1);

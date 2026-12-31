@@ -80,31 +80,39 @@ let notInTower = TG.sleepInTower(baseState({ building: null, cats: 5000 }), '床
 assert.strictEqual(notInTower.ok, false); assert.strictEqual(notInTower.reason, 'not-tower');
 
 const member = joined.state;
-const sleepBed = TG.sleepInTower(member, '床');
+assert.strictEqual(TG.currentFloor(member), 1, 'a joined tower state without a stored floor defaults to floor 1');
+assert.strictEqual(TG.sleepInTower(member, '床').reason, 'floor', 'beds are on the third floor (v0.108 floor binding)');
+const memberAtBeds = TG.goFloor(member, 3).state;
+const sleepBed = TG.sleepInTower(memberAtBeds, '床');
 assert.strictEqual(sleepBed.ok, true, sleepBed.message);
 assert.strictEqual(sleepBed.state['角色信息']['时间'], '2026年12月28日 14:00');
 assert.strictEqual(sleepBed.state['生命状态']['开币'], 5000, 'tower bed is free for members');
 assert.strictEqual(sleepBed.state['身体部位状态']['左臂'].value, 56, 'bed x8 heals 6 treated cut HP per hour');
 assert.ok(sleepBed.message.includes('免费') && sleepBed.message.includes('×8'));
-const sleepCamp = TG.sleepInTower(member, '露营床');
+const memberAtTop = TG.goFloor(member, 4).state;
+assert.strictEqual(TG.sleepInTower(memberAtBeds, '露营床').reason, 'floor', 'camp beds are on the top floor');
+const sleepCamp = TG.sleepInTower(memberAtTop, '露营床');
 assert.strictEqual(sleepCamp.ok, true, sleepCamp.message);
 assert.strictEqual(sleepCamp.state['角色信息']['时间'], '2026年12月28日 14:00');
 assert.strictEqual(sleepCamp.state['身体部位状态']['左臂'].value, 53, 'camp bed x4 heals 3 treated cut HP per hour');
-assert.strictEqual(TG.sleepInTower(member, '骨人修理床').reason, 'bed-type');
+assert.strictEqual(TG.sleepInTower(memberAtTop, '骨人修理床').reason, 'bed-type');
 let skel = baseState({ race: '骨人', cats: 15000, location: '大沙漠 - 恒城' });
 let skelJoin = TG.join(skel); assert.strictEqual(skelJoin.ok, true, skelJoin.message);
 assert.strictEqual(skelJoin.state['生命状态']['开币'], 5000);
-let skelBed = TG.sleepInTower(skelJoin.state, '床');
+let skelAtBeds = TG.goFloor(skelJoin.state, 3).state;
+let skelBed = TG.sleepInTower(skelAtBeds, '床');
 assert.strictEqual(skelBed.ok, false); assert.strictEqual(skelBed.reason, 'skeleton-bed');
 
 // 4. Training facilities: member-only, 1h local prototype, correct skill via v3 event XP, no side effects.
 let nonMemberTrain = TG.trainFacility(baseState({ building: '盗贼塔' }), 'assassination-dummy');
 assert.strictEqual(nonMemberTrain.ok, false); assert.strictEqual(nonMemberTrain.reason, 'not-member');
 assert.strictEqual(TG.trainFacility(member, 'no-such-dummy').reason, 'facility');
+assert.strictEqual(TG.trainFacility(member, 'assassination-dummy').reason, 'floor', 'training facilities are on the second floor');
 const trainState = baseState({ cats: 5000 });
 trainState['任务与声望']['帮派会员'] = { '忍者小偷': { '加入': true, '入会时间': '2026年12月28日 13:00', '已付': 10000 } };
+const trainFloorState = TG.goFloor(trainState, 2).state;
 const beforeTrain = clone(trainState);
-const trained = TG.trainFacility(trainState, 'assassination-dummy');
+const trained = TG.trainFacility(trainFloorState, 'assassination-dummy');
 assert.strictEqual(trained.ok, true, trained.message);
 assert.deepStrictEqual(trainState, beforeTrain, 'training does not mutate its input');
 assert.strictEqual(trained.state['角色信息']['时间'], '2026年12月28日 14:00');
@@ -118,10 +126,10 @@ assert.strictEqual(melee.xp, 0, 'training only raises its mapped skill');
 assert.strictEqual(lockpick.xp, 0);
 assert.strictEqual(trained.awards[0].skill, '暗杀');
 assert.ok(trained.message.includes('本地简化训练规则') && trained.message.includes('暗杀'));
-const trainByMelee = TG.trainFacility(trainState, '训练模型');
+const trainByMelee = TG.trainFacility(trainFloorState, '训练模型');
 assert.strictEqual(trainByMelee.ok, true);
 assert.strictEqual(trainByMelee.awards[0].skill, '近战攻击');
-const trainByLock = TG.trainFacility(trainState, 'lockpick-box');
+const trainByLock = TG.trainFacility(trainFloorState, 'lockpick-box');
 assert.strictEqual(trainByLock.ok, true);
 assert.strictEqual(trainByLock.awards[0].skill, '开锁');
 
