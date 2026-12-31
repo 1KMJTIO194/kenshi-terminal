@@ -68,9 +68,9 @@
   // The Hub entry below is the existing Hub-only behaviour migrated into data.
   var TOWNS = {
     '枢纽城': {
-      buildings: ['bar', 'thieves-tower', 'small-residence', 'small-shack'],
+      buildings: ['bar', 'thieves-tower', 'small-shack'],
       services: { bar: { ownerFaction: '忍者商人' } },
-      notes: '枢纽城专属资料：小棚屋仅本地开放；酒吧由忍者商人经营。'
+      notes: '枢纽城专属资料：开放小棚屋、不开放小型住宅；酒吧由忍者商人经营。'
     }
   };
 

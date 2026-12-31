@@ -20,8 +20,10 @@ let ctx = TP.resolve(base('边境之地 - 枢纽城'));
 assert.strictEqual(ctx.place.name.zh, '枢纽城');
 assert.strictEqual(ctx.townName, '枢纽城');
 assert.strictEqual(ctx.factionName, '圣国逃犯');
-assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧', '盗贼塔', '小型住宅', '小棚屋']);
-assert.deepStrictEqual(ctx.buildings.map(b => b.kind), ['bar', 'generic', 'generic', 'shack']);
+assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧', '盗贼塔', '小棚屋']);
+assert.deepStrictEqual(ctx.buildings.map(b => b.kind), ['bar', 'generic', 'shack']);
+assert.ok(!ctx.buildings.some(b => b.id === 'small-residence'), 'Hub no longer offers the generic small residence');
+assert.strictEqual(H.enter(base('边境之地 - 枢纽城'), '小型住宅').reason, 'location', 'Hub service refuses the removed small residence as a known building unavailable here');
 assert.strictEqual(ctx.townConfigured, true);
 assert.strictEqual(ctx.factionConfigured, false);
 assert.strictEqual(ctx.barOwnerFaction, '忍者商人');
@@ -29,6 +31,7 @@ assert.strictEqual(ctx.profile.services.bar.ownerFaction, '忍者商人');
 assert.deepStrictEqual(ctx.profile.services.bar.freeBedAlliance, { faction: '忍者商人', reputation: 75 });
 assert.deepStrictEqual(ctx.profile.services.bar.beds.map(b => b.type), ['露营床', '床', '骨人修理床']);
 assert.deepStrictEqual(ctx.layers.map(l => l.type), ['default', 'town', 'bar-owner-faction']);
+assert.ok(ctx.profile.notes.includes('不开放小型住宅'), 'Hub notes describe the removal');
 
 // 2. Every other mapped place uses the shared defaults until a faction/town profile is added.
 ctx = TP.resolve(base('赫夫特城'));

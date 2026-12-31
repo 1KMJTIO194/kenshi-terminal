@@ -7,6 +7,8 @@ function base(race) {
 }
 const before = clone(base());
 assert.ok(H.availableBuildings(base()).includes('小棚屋'), 'Hub offers the small shack');
+assert.ok(!H.availableBuildings(base()).includes('小型住宅'), 'Hub no longer offers the generic small residence');
+assert.strictEqual(H.enter(base(), '小型住宅').reason, 'location');
 let other = base(); other['角色信息']['位置'] = '赫夫特城';
 assert.ok(!H.availableBuildings(other).includes('小棚屋'), 'small shack is Hub-only');
 assert.strictEqual(H.enter(other, '小棚屋').ok, false);

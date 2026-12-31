@@ -35,6 +35,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   let text = d.getElementById('locationContent').textContent.replace(/\s+/g, ' ');
   assert.ok(text.includes('进入小棚屋') && text.includes('进入酒吧'), 'Hub building list includes the small shack: ' + text.slice(0, 500));
   assert.ok(buildingPanelText().includes('枢纽城 · 圣国逃犯'), 'Hub building panel shows its own town and controlling faction');
+  assert.ok(buildingPanelText().includes('进入小棚屋') && !buildingPanelText().includes('进入小型住宅'), 'Hub panel keeps the small shack and removes the small residence');
   w.ST.ui.hubService('enter', '小棚屋');
   text = d.getElementById('locationContent').textContent.replace(/\s+/g, ' ');
   assert.ok(text.includes('小棚屋里的普通床可免费使用') && text.includes('睡棚屋床1小时（免费×8）'), 'shack panel offers the free x8 bed');
