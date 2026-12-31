@@ -1352,8 +1352,8 @@
   }
   /** Stable two-decimal display for wound values. */
   function round2Text(value) { return (Math.round((Number(value) || 0) * 100) / 100).toFixed(2); }
-  /** Text-only wound ledger. Untreated cut is red text and treated cut is yellow text;
-   *  the health bar itself stays a single fixed green/blue current-health fill. */
+  /** Text wound ledger. Untreated cut is red text and treated cut is yellow text;
+   *  the numeric ledger stays available alongside the segments drawn inside the health bar. */
   function woundLedgerHtml(wounds, compact) {
     var w = wounds || {};
     var cut = Math.max(0, Number(w.cut) || 0);
@@ -1371,6 +1371,24 @@
     if (splint > 0 || !compact) parts.push('夹板 ' + round2Text(splint));
     if (untyped > 0) parts.push('旧伤未分类 ' + round2Text(untyped));
     return parts.join(' · ');
+  }
+  /** Colored cut-damage segments inside the same health track: treated yellow, untreated red.
+   *  Segments begin at current health and never extend beyond the track; the current-health
+   *  fill itself keeps the fixed green/blue race colour. */
+  function cutDamageBarHtml(cur, max, wounds) {
+    var m = Number(max); if (!(m > 0)) return '';
+    var c = Number(cur); if (!Number.isFinite(c)) c = m;
+    var w = wounds || {};
+    var cut = Math.max(0, Number(w.cut) || 0);
+    var treated = Math.min(cut, Math.max(0, Number(w.treated) || 0));
+    var untreated = Math.max(0, cut - treated);
+    var start = Math.max(0, Math.min(100, c / m * 100)), room = 100 - start;
+    var treatedPct = Math.min(room, treated / m * 100);
+    var untreatedPct = Math.min(Math.max(0, room - treatedPct), untreated / m * 100);
+    var html = '';
+    if (treatedPct > 0.0001) html += '<div class="cut-seg cut-treated" title="已包扎切割伤 ' + esc(treated.toFixed(2)) + '（黄色段，随时间恢复）" style="left:' + start.toFixed(2) + '%;width:' + treatedPct.toFixed(2) + '%;"></div>';
+    if (untreatedPct > 0.0001) html += '<div class="cut-seg cut-untreated" title="未包扎切割伤 ' + esc(untreated.toFixed(2)) + '（红色段，流血并可能恶化）" style="left:' + (start + treatedPct).toFixed(2) + '%;width:' + untreatedPct.toFixed(2) + '%;"></div>';
+    return html;
   }
   function isStateLimbDisabled(state, slot) {
     var raw = state && state['身体部位状态'] && state['身体部位状态'][slot];
@@ -2080,15 +2098,16 @@ function syncLastAssistantSnapshot(state) {
         else if (d.max - healthWithTreated > 20) { woundSymbol = '<'; woundTitle = '缺失超过20点（已包扎量按已恢复计算）：伤口可能缓慢恶化，已包扎时恢复较慢。'; }
       }
       var woundWarnHtml = woundSymbol ? ' <span class="limb-warn limb-warn-' + woundTone + '" title="' + esc(woundTitle) + '">' + esc(woundSymbol) + '</span>' : '';
-      var barTitle = '当前生命 ' + d.cur + ' / ' + d.max + '；未包扎切割伤 ' + untreatedCut + '；已包扎切割伤 ' + treatedCut + '；晕眩 ' + stunValue + (woundSymbol ? '；伤口符号 ' + woundSymbol : '；无伤口符号');
+      var barTitle = '当前生命 ' + d.cur + ' / ' + d.max + '（固定绿/蓝填充）；未包扎切割伤 ' + untreatedCut + '（红色段）；已包扎切割伤 ' + treatedCut + '（黄色段）；晕眩 ' + stunValue + (woundSymbol ? '；伤口符号 ' + woundSymbol : '；无伤口符号');
       var woundText = woundLedgerHtml(wd);
+      var cutBarHtml = cutDamageBarHtml(d.cur, d.max, wd);
       var woundLine = woundText
         ? '<div class="limb-wounds" title="已保存切割伤/钝击伤/已包扎量/晕眩/夹板。每次点击=医疗治疗1秒+游戏时间前进1分钟（现实1秒≈游戏1分钟）：按战地医生速度与急救包品质上限、自疗×0.8结算，并消耗对应急救包耐久；随后按1分钟结算自然恢复、伤口恶化/自愈、流血与晕眩消退；高韧性可触发负恶化自愈。当前包扎速度为本地简化模型，不是原版逐秒精度">' + woundText + bandageBtn + '</div>' : '';
       return (
         '<div class="limb-box ' + l.cls + '">' +
           '<div class="limb-name">' + l.k + woundWarnHtml + '</div>' +
           '<div class="limb-track" title="' + esc(barTitle) + '">' +
-            '<div class="limb-fill' + (isSkeleton ? ' mechanical-race' : '') + '" style="width:' + d.pct + '%;"></div>' +
+            '<div class="limb-fill' + (isSkeleton ? ' mechanical-race' : '') + '" style="width:' + d.pct + '%;"></div>' + cutBarHtml +
             '<div class="limb-val">' + Math.floor(d.cur) + ' / ' + Math.floor(d.max) + '</div>' +
           '</div>' +
           '<div class="limb-status" style="color:' + col + ';">' + esc(d.status) + '</div>' +
@@ -2147,7 +2166,7 @@ function syncLastAssistantSnapshot(state) {
           '<div class="panel-card">' +
             '<div class="panel-title"><span>七部位损伤监控</span></div>' +
             '<div class="limb-grid">' + limbHtml + '</div>' +
-            '<div class="limb-legend"><span><i class="swatch swatch-health"></i>当前生命（有机角色绿色；机械族/骨人蓝色）</span><span><i class="swatch swatch-untreated-cut"></i>未包扎切割伤（红字）</span><span><i class="swatch swatch-treated-cut"></i>已包扎切割伤（黄字）</span><span><i class="swatch swatch-other"></i>其他损伤 / 空血</span><span class="limb-legend-note">各部位伤口数值见下方文字行；符号：&lt; 缺失超过20点；&lt;&lt; 生命＋已包扎量低于0；&lt;&lt;!! 重要部位低于击倒点；!!! 部位毁坏。机械肢体不显示伤口符号，仍需骨人修理包/修理床维修。</span></div>' +
+            '<div class="limb-legend"><span><i class="swatch swatch-health"></i>当前生命（有机角色绿色；机械族/骨人蓝色）</span><span><i class="swatch swatch-untreated-cut"></i>未包扎切割伤（红）</span><span><i class="swatch swatch-treated-cut"></i>已包扎切割伤（黄）</span><span><i class="swatch swatch-other"></i>其他损伤 / 空血</span><span class="limb-legend-note">血条内红色段为未包扎切割伤、黄色段为已包扎切割伤，当前生命填充固定为绿色/蓝色；各部位伤口数值见下方文字行。符号：&lt; 缺失超过20点；&lt;&lt; 生命＋已包扎量低于0；&lt;&lt;!! 重要部位低于击倒点；!!! 部位毁坏。机械肢体不显示伤口符号，仍需骨人修理包/修理床维修。</span></div>' +
           '</div>' +
           '<div class="panel-card">' +
             '<div class="panel-title"><span>武器槽位</span><span class="mono" style="font-size:0.68rem;color:var(--text-dim);">可直接卸下</span></div>' +
@@ -3192,8 +3211,9 @@ function syncLastAssistantSnapshot(state) {
       var pct = limb.max > 0 ? Math.max(0, Math.min(100, limb.value / limb.max * 100)) : 0;
       var tone = C.isPartDisabled(unit, part) ? 'broken' : (pct >= 75 ? 'normal' : (pct >= 25 ? 'hurt' : 'critical'));
       var woundText = woundLedgerHtml(limb.wounds, true);
+      var cutBarHtml = cutDamageBarHtml(limb.value, limb.max, limb.wounds);
       var woundHtml = woundText ? '<div class="bl-wounds" title="伤口数值：未包扎切割伤为红字、已包扎切割伤为黄字；钝伤、晕眩、夹板与旧伤仅在有数值时显示">' + woundText + '</div>' : '';
-      return '<div class="battle-limb ' + tone + (isSkeletonUnit ? ' mechanical-race' : '') + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track" title="当前生命 ' + esc(limb.value) + ' / ' + esc(limb.max) + '"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div></div>' + woundHtml + '<span class="bl-state">' + esc(limb.status) + '</span></div>';
+      return '<div class="battle-limb ' + tone + (isSkeletonUnit ? ' mechanical-race' : '') + '"><span class="bl-name">' + esc(unitPartLabel(part)) + '</span><span class="bl-value">' + Math.round(limb.value) + ' / ' + Math.round(limb.max) + '</span><div class="bl-track" title="当前生命 ' + esc(limb.value) + ' / ' + esc(limb.max) + '；红色段为未包扎切割伤，黄色段为已包扎切割伤"><div class="bl-fill" style="width:' + pct.toFixed(1) + '%;"></div>' + cutBarHtml + '</div>' + woundHtml + '<span class="bl-state">' + esc(limb.status) + '</span></div>';
     }).join('');
     var collapseLine = C.vitalCollapseThreshold(unit.attributes['韧性']);
     var collapseHtml = '<div class="battle-collapse-line">头部 / 躯干 / 腹部昏迷线 <b>' + esc(Math.round(collapseLine * 100) / 100) + '</b>（按韧性 ' + esc(unit.attributes['韧性']) + '）· 任一处 ≤ 昏迷线才昏迷；&lt; −max 当场死亡。四肢负值未低于 −max 不会昏迷。</div>';

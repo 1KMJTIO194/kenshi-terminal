@@ -378,6 +378,10 @@ body {
 .limb-track { height: 16px; background: #0e0c0b; border: 1px solid #3a322c; position: relative; overflow: hidden; }
 .limb-fill { height: 100%; background: var(--green); transition: width 0.2s ease; }
 .limb-fill.mechanical-race { background: var(--blue); }
+.cut-seg { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.cut-seg.cut-treated { background: var(--yellow); }
+.cut-seg.cut-untreated { background: var(--red); }
+.cut-seg.cut-treated + .cut-seg.cut-untreated { box-shadow: inset 1px 0 0 rgba(255,255,255,.4); }
 .limb-warn { margin-left: 4px; font-family: var(--mono); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; cursor: help; }
 .limb-warn-warn { color: var(--yellow); }
 .limb-warn-danger, .limb-warn-critical { color: var(--red); }

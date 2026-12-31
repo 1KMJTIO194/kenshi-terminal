@@ -41,9 +41,15 @@ const clone = x => JSON.parse(JSON.stringify(x));
   const boxes = [...d.querySelectorAll('#statusContent .limb-box')];
   assert.strictEqual(boxes.length, 7, 'seven status limb bars');
   const box = name => boxes.find(b => b.querySelector('.limb-name').textContent.includes(name));
+  const statusSeg = (b, cls) => b.querySelector('.limb-track .cut-seg.' + cls);
   const leftArm = box('左臂');
-  assert.strictEqual(leftArm.querySelector('.cut-seg'), null, 'cut segments are no longer drawn inside the status health bar');
-  assert.strictEqual(leftArm.querySelectorAll('.limb-track > *').length, 2, 'the health bar contains only the current-health fill and value overlay');
+  assert.ok(statusSeg(leftArm, 'cut-treated') && statusSeg(leftArm, 'cut-untreated'), 'status health bar shows treated yellow and untreated red cut segments');
+  assert.strictEqual(parseFloat(statusSeg(leftArm, 'cut-treated').style.left), 60);
+  assert.strictEqual(parseFloat(statusSeg(leftArm, 'cut-treated').style.width), 20);
+  assert.strictEqual(parseFloat(statusSeg(leftArm, 'cut-untreated').style.left), 80);
+  assert.strictEqual(parseFloat(statusSeg(leftArm, 'cut-untreated').style.width), 20);
+  assert.ok(statusSeg(leftArm, 'cut-untreated').getAttribute('title').includes('未包扎切割伤 20.00'));
+  assert.strictEqual(leftArm.querySelectorAll('.limb-track > *').length, 4, 'the health bar contains fixed health fill, two cut segments and the value overlay');
   assert.strictEqual(parseFloat(leftArm.querySelector('.limb-fill').style.width), 60);
   assert.ok(!leftArm.querySelector('.limb-fill').classList.contains('mechanical-race'), 'organic health bars use the fixed green fill');
   const leftWounds = leftArm.querySelector('.limb-wounds');
@@ -52,7 +58,9 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(leftWounds.querySelector('.wound-treated').textContent.includes('已包扎 20.00'), 'treated cut amount is yellow text');
   assert.ok(!d.querySelector('#statusContent .bar-fill.hp').classList.contains('mechanical-race'), 'organic overall health bar stays green');
   const rightArm = box('右臂');
-  assert.strictEqual(rightArm.querySelector('.cut-seg'), null);
+  assert.strictEqual(rightArm.querySelector('.cut-treated'), null, 'untreated-only cut has no yellow segment');
+  assert.strictEqual(parseFloat(statusSeg(rightArm, 'cut-untreated').style.left), 70);
+  assert.strictEqual(parseFloat(statusSeg(rightArm, 'cut-untreated').style.width), 30);
   assert.strictEqual(parseFloat(rightArm.querySelector('.limb-fill').style.width), 70);
   assert.ok(rightArm.querySelector('.limb-wounds').textContent.includes('切 30.00（未包扎 30.00 / 已包扎 0.00）'));
   assert.ok(rightArm.querySelector('.limb-track').getAttribute('title').includes('未包扎切割伤 30'));
@@ -61,16 +69,24 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(rightLeg.querySelector('.limb-warn').getAttribute('title').includes('缺失超过20点'));
   const mechanicalLeg = box('左腿');
   assert.strictEqual(mechanicalLeg.querySelector('.limb-warn'), null, 'prosthetic limbs show no wound symbol');
-  assert.strictEqual(mechanicalLeg.querySelector('.cut-seg'), null);
+  assert.ok(statusSeg(mechanicalLeg, 'cut-untreated'), 'prosthetic limb still shows untreated cut in red');
+  assert.strictEqual(parseFloat(statusSeg(mechanicalLeg, 'cut-untreated').style.left), 50);
+  assert.strictEqual(parseFloat(statusSeg(mechanicalLeg, 'cut-untreated').style.width), 50);
   assert.ok(mechanicalLeg.querySelector('.limb-wounds .wound-untreated').textContent.includes('未包扎 50.00'), 'prosthetic limb still reports untreated cut as red text');
   const legend = d.querySelector('#statusContent .limb-legend').textContent.replace(/\s+/g, ' ');
-  assert.ok(legend.includes('当前生命（有机角色绿色；机械族/骨人蓝色）') && legend.includes('未包扎切割伤（红字）') && legend.includes('已包扎切割伤（黄字）') && legend.includes('各部位伤口数值见下方文字行') && legend.includes('符号：< 缺失超过20点') && legend.includes('机械肢体不显示伤口符号'));
+  assert.ok(legend.includes('当前生命（有机角色绿色；机械族/骨人蓝色）') && legend.includes('未包扎切割伤（红）') && legend.includes('已包扎切割伤（黄）') && legend.includes('血条内红色段为未包扎切割伤、黄色段为已包扎切割伤') && legend.includes('各部位伤口数值见下方文字行') && legend.includes('符号：< 缺失超过20点') && legend.includes('机械肢体不显示伤口符号'));
 
-  // Battle cards use the same text ledger, with the health bar showing only the fixed green/blue current-health fill.
+  // Battle cards use the same text ledger and the same in-bar red/yellow cut segments.
   w.switchView('battle');
   const battleLeftArm = [...d.querySelectorAll('#battleContent .battle-unit.player .battle-limb')].find(b => b.querySelector('.bl-name').textContent === '左臂');
   assert.ok(battleLeftArm, 'battle limb row exists');
-  assert.strictEqual(battleLeftArm.querySelector('.cut-seg'), null, 'cut segments are no longer drawn inside the battle health bar');
+  const battleLeftTreated = battleLeftArm.querySelector('.bl-track .cut-treated');
+  const battleLeftUntreated = battleLeftArm.querySelector('.bl-track .cut-untreated');
+  assert.ok(battleLeftTreated && battleLeftUntreated, 'battle health bar shows treated yellow and untreated red cut segments');
+  assert.strictEqual(parseFloat(battleLeftTreated.style.left), 60);
+  assert.strictEqual(parseFloat(battleLeftTreated.style.width), 20);
+  assert.strictEqual(parseFloat(battleLeftUntreated.style.left), 80);
+  assert.strictEqual(parseFloat(battleLeftUntreated.style.width), 20);
   assert.strictEqual(parseFloat(battleLeftArm.querySelector('.bl-fill').style.width), 60, 'battle health fill shows only current health');
   assert.ok(!battleLeftArm.classList.contains('mechanical-race'), 'organic battle limb bars use the fixed green fill');
   const battleLeftWounds = battleLeftArm.querySelector('.bl-wounds');
@@ -82,7 +98,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.strictEqual(healthyBattleHead.querySelector('.bl-wounds'), null, 'healthy battle limbs do not add an empty wound text row');
   assert.ok(!d.querySelector('#battleContent .battle-health-fill').classList.contains('mechanical-race'), 'organic battle overall health bar stays green');
 
-  // Abdominal scenario: the health bar stays 4% green, while wound amounts remain readable as text without any colored segments or extra bars.
+  // Abdominal scenario: the health fill stays 4% green, cut segments sit after it, and the same amounts remain readable as text.
   s = clone(w.ST.varMgr.getState());
   for (const p of w.KenshiCombat.PARTS) { s['身体部位状态'][p].value = 100; s['身体部位状态'][p].wounds = { cut: 0, blunt: 0, untyped: 0, treated: 0, stun: 0, splint: 0 }; }
   s['身体部位状态']['腹部'] = { value: 4, max: 100, status: '重伤', wounds: { cut: 90.0235, blunt: 5.2775, untyped: 0.699, treated: 2.6275, stun: 0, splint: 0 } };
@@ -90,7 +106,14 @@ const clone = x => JSON.parse(JSON.stringify(x));
   w.switchView('status');
   const abdomen = [...d.querySelectorAll('#statusContent .limb-box')].find(b => b.querySelector('.limb-name').textContent.includes('腹部'));
   assert.strictEqual(parseFloat(abdomen.querySelector('.limb-fill').style.width), 4, '4/100 health renders as 4% current health');
-  assert.strictEqual(abdomen.querySelector('.cut-seg'), null, 'no cut segments overlay the abdominal health bar');
+  const abdomenTreated = abdomen.querySelector('.limb-track .cut-seg.cut-treated');
+  const abdomenUntreated = abdomen.querySelector('.limb-track .cut-seg.cut-untreated');
+  assert.ok(abdomenTreated && abdomenUntreated, 'abdominal health bar shows treated yellow and untreated red cut segments');
+  assert.strictEqual(parseFloat(abdomenTreated.style.left), 4);
+  assert.strictEqual(parseFloat(abdomenTreated.style.width), 2.63);
+  assert.strictEqual(parseFloat(abdomenUntreated.style.left), 6.63);
+  assert.strictEqual(parseFloat(abdomenUntreated.style.width), 87.39);
+  assert.ok(abdomenUntreated.getAttribute('title').includes('未包扎切割伤 87.39'));
   assert.ok(!abdomen.querySelector('.limb-fill').classList.contains('mechanical-race'));
   assert.strictEqual(abdomen.querySelector('.untreated-cut-row'), null, 'no isolated red strip is added');
   const abdomenWounds = abdomen.querySelector('.limb-wounds');
@@ -100,7 +123,12 @@ const clone = x => JSON.parse(JSON.stringify(x));
   w.switchView('battle');
   const abdomenBattle = [...d.querySelectorAll('#battleContent .battle-unit.player .battle-limb')].find(b => b.querySelector('.bl-name').textContent === '腹部');
   assert.strictEqual(parseFloat(abdomenBattle.querySelector('.bl-fill').style.width), 4, 'battle health fill stays at 4% for 4/100 health');
-  assert.strictEqual(abdomenBattle.querySelector('.cut-seg'), null, 'no cut segments in the battle card');
+  const abdomenBattleTreated = abdomenBattle.querySelector('.bl-track .cut-treated');
+  const abdomenBattleUntreated = abdomenBattle.querySelector('.bl-track .cut-untreated');
+  assert.ok(abdomenBattleTreated && abdomenBattleUntreated, 'abdominal battle card shows treated yellow and untreated red cut segments');
+  assert.strictEqual(parseFloat(abdomenBattleTreated.style.width), 2.63);
+  assert.strictEqual(parseFloat(abdomenBattleUntreated.style.left), 6.63);
+  assert.strictEqual(parseFloat(abdomenBattleUntreated.style.width), 87.39);
   const abdomenBattleWounds = abdomenBattle.querySelector('.bl-wounds');
   assert.ok(abdomenBattleWounds && abdomenBattleWounds.textContent.includes('切 90.02（未包扎 87.39 / 已包扎 2.63）') && abdomenBattleWounds.textContent.includes('钝 5.28') && abdomenBattleWounds.textContent.includes('旧伤未分类 0.70'), 'battle text shows the same cut breakdown plus non-zero blunt and untyped damage');
   assert.ok(!abdomenBattleWounds.textContent.includes('晕眩') && !abdomenBattleWounds.textContent.includes('夹板'), 'battle text omits zero stun and splint entries');
@@ -112,7 +140,9 @@ const clone = x => JSON.parse(JSON.stringify(x));
   w.switchView('battle');
   const rightLegBattle = [...d.querySelectorAll('#battleContent .battle-unit.player .battle-limb')].find(b => b.querySelector('.bl-name').textContent === '右腿');
   assert.ok(rightLegBattle.querySelector('.bl-wounds').textContent.includes('切 21.00（未包扎 21.00 / 已包扎 0.00）') && rightLegBattle.querySelector('.bl-wounds').textContent.includes('晕眩 1.25') && rightLegBattle.querySelector('.bl-wounds').textContent.includes('夹板 0.40'), 'battle wound text includes non-zero cut, stun and splint values');
-  assert.strictEqual(rightLegBattle.querySelector('.cut-seg'), null);
+  assert.strictEqual(rightLegBattle.querySelector('.cut-treated'), null);
+  assert.strictEqual(parseFloat(rightLegBattle.querySelector('.cut-untreated').style.left), 79);
+  assert.strictEqual(parseFloat(rightLegBattle.querySelector('.cut-untreated').style.width), 21);
 
   // Severe wound symbols from the health panel table.
   s = clone(w.ST.varMgr.getState());
@@ -130,7 +160,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.strictEqual(severBox('腹部').querySelector('.limb-warn').textContent, '!!!');
   assert.ok(severBox('躯干').querySelector('.limb-warn').getAttribute('title').includes('击倒点'));
 
-  // Race colour: mechanical races (skeletons) use blue health fills; wound text stays present and the bars contain no injury colour.
+  // Race colour: mechanical races (skeletons) use blue health fills; red cut segments and wound text stay present.
   s = clone(w.ST.varMgr.getState());
   s['角色信息']['种族'] = '骨人';
   w.ST.varMgr.setState(s, true);
@@ -138,6 +168,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   const skeletonFills = [...d.querySelectorAll('#statusContent .limb-fill')];
   assert.strictEqual(skeletonFills.length, 7);
   assert.ok(skeletonFills.every(f => f.classList.contains('mechanical-race')), 'all skeleton limb health fills use blue');
+  assert.ok(d.querySelector('#statusContent .limb-track .cut-seg.cut-untreated'), 'skeleton status rows still show red cut segments alongside blue health fills');
   assert.ok(d.querySelector('#statusContent .bar-fill.hp').classList.contains('mechanical-race'), 'skeleton overall health bar also uses blue');
   w.switchView('battle');
   const skeletonBattle = d.querySelector('#battleContent .battle-unit.player');
@@ -145,19 +176,21 @@ const clone = x => JSON.parse(JSON.stringify(x));
   const skeletonLimbs = [...skeletonBattle.querySelectorAll('.battle-limb')];
   assert.ok(skeletonLimbs.length === 7 && skeletonLimbs.every(b => b.classList.contains('mechanical-race') && b.querySelector('.bl-fill')), 'skeleton battle limb health fills use blue');
   const skeletonAbdomen = skeletonLimbs.find(b => b.querySelector('.bl-name').textContent === '腹部');
-  assert.ok(skeletonAbdomen.querySelector('.cut-seg') === null, 'skeleton battle limb bars contain no injury colour segments');
+  assert.ok(skeletonAbdomen.querySelector('.bl-track .cut-untreated'), 'skeleton battle limb bars still show red cut segments alongside the blue health fill');
+  assert.strictEqual(parseFloat(skeletonAbdomen.querySelector('.bl-track .cut-untreated').style.width), 100, 'over-max untreated cut clamps to the full track');
   assert.ok(skeletonAbdomen.querySelector('.bl-wounds .wound-untreated'), 'skeleton limb still reports untreated cut as red text');
 
-  // The health bars must be fixed-colour only; colored cut text remains outside the bars.
+  // Health fills stay fixed-colour; cut segments are back inside the bars and text rows remain.
   const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
   assert.ok(css.includes('.limb-fill { height: 100%; background: var(--green);') && css.includes('.limb-fill.mechanical-race { background: var(--blue); }'));
   assert.ok(css.includes('.bar-fill.hp.mechanical-race') && css.includes('.battle-health-fill.mechanical-race') && !css.includes('.battle-unit.enemy .battle-health-fill'), 'mechanical health fills use blue and enemy organic health is no longer red');
   assert.ok(!css.includes('.battle-limb.hurt .bl-fill') && !css.includes('.battle-limb.critical .bl-fill'), 'battle limb health fills do not change with health tier');
-  assert.ok(css.includes('.bl-wounds { grid-column: 1 / -1; grid-row: 3;') && css.includes('.limb-wounds { font-size: 0.62rem;') && css.includes('.wound-untreated { color: var(--red); }') && css.includes('.wound-treated { color: var(--yellow); }'), 'wound text rows use red untreated and yellow treated text outside the bars');
-  assert.ok(!css.includes('.cut-seg') && !css.includes('.wound-track') && !css.includes('.untreated-cut-row') && !css.includes('.bl-bleed'), 'no injury segment, separate injury bar or isolated red strip remains');
-  assert.ok(app.includes('woundLedgerHtml') && !app.includes('cutDamageBarHtml') && !app.includes('untreatedCutBarHtml') && !app.includes('injuryBreakdownBarHtml') && !app.includes('cut-seg'), 'health bars no longer render injury segments; wound display is text-only');
+  assert.ok(css.includes('.bl-wounds { grid-column: 1 / -1; grid-row: 3;') && css.includes('.limb-wounds { font-size: 0.62rem;') && css.includes('.wound-untreated { color: var(--red); }') && css.includes('.wound-treated { color: var(--yellow); }'), 'wound text rows use red untreated and yellow treated text');
+  assert.ok(css.includes('.cut-seg { position: absolute;') && css.includes('.cut-seg.cut-treated { background: var(--yellow); }') && css.includes('.cut-seg.cut-untreated { background: var(--red); }'), 'red untreated and yellow treated cut segments are restored inside the health tracks');
+  assert.ok(!css.includes('.wound-track') && !css.includes('.untreated-cut-row') && !css.includes('.bl-bleed'), 'no separate injury-composition bar or isolated red strip is reintroduced');
+  assert.ok(app.includes('woundLedgerHtml') && app.includes('cutDamageBarHtml') && !app.includes('untreatedCutBarHtml') && !app.includes('injuryBreakdownBarHtml'), 'wound text and in-bar cut segments are both rendered; no separate wound bar helpers remain');
   assert.deepStrictEqual(errs, [], 'no uncaught UI errors');
   dom.window.close();
-  console.log('LIMB HEALTH UI TESTS PASSED! - health bars contain only current health in fixed green (organic) or blue (skeletons); cut damage is shown as red untreated / yellow treated text in status and battle cards, with no injury segments or extra bars');
+  console.log('LIMB HEALTH UI TESTS PASSED! - fixed green/blue current-health fills with red untreated / yellow treated cut segments back inside the bars; wound text, symbols and battle cards still covered');
 })().catch(err => { console.error(err); process.exit(1); });
