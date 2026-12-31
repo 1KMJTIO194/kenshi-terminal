@@ -12,9 +12,9 @@
    It is read-only: WorldData and save state are never modified.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'));
-  else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves);
-})(typeof self !== 'undefined' ? self : this, function(World, Shinobi) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-town-taxonomy.js'));
+  else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves, root.KenshiTownTaxonomy);
+})(typeof self !== 'undefined' ? self : this, function(World, Shinobi, Taxonomy) {
   'use strict';
   var VERSION = 'town-profiles-0.1';
 
@@ -114,6 +114,7 @@
       if (World && World.findPlaceForLocation && rawLocation) found = World.findPlaceForLocation(rawLocation) || found;
     } catch (e) { found = { place: null, region: null }; }
     var place = found.place || null;
+    var settlement = place && Taxonomy && typeof Taxonomy.classify === 'function' ? Taxonomy.classify(place) : null;
     var townName = clean(options.townName || (place && place.name && place.name.zh) || '');
     var factionName = clean(options.factionName || (place && place.faction && place.faction.zh) || '');
     var warnings = [];
@@ -166,6 +167,7 @@
     return {
       rawLocation: rawLocation,
       place: place ? clone(place) : null,
+      settlement: settlement,
       region: found.region ? clone(found.region) : null,
       townName: townName,
       factionName: factionName,

@@ -23,7 +23,7 @@
 - **AI 叙事与提示词**：SillyTavern 风格预设与世界书（分块启停、排序、导入导出）；可信世界场景包；MVU 状态指令、更新补全、剧情总结与玩家称谓处理。
 - **存档与隐私**：IndexedDB 本地存档与导入/导出；API Key 只保存在浏览器，不随仓库上传。
 
-**详细开发记录**：战斗原型补充（v0.81–v0.96）、试玩统计、阶段 2A–4Q（NPC、同伴、世界书、交易、医疗、伤势等）已收拢到 [开发阶段与补充记录](docs/development-stages.md)。世界地图来源与许可见 [third-party-kenshi-map-notice.md](docs/third-party-kenshi-map-notice.md)；城镇/派系与盗贼塔数据见 [town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)；当前血条显示修复见 [restore-cut-segments-v0.96.md](docs/restore-cut-segments-v0.96.md)。
+**详细开发记录**：近期版本与阶段记录（含城镇分类模型、v0.81–v0.96 战斗原型补充、试玩统计、阶段 2A–4Q）已收拢到 [开发阶段与补充记录](docs/development-stages.md)。世界地图来源与许可见 [third-party-kenshi-map-notice.md](docs/third-party-kenshi-map-notice.md)；城镇/派系与盗贼塔数据见 [town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)；城镇分类与小队绑定见 [town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)；血条显示修复见 [restore-cut-segments-v0.96.md](docs/restore-cut-segments-v0.96.md)。
 
 ## 使用前配置
 
@@ -116,7 +116,7 @@ foreach ($f in $tests) {
 "tests=$($tests.Count) failed=$failed"
 ```
 
-当前共 **76 套**测试，覆盖 MVU、开局与预设、世界地图/地点、战斗/NPC/同伴、技能与经验、商人/城镇/派系档案、伤势/医疗、建筑面板等。各阶段验证与测试来源见 [开发阶段与补充记录](docs/development-stages.md) 和 [分阶段验证报告](docs/verification-report.md)。
+当前共 **77 套**测试，覆盖 MVU、开局与预设、世界地图/地点、战斗/NPC/同伴、技能与经验、商人/城镇/派系档案、城镇分类、伤势/医疗、建筑面板等。各阶段验证与测试来源见 [开发阶段与补充记录](docs/development-stages.md) 和 [分阶段验证报告](docs/verification-report.md)。
 
 ## 项目结构
 
