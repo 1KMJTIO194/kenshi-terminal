@@ -8,7 +8,8 @@ const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
 const clone = x => JSON.parse(JSON.stringify(x));
 const ALL_RACES = D.RACES;
 
-assert.strictEqual(T.VERSION, 'town-dynamics-0.1');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.2');
+assert.strictEqual(T.SCHEMA_VERSION, 2);
 assert.deepStrictEqual(Array.from(T.SPECIAL_BAR_TOWNS), ['枢纽城', '叛军基地', '中继站']);
 assert.ok(T.SHOPPER_RULES.drifter.categories.includes('splint') && T.SHOPPER_RULES.tavern_patron.categories.includes('food'));
 
@@ -170,7 +171,7 @@ const buyerItems = (buyer['物品栏'] || []).map(x => M.parseInventoryItem(x));
 assert.ok(buyerItems.some(x => x.name === firstBuy['物品'] && x.qty >= 1), 'purchased item is added to the NPC member inventory');
 assert.ok(buyer['战斗档案'] && Number(buyer['战斗档案'].inventory[firstBuy['物品']]) >= 1, 'purchased item is mirrored on the member combat profile');
 assert.ok(barBefore['资金'] < barBefore['初始资金'] || barPurchases.length > 0, 'shopping spends shared squad funds');
-assert.ok(shopAfter['城镇动态'] && shopAfter['城镇动态']['版本'] === 1, 'shopping keeps the persistent town-dynamics state shape');
+assert.ok(shopAfter['城镇动态'] && shopAfter['城镇动态']['版本'] === 2, 'shopping keeps the persistent town-dynamics state shape (schema v2)');
 // NPC shopping does not invent money for residents: funds only go down.
 for (const id of Object.keys(shopAfter['城镇动态']['小队'])) {
   const b = shopState['城镇动态']['小队'][id], a = shopAfter['城镇动态']['小队'][id];

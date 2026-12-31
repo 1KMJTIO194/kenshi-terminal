@@ -2743,11 +2743,22 @@ function syncLastAssistantSnapshot(state) {
     var bar = view.bar;
     var html = '<div class="panel-card town-dynamics-card"><div class="panel-title"><span>本地城镇动态 · 自动生成</span><span class="mvu-badge ok">本地原型 · 自动结算</span></div>';
     html += '<div class="battle-stat-line">城镇 <b>' + esc(view.townName) + '</b> · 控制派系 <b>' + esc(view.controlFaction) + '</b> · 酒馆小队 <b>' + esc(bar ? bar.members.length + ' 人' : '未生成') + '</b> · 店铺 <b>' + esc(view.merchants.length) + '</b> · 本地守卫 <b>' + esc(view.guards.length) + '</b> · 本地居民 <b>' + esc(view.residents.length) + '</b></div>';
+    if (view.classification) {
+      html += '<div class="form-hint">城镇分类：<b>' + esc(view.classification.label) + '</b>' + (view.classification.provisional ? '（按地图类型暂定映射）' : '') + ' · 城镇覆盖：<b>' + (view.coverageStatus === 'not-captured' ? '未采集' : esc(view.coverageStatus)) + '</b>（当前世界快照与城镇档案未收录逐城覆盖值）。</div>';
+    }
     if (view.generated) {
       if (bar) {
-        html += '<div class="form-hint">酒馆小队「' + esc(bar.name) + '」：' + bar.members.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') + '。</div>';
+        var barBind = bar.binding && bar.binding.type ? '（绑定' + esc(bar.binding.typeLabel) + '：' + esc(bar.binding.targetName) + ' · 每日刷新原型）' : '';
+        html += '<div class="form-hint">酒馆小队「' + esc(bar.name) + '」' + barBind + '：' + bar.members.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') + '。</div>';
         html += '<div class="form-hint">队伍资金 <b>' + esc(bar.funds) + '</b> 开币（初始 ' + esc(bar.initialFunds) + '）· 已采购 ' + esc(bar.shoppingCount) + ' 次；当前小队成员共享资金，同一小队内用尽不补充。</div>';
         if (bar.purchases.length) html += '<div class="form-hint">最近采购：' + bar.purchases.map(function(p) { return esc(p['成员']) + ' → ' + esc(p['物品']) + '（' + esc(p['商人']) + '，' + esc(p['价格']) + '开币）'; }).join('；') + '。</div>';
+      }
+      if (view.residentSquads && view.residentSquads.length) {
+        html += '<div class="form-hint">城镇居民小队（绑定建筑）：' + view.residentSquads.map(function(q) {
+          var bindName = q.binding && q.binding.targetName ? q.binding.targetName : '未登记';
+          var logical = q.binding && q.binding.building === null ? '（逻辑建筑）' : '';
+          return esc(q.name) + ' → ' + esc(bindName) + logical + '：' + (q.members.length ? q.members.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') : '暂无成员');
+        }).join('；') + '。</div>';
       }
       if (view.merchants.length) html += '<div class="form-hint">当前可交易店铺：' + view.merchants.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') + '。</div>';
       if (view.events.length) html += '<div class="form-hint">最近城镇动态：' + view.events.slice(-3).map(esc).join('；') + '。</div>';
@@ -2765,7 +2776,7 @@ function syncLastAssistantSnapshot(state) {
       html += '<div class="form-hint">联合城悬赏只能在联合城控制的城镇移交（例如恒城、巴克镇等）；本地原型省略押送流程。</div>';
     }
     html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.syncTown()" title="本地原型：重新生成当前城镇的酒馆小队，并让本地队伍按日周期采购一次；不推进游戏时间">推进本地酒馆动态</button></div>';
-    html += '<div class="form-hint">本地自动生成仅覆盖地图中的城镇与枢纽城/叛军基地/中继站；酒吧小队每日刷新，常驻居民/守卫不随机刷新。采购使用队伍共享资金并真实扣减本地商人库存；常驻居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。</div></div>';
+    html += '<div class="form-hint">本地自动生成仅覆盖主要城镇（地图 type=2，暂定分类）与枢纽城/叛军基地/中继站；次要前哨/巢穴默认不生成，需显式开启。城镇居民小队绑定建筑（酒保→酒吧、杂货店主→杂货店、守卫→城镇守备、居民→小型住宅，后两类中的杂货店/守备是逻辑建筑、不可进入），酒吧小队绑定城镇整体、每日刷新一次（本地原型），离开城镇不会移除已生成小队；常驻居民/守卫不随机刷新。采购使用队伍共享资金并真实扣减本地商人库存；居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。逐城镇覆盖数据未采集；原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。</div></div>';
     return html;
   }
 

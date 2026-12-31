@@ -31,7 +31,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   // 1. New game bootstraps the current mapped town automatically.
   const TD = w.KenshiTownDynamics;
   let state = w.ST.varMgr.getState();
-  assert.ok(state['城镇动态'] && state['城镇动态']['版本'] === 1, 'new game gets a persistent town-dynamics state');
+  assert.ok(state['城镇动态'] && state['城镇动态']['版本'] === 2, 'new game gets a persistent town-dynamics state (schema v2)');
   let view = TD.summary(state);
   assert.ok(view.generated && view.bar && view.bar.members.some(m => m.roleId === 'drifter') && view.bar.members.some(m => m.roleId === 'bar_bounty_hunter'), 'new game auto-generates the Hub Drifter bar squad');
   assert.ok(view.merchants.length >= 2 && view.guards.length >= 2 && view.residents.length >= 1, 'new game auto-generates shops, guards and residents');

@@ -18,13 +18,14 @@
 - **角色状态与成长**：七部位生命与实时 MVU 状态（饱食、疲劳、开币、装备、物品、技能、声望、任务、人际关系与每回合快照）；官方细分技能与经验、伤势账本、包扎/恶化/自愈/床铺恢复等本地规则。
 - **装备与行囊**：主/副武器、五护甲槽、独立背包槽与四肢；武器、护甲、机械假肢、背包与物品资料可在游戏内查看、装备、卸下；旧存档槽位自动迁移。
 - **所在地与世界地图**：所在地人物/环境互动、当前位置 NPC 与临时遭遇；离线交互式世界地图（261 个地点 / 70 个区域）；城镇与派系差异化数据框架（已录入枢纽城、忍者小偷与盗贼塔资料）。
+- **城镇动态 · 小队绑定（v0.102）**：主要城镇与枢纽城/叛军基地/中继站自动生成酒保、杂货店主、警卫、居民与每日酒吧小队；城镇居民小队按建筑拆分绑定（酒保→酒吧、杂货店主→杂货店、警卫→城镇守备、居民→小型住宅），酒吧小队绑定城镇整体；城镇显示 Wiki 子分类（暂定映射）与“覆盖未采集”；旧存档自动迁移。详见 [城镇动态绑定](docs/town-binding-v0.102.md)。
 - **回合制战斗原型**：1v1/助战、指定部位、武器招式、武术、动物战斗、本地/AI 试炼对手与战后招揽；命中、伤害、装备速度与技能经验由本地规则结算。武器/护甲数据来自固化的 Wiki 快照，详见 [战斗原型](docs/combat-prototype.md)。
 - **本地商人交易**：10 类商人识别、买入/卖出、库存/现金与违禁品规则由本地程序结算，不经过 AI；只读贸易文化行情可查。详见 [本地商人交易](docs/merchant-trading-v0.21.md)。
 - **忍者小偷 · 盗贼塔（v0.100）**：8 座有塔城镇可进入盗贼塔；10,000 开币入会、会员免费床（床×8/露营床×4）、本地简化训练设施（暗杀/近战攻击/开锁，每次 1 小时）、塔内忍者商人基准价 50% 买卖与 12 小时补货、收购违禁品与赃物。偷窃成功会写入“赃物标记”，普通商人拒收，黑市与塔内商人收购并清除标记。详见 [盗贼塔本地规则](docs/thieves-guild-v0.100.md)。
 - **AI 叙事与提示词**：SillyTavern 风格预设与世界书（分块启停、排序、导入导出）；可信世界场景包；MVU 状态指令、更新补全、剧情总结与玩家称谓处理。
 - **存档与隐私**：IndexedDB 本地存档与导入/导出；API Key 只保存在浏览器，不随仓库上传。
 
-**详细开发记录**：近期版本与阶段记录（含城镇分类模型、v0.81–v0.96 战斗原型补充、试玩统计、阶段 2A–4Q）已收拢到 [开发阶段与补充记录](docs/development-stages.md)。世界地图来源与许可见 [third-party-kenshi-map-notice.md](docs/third-party-kenshi-map-notice.md)；城镇/派系与盗贼塔数据见 [town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)；城镇分类与小队绑定见 [town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)；血条显示修复见 [restore-cut-segments-v0.96.md](docs/restore-cut-segments-v0.96.md)。
+**详细开发记录**：近期版本与阶段记录（含城镇分类模型、v0.81–v0.96 战斗原型补充、试玩统计、阶段 2A–4Q）已收拢到 [开发阶段与补充记录](docs/development-stages.md)。世界地图来源与许可见 [third-party-kenshi-map-notice.md](docs/third-party-kenshi-map-notice.md)；城镇/派系与盗贼塔数据见 [town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[shinobi-thieves-data-v0.95.md](docs/shinobi-thieves-data-v0.95.md)、[thieves-guild-v0.100.md](docs/thieves-guild-v0.100.md)；城镇分类与小队绑定见 [town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)、[town-binding-v0.102.md](docs/town-binding-v0.102.md)；血条显示修复见 [restore-cut-segments-v0.96.md](docs/restore-cut-segments-v0.96.md)。
 
 ## 使用前配置
 
@@ -117,7 +118,7 @@ foreach ($f in $tests) {
 "tests=$($tests.Count) failed=$failed"
 ```
 
-当前共 **79 套**测试，覆盖 MVU、开局与预设、世界地图/地点、战斗/NPC/同伴、技能与经验、商人/城镇/派系档案、城镇分类、盗贼塔会员/训练/商店与赃物标记、伤势/医疗、建筑面板等。各阶段验证与测试来源见 [开发阶段与补充记录](docs/development-stages.md) 和 [分阶段验证报告](docs/verification-report.md)。
+当前共 **81 套**测试，覆盖 MVU、开局与预设、世界地图/地点、战斗/NPC/同伴、技能与经验、商人/城镇/派系档案、城镇分类与动态小队绑定/迁移、盗贼塔会员/训练/商店与赃物标记、伤势/医疗、建筑面板等。各阶段验证与测试来源见 [开发阶段与补充记录](docs/development-stages.md) 和 [分阶段验证报告](docs/verification-report.md)。
 
 ## 项目结构
 

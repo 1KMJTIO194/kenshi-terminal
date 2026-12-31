@@ -1,7 +1,12 @@
 /* KenshiTownDynamics — local, persistent settlement simulation (prototype).
-   Scope: generated town residents/guards/shopkeepers, daily Drifter bar squads,
+   Scope: generated town residents/guards/shopkeepers, daily bar squads,
    squad-funded NPC shopping against real merchant stock, and United Cities bounties.
+   v0.102 (schema v2): reads KenshiTownTaxonomy (town subcategory, building-bound resident
+   vs town-bound bar squads) and binds every generated squad to a building or the whole town;
+   still a local prototype, not an exact FCS world simulation.
    Source anchors:
+   - User worldbook 分类:城镇: broad town definition, building-bound resident squads,
+     roaming bar squads bound to the whole town, per-town coverage (not captured yet).
    - User worldbook: Bar Bounty Hunter spawns in bar squads at Rebel Base, Hub,
      Relay Station; Drifter may carry a 4% United Cities bounty (2,000-4,000 Cats).
    - mattresspad/kenshi-wiki @ 83abc179: NPC Shopping Behavior (Drifter 200-2000
@@ -11,11 +16,12 @@
      Drifters. This module maps that to a local 3-4 member roster.
    These are local prototypes, not an exact FCS world simulation. */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-combat-npc.js'), require('./kenshi-merchants.js'), require('./kenshi-npc-roles.js'));
-  else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles);
-})(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-combat-npc.js'), require('./kenshi-merchants.js'), require('./kenshi-npc-roles.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-town-profiles.js'));
+  else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles);
+})(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles) {
   'use strict';
-  var VERSION = 'town-dynamics-0.1';
+  var VERSION = 'town-dynamics-0.2';
+  var SCHEMA_VERSION = 2;
   var STATE_KEY = '城镇动态';
   var SPECIAL_BAR_TOWNS = ['枢纽城', '叛军基地', '中继站'];
   var TRADE_NINJA_TOWNS = ['枢纽城', '叛军基地'];
@@ -29,6 +35,28 @@
     bar_bounty_hunter: DRIFTER_RULE,
     tavern_patron: RESIDENT_RULE,
     resident: RESIDENT_RULE
+  };
+  // v2 binding model: resident squads bind to a building, bar squads bind to the whole town.
+  // Registry buildings come from KenshiTownProfiles.BUILDINGS; logical buildings are local labels
+  // for shops/posts the building registry does not model yet (they are not enterable).
+  var LOGICAL_BUILDINGS = {
+    'general-store': { id: 'general-store', name: '杂货店', note: '本地原型逻辑建筑：杂货店主所在店铺；TownProfiles.BUILDINGS 尚未建模，无法进入。' },
+    'town-guard': { id: 'town-guard', name: '城镇守备', note: '本地原型逻辑建筑：警卫小队的守备/哨位；TownProfiles.BUILDINGS 尚未建模，无法进入。' }
+  };
+  var RESIDENT_SQUAD_RULES = {
+    bartender: { kind: 'merchant', squadKey: 'bartender', label: '酒保', suffix: '酒保小队', bindingType: 'building', bindingTarget: 'bar', bindingBuilding: 'bar', bindingLabel: '酒吧' },
+    general_merchant: { kind: 'merchant', squadKey: 'general', label: '杂货店主', suffix: '杂货店小队', bindingType: 'building', bindingTarget: 'general-store', bindingBuilding: null, bindingLabel: '杂货店' },
+    guard: { kind: 'guard', squadKey: 'static', label: '守卫', suffix: '警卫小队', bindingType: 'building', bindingTarget: 'town-guard', bindingBuilding: null, bindingLabel: '城镇守备' },
+    resident: { kind: 'resident', squadKey: 'static', label: '居民', suffix: '居民小队', bindingType: 'building', bindingTarget: 'small-residence', bindingBuilding: 'small-residence', bindingLabel: '小型住宅' }
+  };
+  // Generation scope: only major towns (place.type === 2, provisional taxonomy mapping) and the
+  // three explicitly listed special places auto-generate town NPCs. minor-outpost / nest places
+  // generate only when explicitly enabled through options (allowSubcategories / explicitPlaces).
+  var GENERATION_POLICY = {
+    autoSubcategories: ['major-town'],
+    explicitPlaces: SPECIAL_BAR_TOWNS.slice(),
+    allowExtraSubcategories: [],
+    note: '默认只为主要城镇（暂定映射 place.type===2）与显式地点（枢纽城/叛军基地/中继站）自动生成；次要前哨/巢穴仅在 options.allowSubcategories 或 options.explicitPlaces 显式开启时生成（本地规则）。'
   };
   var EPITHETS = ['灰耳', '沙眼', '独眼', '断角', '铁颚', '红砂', '薄壳', '锈钟', '长影', '枯灯', '七指', '白疤', '灰帽', '铁牙', '弯角', '黑砂'];
   var NAME_BANKS = {
@@ -72,7 +100,67 @@
     var resolved = World.findPlaceForLocation(state && state['角色信息'] && state['角色信息']['位置']);
     return resolved && resolved.place || null;
   }
-  function isSupportedTown(place) { return !!(place && (place.type === 2 || SPECIAL_BAR_TOWNS.indexOf(place.name.zh) !== -1)); }
+  function findPlaceById(id) {
+    var places = World && Array.isArray(World.PLACES) ? World.PLACES : [];
+    for (var i = 0; i < places.length; i++) if (places[i] && places[i].id === id) return places[i];
+    return null;
+  }
+  function taxonomyOf(place) {
+    if (!place || !Taxonomy || typeof Taxonomy.classify !== 'function') return null;
+    try { return Taxonomy.classify(place); } catch (e) { return null; }
+  }
+  function bindingLabel(target, fallback) {
+    if (Profiles && Profiles.BUILDINGS && Profiles.BUILDINGS[target] && Profiles.BUILDINGS[target].name) return Profiles.BUILDINGS[target].name;
+    if (LOGICAL_BUILDINGS[target]) return LOGICAL_BUILDINGS[target].name;
+    return fallback || target || '';
+  }
+  function townClassification(place) {
+    var tax = taxonomyOf(place);
+    if (!tax || !tax.subcategory) return null;
+    return {
+      '子分类': tax.subcategory.id, '标签': tax.subcategory.label,
+      '暂定': tax.provisional === true, '来源': 'KenshiTownTaxonomy',
+      '分类说明': tax.classificationSource || ''
+    };
+  }
+  function classificationView(place, townRec) {
+    var c = townRec && townRec['分类'] || townClassification(place);
+    if (!c) return null;
+    return { subcategory: c['子分类'], label: c['标签'], provisional: c['暂定'] === true, source: c['来源'] || '' };
+  }
+  function bindingTypeLabel(type) {
+    if (type === 'building') return '建筑';
+    if (type === 'town') return '城镇整体';
+    if (type === 'wilderness') return '野外/区域';
+    return type || '';
+  }
+  function residentSquadId(placeOrId, roleId) {
+    var rule = RESIDENT_SQUAD_RULES[roleId];
+    if (!rule) return '';
+    var pid = typeof placeOrId === 'string' ? placeOrId : (placeOrId && placeOrId.id || '');
+    return rule.kind + ':' + pid + ':' + rule.squadKey;
+  }
+  function placeStub(placeId, townRec, fallbackName) {
+    var found = findPlaceById(placeId);
+    if (found) return found;
+    return { id: placeId, name: { zh: fallbackName || (townRec && townRec['名称']) || placeId, en: '' }, faction: { zh: (townRec && townRec['控制派系']) || '未知', en: '' } };
+  }
+  function generationOptions(options) {
+    options = options || {};
+    var auto = GENERATION_POLICY.autoSubcategories.slice().concat(GENERATION_POLICY.allowExtraSubcategories || []);
+    if (Array.isArray(options.allowSubcategories)) auto = auto.concat(options.allowSubcategories);
+    var explicit = GENERATION_POLICY.explicitPlaces.slice();
+    if (Array.isArray(options.explicitPlaces)) explicit = explicit.concat(options.explicitPlaces);
+    return { auto: auto, explicit: explicit };
+  }
+  function isSupportedTown(place, options) {
+    if (!place) return false;
+    var cfg = generationOptions(options);
+    if (cfg.explicit.indexOf(place.name && place.name.zh) !== -1) return true;
+    var tax = taxonomyOf(place);
+    var sub = tax && tax.subcategory ? tax.subcategory.id : (place.type === 2 ? 'major-town' : '');
+    return !!sub && cfg.auto.indexOf(sub) !== -1;
+  }
   function isUnitedCitiesPlace(place) {
     var f = place && place.faction || {};
     return /联合城|United\s+Cities/i.test(String(f.zh || '') + ' ' + String(f.en || ''));
@@ -85,11 +173,174 @@
   function ensureDynamic(state) {
     var dyn = state[STATE_KEY];
     if (!dyn || typeof dyn !== 'object') dyn = state[STATE_KEY] = {};
-    dyn['版本'] = 1;
     if (!dyn['城镇'] || typeof dyn['城镇'] !== 'object') dyn['城镇'] = {};
     if (!dyn['小队'] || typeof dyn['小队'] !== 'object') dyn['小队'] = {};
     if (!Array.isArray(dyn['最近事件'])) dyn['最近事件'] = [];
     if (!Array.isArray(dyn['悬赏记录'])) dyn['悬赏记录'] = [];
+    migrateDynamic(state, dyn);
+    return dyn;
+  }
+  function setRelationBinding(meta, type, target, label) {
+    meta['绑定类型'] = type; meta['绑定对象'] = target || ''; meta['绑定对象名称'] = label || '';
+  }
+  function applyBarSquadBinding(squad) {
+    if (!squad || squad['绑定类型']) return squad;
+    squad['绑定类型'] = 'town';
+    squad['绑定对象'] = squad['城镇'] || '';
+    squad['绑定对象名称'] = squad['城镇名'] || squad['城镇'] || '';
+    squad['绑定建筑'] = null;
+    squad['漫游'] = true;
+    squad['随城镇刷新'] = true;
+    squad['区域卸载保留'] = true;
+    squad['刷新语义'] = '每日刷新原型';
+    return squad;
+  }
+  function applyResidentSquadBinding(squad, place, roleId) {
+    var rule = RESIDENT_SQUAD_RULES[roleId];
+    if (!squad || !rule) return squad;
+    squad['绑定类型'] = rule.bindingType;
+    squad['绑定对象'] = rule.bindingTarget;
+    squad['绑定对象名称'] = bindingLabel(rule.bindingTarget, rule.bindingLabel);
+    squad['绑定建筑'] = rule.bindingBuilding;
+    squad['漫游'] = false;
+    squad['随城镇刷新'] = false;
+    squad['区域卸载保留'] = true;
+    return squad;
+  }
+  // Split a v1 mixed 'town:<id>:static' squad (bartender/general merchant were never squad
+  // records; guards and residents shared one squad) into building-bound squads by member role.
+  // Existing relations are re-archived, never regenerated; residents keep the remaining funds.
+  function splitLegacyTownSquad(state, dyn, squad) {
+    var placeId = squad['城镇'] || '';
+    var townRec = dyn['城镇'][placeId] || null;
+    var place = placeStub(placeId, townRec, squad['城镇名']);
+    var legacyId = squad['编号'];
+    var relations = Array.isArray(state['人际关系']) ? state['人际关系'] : [];
+    var members = relations.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === legacyId; });
+    var groups = { bartender: [], general_merchant: [], guard: [], resident: [] };
+    var leftover = 0;
+    members.forEach(function(r) {
+      var role = r['本地生成']['角色'] || roleIdOf(r);
+      if (groups[role]) groups[role].push(r); else leftover += 1;
+    });
+    var madeIds = [];
+    ['bartender', 'general_merchant', 'guard', 'resident'].forEach(function(roleId) {
+      var group = groups[roleId];
+      if (!group.length) return;
+      var rule = RESIDENT_SQUAD_RULES[roleId];
+      var newId = residentSquadId(place, roleId);
+      var rec = dyn['小队'][newId];
+      var isShopper = roleId === 'resident';
+      var faction = group[0]['派系'] || squad['派系'] || (place.faction && place.faction.zh) || '未知';
+      if (!rec || typeof rec !== 'object') {
+        rec = dyn['小队'][newId] = {
+          '编号': newId, '种类': rule.kind, '名称': place.name.zh + rule.suffix, '城镇': placeId, '城镇名': place.name.zh,
+          '派系': faction, '成员': [], '成员名称': [],
+          '资金': isShopper ? num(squad['资金'], 0) : 0,
+          '初始资金': isShopper ? num(squad['初始资金'], num(squad['资金'], 0)) : 0,
+          '上次购物周期': isShopper ? (squad['上次购物周期'] === undefined ? null : squad['上次购物周期']) : null,
+          '购物次数': isShopper ? Math.max(0, Math.floor(num(squad['购物次数'], 0))) : 0,
+          '购物记录': isShopper && Array.isArray(squad['购物记录']) ? clone(squad['购物记录']) : [],
+          '创建周期': squad['创建周期'] === undefined ? null : squad['创建周期'],
+          '迁移来源': legacyId
+        };
+        applyResidentSquadBinding(rec, place, roleId);
+      }
+      group.forEach(function(r) {
+        var meta = r['本地生成'];
+        if (rec['成员'].indexOf(meta['编号']) === -1) {
+          rec['成员'].push(meta['编号']);
+          rec['成员名称'] = Array.isArray(rec['成员名称']) ? rec['成员名称'] : [];
+          rec['成员名称'].push(r['姓名'] || '');
+        }
+        meta['小队'] = newId;
+        meta['种类'] = rule.kind;
+        setRelationBinding(meta, rule.bindingType, rule.bindingTarget, bindingLabel(rule.bindingTarget, rule.bindingLabel));
+      });
+      madeIds.push(newId);
+    });
+    if (leftover > 0) {
+      squad['迁移备注'] = '旧版混合小队：含未识别角色的成员，保留原样待核对。';
+    } else {
+      delete dyn['小队'][legacyId];
+    }
+    if (townRec && Array.isArray(townRec['常驻小队'])) {
+      var list = townRec['常驻小队'].filter(function(id) { return id !== legacyId || leftover > 0; });
+      madeIds.forEach(function(id) { if (list.indexOf(id) === -1) list.push(id); });
+      townRec['常驻小队'] = list;
+    }
+  }
+  // Ensure a building-bound squad exists for a resident-role relation (v1 bartender/general
+  // merchant relations pointed at merchant:* squad ids that had no squad record).
+  function ensureResidentSquadForRelation(dyn, r) {
+    var meta = r['本地生成'];
+    var roleId = meta['角色'] || roleIdOf(r);
+    var rule = RESIDENT_SQUAD_RULES[roleId];
+    if (!rule) return;
+    var placeId = meta['城镇'] || '';
+    var townRec = dyn['城镇'][placeId] || null;
+    var place = placeStub(placeId, townRec, meta['城镇名']);
+    var id = typeof meta['小队'] === 'string' && /^(merchant|guard|resident):/.test(meta['小队']) ? meta['小队'] : residentSquadId(place, roleId);
+    var rec = dyn['小队'][id];
+    if (!rec || typeof rec !== 'object') {
+      var faction = r['派系'] || (place.faction && place.faction.zh) || '未知';
+      rec = dyn['小队'][id] = {
+        '编号': id, '种类': rule.kind, '名称': place.name.zh + rule.suffix, '城镇': placeId,
+        '城镇名': place.name.zh || meta['城镇名'] || placeId, '派系': faction,
+        '成员': [], '成员名称': [], '资金': 0, '初始资金': 0, '上次购物周期': null, '购物次数': 0, '购物记录': [],
+        '创建周期': meta['周期'] === undefined ? null : meta['周期'], '迁移来源': 'v1-relation'
+      };
+      applyResidentSquadBinding(rec, place, roleId);
+    }
+    if (!rec['绑定类型']) applyResidentSquadBinding(rec, place, roleId);
+    rec['成员'] = Array.isArray(rec['成员']) ? rec['成员'] : [];
+    rec['成员名称'] = Array.isArray(rec['成员名称']) ? rec['成员名称'] : [];
+    if (meta['编号'] && rec['成员'].indexOf(meta['编号']) === -1) {
+      rec['成员'].push(meta['编号']);
+      rec['成员名称'].push(r['姓名'] || '');
+    }
+    meta['小队'] = id;
+    meta['种类'] = rule.kind;
+    setRelationBinding(meta, rule.bindingType, rule.bindingTarget, bindingLabel(rule.bindingTarget, rule.bindingLabel));
+    if (townRec) {
+      if (!Array.isArray(townRec['常驻小队'])) townRec['常驻小队'] = [];
+      if (townRec['常驻小队'].indexOf(id) === -1) townRec['常驻小队'].push(id);
+    }
+  }
+  function migrateDynamic(state, dyn) {
+    var current = Math.max(0, Math.ceil(num(dyn['版本'], 1)));
+    if (current >= SCHEMA_VERSION) { dyn['版本'] = SCHEMA_VERSION; return dyn; }
+    // 1) Town records: taxonomy classification and coverage placeholder (not captured).
+    Object.keys(dyn['城镇']).forEach(function(id) {
+      var rec = dyn['城镇'][id];
+      if (!rec || typeof rec !== 'object') return;
+      var place = placeStub(id, rec);
+      if (rec['分类'] === undefined) rec['分类'] = townClassification(place);
+      if (rec['覆盖'] === undefined) rec['覆盖'] = null;
+      if (rec['覆盖状态'] === undefined) rec['覆盖状态'] = 'not-captured';
+      rec['模型版本'] = SCHEMA_VERSION;
+    });
+    // 2) Existing bar squads gain town-wide binding; legacy mixed 'town' squads are split.
+    Object.keys(dyn['小队']).forEach(function(sid) {
+      var sq = dyn['小队'][sid];
+      if (sq && typeof sq === 'object' && !sq['绑定类型'] && sq['种类'] === 'bar') applyBarSquadBinding(sq);
+    });
+    Object.keys(dyn['小队']).forEach(function(sid) {
+      var sq = dyn['小队'][sid];
+      if (sq && typeof sq === 'object' && !sq['绑定类型'] && sq['种类'] === 'town') splitLegacyTownSquad(state, dyn, sq);
+    });
+    // 3) Relations: guarantee resident-role relations have a building-bound squad + binding fields.
+    var relations = Array.isArray(state['人际关系']) ? state['人际关系'] : [];
+    relations.forEach(function(r) {
+      var meta = r && r['本地生成'];
+      if (!meta || typeof meta !== 'object') return;
+      if (RESIDENT_SQUAD_RULES[meta['角色'] || roleIdOf(r)]) { ensureResidentSquadForRelation(dyn, r); return; }
+      if (meta['绑定类型']) return;
+      var sq = meta['小队'] && dyn['小队'][meta['小队']];
+      if (sq && sq['绑定类型']) { setRelationBinding(meta, sq['绑定类型'], sq['绑定对象'], sq['绑定对象名称'] || ''); return; }
+      if (meta['种类'] === 'bar') setRelationBinding(meta, 'town', meta['城镇'] || '', meta['城镇名'] || '');
+    });
+    dyn['版本'] = SCHEMA_VERSION;
     return dyn;
   }
   function addEvent(dyn, text) {
@@ -97,6 +348,26 @@
     if (!Array.isArray(dyn['最近事件'])) dyn['最近事件'] = [];
     dyn['最近事件'].push(String(text));
     if (dyn['最近事件'].length > 40) dyn['最近事件'] = dyn['最近事件'].slice(-40);
+  }
+  // Create (or refresh) a building-bound resident squad record for generated town NPCs.
+  function putResidentSquad(dyn, place, roleId, members, cycle, faction, funds, initialFunds) {
+    var rule = RESIDENT_SQUAD_RULES[roleId];
+    var id = residentSquadId(place, roleId);
+    var start = num(funds, 0), initial = initialFunds === undefined ? start : num(initialFunds, start);
+    var rec = {
+      '编号': id, '种类': rule.kind, '名称': place.name.zh + rule.suffix, '城镇': place.id, '城镇名': place.name.zh,
+      '派系': faction || (place.faction && place.faction.zh) || '未知',
+      '成员': members.map(function(m) { return m['本地生成']['编号']; }),
+      '成员名称': members.map(function(m) { return m['姓名']; }),
+      '资金': start, '初始资金': initial, '上次购物周期': null, '购物次数': 0, '购物记录': [], '创建周期': cycle
+    };
+    applyResidentSquadBinding(rec, place, roleId);
+    dyn['小队'][id] = rec;
+    return rec;
+  }
+  function roleBinding(roleId) {
+    var rule = RESIDENT_SQUAD_RULES[roleId];
+    return { type: rule.bindingType, target: rule.bindingTarget, label: bindingLabel(rule.bindingTarget, rule.bindingLabel) };
   }
   function templateFor(roleId) {
     var list = Npc && Npc.NPC_TEMPLATES || [];
@@ -162,7 +433,9 @@
     rel['本地生成'] = {
       '编号': 'gen:' + place.id + ':' + ctx.kind + ':' + ctx.cycle + ':' + ctx.ordinal + ':' + ctx.index,
       '城镇': place.id, '城镇名': place.name.zh, '小队': ctx.squadId || '', '种类': ctx.kind,
-      '角色': spec.roleId, '周期': ctx.cycle, '可刷新': ctx.refreshable === true
+      '角色': spec.roleId, '周期': ctx.cycle, '可刷新': ctx.refreshable === true,
+      '绑定类型': ctx.binding ? ctx.binding.type : '', '绑定对象': ctx.binding ? ctx.binding.target : '',
+      '绑定对象名称': ctx.binding ? ctx.binding.label : ''
     };
     ctx.index += 1;
     return rel;
@@ -191,67 +464,73 @@
     var used = collectUsedNames(state);
     var townRec = {
       '名称': place.name.zh, '控制派系': place.faction && place.faction.zh || '未知', '首次生成周期': cycle,
-      '最近周期': cycle, '常驻小队': [], '酒吧小队': null, '酒吧周期': null, '酒吧代次': 0, '本地生成': true
+      '最近周期': cycle, '常驻小队': [], '酒吧小队': null, '酒吧周期': null, '酒吧代次': 0, '本地生成': true,
+      '分类': townClassification(place), '覆盖': null, '覆盖状态': 'not-captured', '模型版本': SCHEMA_VERSION
     };
     dyn['城镇'][place.id] = townRec;
     var created = [];
-    var baseCtx = { rng: rng, used: used, cycle: cycle, ordinal: 'static', kind: 'merchant', squadId: '', refreshable: false, place: place, index: 0 };
-    var baseIndex = 0;
-    function nextBaseCtx(kind, squadId, ordinal) {
-      baseCtx.kind = kind; baseCtx.squadId = squadId || ''; baseCtx.ordinal = ordinal; baseCtx.place = place;
+    var baseCtx = { rng: rng, used: used, cycle: cycle, ordinal: 'static', kind: 'merchant', squadId: '', refreshable: false, place: place, index: 0, binding: null };
+    function nextBaseCtx(kind, squadId, ordinal, binding) {
+      baseCtx.kind = kind; baseCtx.squadId = squadId || ''; baseCtx.ordinal = ordinal; baseCtx.place = place; baseCtx.binding = binding || null;
       return baseCtx;
     }
     // Shopkeepers: avoid duplicating roles which already exist in the current settlement.
+    // Each shopkeeper type forms its own building-bound resident squad.
     var bartenderFaction = isTradeNinjaTown(place) ? TRADE_NINJA : (place.faction && place.faction.zh) || '未知';
     if (!existingRoleAtTown(state, place, 'bartender')) {
-      appendRelation(state, {
+      var bartenderSquad = residentSquadId(place, 'bartender');
+      var bartenderRel = appendRelation(state, {
         roleId: 'bartender', relationType: '酒保', favor: 10, faction: bartenderFaction,
         description: place.name.zh + '酒馆的本地酒保；吧台与酒水交易由程序结算。',
         thought: '擦着杯子，留意进出酒馆的陌生人。'
-      }, nextBaseCtx('merchant', 'merchant:' + place.id + ':bartender', 'static'));
+      }, nextBaseCtx('merchant', bartenderSquad, 'static', roleBinding('bartender')));
+      putResidentSquad(dyn, place, 'bartender', [bartenderRel], cycle, bartenderFaction, 0);
+      townRec['常驻小队'].push(bartenderSquad);
       created.push('酒保');
     }
     if (!existingRoleAtTown(state, place, 'general_merchant')) {
-      appendRelation(state, {
-        roleId: 'general_merchant', relationType: '店主', favor: 5, faction: place.faction && place.faction.zh || '未知',
+      var generalFaction = place.faction && place.faction.zh || '未知';
+      var generalSquad = residentSquadId(place, 'general_merchant');
+      var generalRel = appendRelation(state, {
+        roleId: 'general_merchant', relationType: '店主', favor: 5, faction: generalFaction,
         description: place.name.zh + '杂货店铺的本地店主；货物由本地商店库存程序提供。',
         thought: '清点着货架，盘算今天的进项。'
-      }, nextBaseCtx('merchant', 'merchant:' + place.id + ':general', 'static'));
+      }, nextBaseCtx('merchant', generalSquad, 'static', roleBinding('general_merchant')));
+      putResidentSquad(dyn, place, 'general_merchant', [generalRel], cycle, generalFaction, 0);
+      townRec['常驻小队'].push(generalSquad);
       created.push('杂货店主');
     }
-    // Town residents and guards form one persistent local group. Residents are shoppers.
-    var townSquadId = 'town:' + place.id + ':static';
-    var memberIds = [], funds = 0, members = [];
+    // Guards form their own building-bound squad (logical post 'town-guard'); they do not shop.
+    // Residents form a separate building-bound squad (small-residence) and are the shoppers.
     var localFaction = place.faction && place.faction.zh || '未知';
     var guardFaction = isTradeNinjaTown(place) ? TRADE_NINJA : localFaction;
     var guardCount = rng.int(2, 4), residentCount = rng.int(1, 3);
+    var guardSquadId = residentSquadId(place, 'guard');
+    var guardMembers = [];
     for (var gi = 0; gi < guardCount; gi++) {
-      var guard = appendRelation(state, {
+      guardMembers.push(appendRelation(state, {
         roleId: 'guard', relationType: '守卫', favor: 5, faction: guardFaction,
         description: place.name.zh + '的本地守卫（' + (guardFaction === TRADE_NINJA ? '忍者商人警卫' : guardFaction) + '）。',
         thought: '守住街口，警惕麻烦。'
-      }, nextBaseCtx('town', townSquadId, 'static'));
-      memberIds.push(guard['本地生成']['编号']);
-      members.push({ id: guard['本地生成']['编号'], name: guard['姓名'], roleId: 'guard' });
+      }, nextBaseCtx('guard', guardSquadId, 'static', roleBinding('guard'))));
     }
+    putResidentSquad(dyn, place, 'guard', guardMembers, cycle, guardFaction, 0);
+    townRec['常驻小队'].push(guardSquadId);
+    var residentSquadIdValue = residentSquadId(place, 'resident');
+    var residentMembers = [], residentFunds = 0;
     for (var ri = 0; ri < residentCount; ri++) {
-      var resident = appendRelation(state, {
+      residentMembers.push(appendRelation(state, {
         roleId: 'resident', relationType: '居民', favor: 0, faction: localFaction,
         description: place.name.zh + '的本地居民；按本地生活物资类别采购。',
         thought: '今天还得去店铺补些吃的。'
-      }, nextBaseCtx('town', townSquadId, 'static'));
-      memberIds.push(resident['本地生成']['编号']);
-      var rule = SHOPPER_RULES.resident; funds += rng.range(rule.funds);
-      members.push({ id: resident['本地生成']['编号'], name: resident['姓名'], roleId: 'resident' });
+      }, nextBaseCtx('resident', residentSquadIdValue, 'static', roleBinding('resident'))));
+      var residentRule = SHOPPER_RULES.resident;
+      residentFunds += rng.range(residentRule.funds);
     }
-    dyn['小队'][townSquadId] = {
-      '编号': townSquadId, '种类': 'town', '名称': place.name.zh + '居民小队', '城镇': place.id, '城镇名': place.name.zh,
-      '派系': localFaction, '成员': memberIds, '资金': funds, '初始资金': funds, '上次购物周期': null, '购物次数': 0,
-      '购物记录': [], '创建周期': cycle
-    };
-    townRec['常驻小队'] = [townSquadId];
-    if (created.length || members.length) addEvent(dyn, place.name.zh + '：生成' + created.concat(['守卫×' + guardCount, '居民×' + residentCount]).join('、') + '。');
-    return members.length + created.length > 0;
+    putResidentSquad(dyn, place, 'resident', residentMembers, cycle, localFaction, residentFunds);
+    townRec['常驻小队'].push(residentSquadIdValue);
+    if (created.length || guardMembers.length || residentMembers.length) addEvent(dyn, place.name.zh + '：生成' + created.concat(['守卫×' + guardMembers.length, '居民×' + residentMembers.length]).join('、') + '。');
+    return residentMembers.length + guardMembers.length + created.length > 0;
   }
 
   function barRelationPreserved(rel) {
@@ -288,7 +567,7 @@
     } else {
       while (specs.length < total) specs.push({ roleId: 'tavern_patron', relationType: '酒客', description: '本地酒馆里的酒客。' });
     }
-    var ctx = { rng: rng, used: used, cycle: cycle, ordinal: ordinal, kind: 'bar', squadId: squadId, refreshable: true, place: place, index: 0 };
+    var ctx = { rng: rng, used: used, cycle: cycle, ordinal: ordinal, kind: 'bar', squadId: squadId, refreshable: true, place: place, index: 0, binding: { type: 'town', target: place.id, label: place.name.zh } };
     var funds = 0;
     specs.forEach(function(spec) {
       var rel = appendRelation(state, Object.assign({}, spec, { faction: squadFaction, favor: 0, thought: '和酒馆里的人交换着眼色。' }), ctx);
@@ -302,6 +581,7 @@
       '成员名称': members.map(function(m) { return m.name; }), '资金': funds, '初始资金': funds,
       '上次购物周期': null, '购物次数': 0, '购物记录': [], '创建周期': cycle, '刷新代次': ordinal
     };
+    applyBarSquadBinding(dyn['小队'][squadId]);
     townRec['酒吧小队'] = squadId;
     townRec['酒吧周期'] = cycle;
     townRec['酒吧代次'] = ordinal;
@@ -354,7 +634,7 @@
     if (!merchants.length || !dyn) return { state: out, events: events, processed: processed };
     var squadIds = Object.keys(dyn['小队'] || {}).filter(function(id) {
       var squad = dyn['小队'][id];
-      return squad && squad['城镇'] === place.id && (squad['种类'] === 'bar' || squad['种类'] === 'town');
+      return squad && squad['城镇'] === place.id && (squad['种类'] === 'bar' || squad['种类'] === 'resident' || squad['种类'] === 'town');
     });
     squadIds.forEach(function(squadId) {
       var squad = dyn['小队'][squadId];
@@ -412,7 +692,7 @@
     var next = clone(inputState || {});
     var dyn = ensureDynamic(next);
     var place = currentPlace(next), events = [], changed = false;
-    if (!place || !isSupportedTown(place)) return { ok: true, state: next, events: events, changed: false, reason: 'not-supported-town', placeName: place ? place.name.zh : '' };
+    if (!place || !isSupportedTown(place, options)) return { ok: true, state: next, events: events, changed: false, reason: 'not-supported-town', placeName: place ? place.name.zh : '' };
     var cycle = dayCycle(next);
     if (cycle === null) return { ok: false, state: next, events: events, changed: false, reason: 'invalid-time' };
     var townRec = dyn['城镇'][place.id];
@@ -440,7 +720,7 @@
     var next = clone(inputState || {});
     ensureDynamic(next);
     var place = currentPlace(next);
-    if (!place || !isSupportedTown(place)) return { ok: false, reason: 'not-supported-town', state: next, events: [] };
+    if (!place || !isSupportedTown(place, options)) return { ok: false, reason: 'not-supported-town', state: next, events: [] };
     var cycle = dayCycle(next);
     if (cycle === null) return { ok: false, reason: 'invalid-time', state: next, events: [] };
     var res = simulateShopping(next, place, cycle, { force: options.force === true });
@@ -506,9 +786,21 @@
     return { ok: true, state: next, index: index, name: rel['姓名'], faction: UC_FACTION, amount: b.amount, payout: payout, dead: dead, location: place.name.zh, message: '在' + place.name.zh + '移交' + rel['姓名'] + '，获得 ' + payout + ' 开币（' + (dead ? '尸体半额' : '活捉全额') + '）。' };
   }
 
-  function summary(state) {
+  function squadBindingView(sq) {
+    if (!sq || typeof sq !== 'object') return null;
+    return {
+      type: sq['绑定类型'] || '', typeLabel: bindingTypeLabel(sq['绑定类型']),
+      target: sq['绑定对象'] || '', targetName: sq['绑定对象名称'] || '',
+      building: sq['绑定建筑'] === undefined ? null : sq['绑定建筑'],
+      roaming: sq['漫游'] === true, refreshWithTown: sq['随城镇刷新'] === true,
+      persistsWhenRegionUnloaded: sq['区域卸载保留'] === true,
+      refreshNote: sq['刷新语义'] || ''
+    };
+  }
+
+  function summary(state, options) {
     var place = currentPlace(state);
-    if (!place || !isSupportedTown(place)) return { ok: false, reason: 'not-supported-town', placeName: place ? place.name.zh : '', supported: false, claimables: [] };
+    if (!place || !isSupportedTown(place, options)) return { ok: false, reason: 'not-supported-town', placeName: place ? place.name.zh : '', supported: false, claimables: [], classification: place ? classificationView(place, null) : null };
     var dyn = state && state[STATE_KEY] || {};
     var townRec = dyn['城镇'] && dyn['城镇'][place.id] || null;
     var rels = Array.isArray(state && state['人际关系']) ? state['人际关系'] : [];
@@ -517,24 +809,45 @@
     var merchants = rels.filter(function(r) { return r && !isAnimal(r) && sameTownRelation(r, place) && Merchants && Merchants.identifyMerchant(r); }).map(member);
     var guards = generated.filter(function(r) { return r['本地生成']['角色'] === 'guard'; }).map(member);
     var residents = generated.filter(function(r) { return r['本地生成']['角色'] === 'resident'; }).map(member);
+    var residentSquads = [];
+    if (townRec && Array.isArray(townRec['常驻小队']) && dyn['小队']) {
+      townRec['常驻小队'].forEach(function(sid) {
+        var sq = dyn['小队'][sid];
+        if (!sq) return;
+        var sqMembers = rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === sid; }).map(member);
+        residentSquads.push({
+          id: sid, name: sq['名称'], kind: sq['种类'], faction: sq['派系'],
+          funds: num(sq['资金'], 0), initialFunds: num(sq['初始资金'], 0),
+          shoppingCount: num(sq['购物次数'], 0), lastShoppingCycle: sq['上次购物周期'] === undefined ? null : sq['上次购物周期'],
+          binding: squadBindingView(sq), members: sqMembers,
+          migrationNote: sq['迁移备注'] || ''
+        });
+      });
+    }
     var bar = null;
     if (townRec && townRec['酒吧小队'] && dyn['小队'] && dyn['小队'][townRec['酒吧小队']]) {
       var squad = dyn['小队'][townRec['酒吧小队']];
       var squadMembers = rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['小队'] === townRec['酒吧小队']; }).map(member);
-      bar = { id: squad['编号'], name: squad['名称'], faction: squad['派系'], funds: num(squad['资金'], 0), initialFunds: num(squad['初始资金'], 0), members: squadMembers, lastShoppingCycle: squad['上次购物周期'], shoppingCount: num(squad['购物次数'], 0), purchases: Array.isArray(squad['购物记录']) ? squad['购物记录'].slice(-4) : [] };
+      bar = { id: squad['编号'], name: squad['名称'], faction: squad['派系'], funds: num(squad['资金'], 0), initialFunds: num(squad['初始资金'], 0), members: squadMembers, lastShoppingCycle: squad['上次购物周期'], shoppingCount: num(squad['购物次数'], 0), purchases: Array.isArray(squad['购物记录']) ? squad['购物记录'].slice(-4) : [], binding: squadBindingView(squad) };
     }
     return {
       ok: true, supported: true, generated: !!townRec, placeId: place.id, townName: place.name.zh, cycle: dayCycle(state),
+      classification: classificationView(place, townRec),
+      coverage: townRec ? (townRec['覆盖'] === undefined ? null : townRec['覆盖']) : null,
+      coverageStatus: townRec && townRec['覆盖状态'] ? townRec['覆盖状态'] : 'not-captured',
       controlFaction: place.faction && place.faction.zh || '未知', isUnitedCities: isUnitedCitiesPlace(place),
-      merchants: merchants, guards: guards, residents: residents, bar: bar,
+      merchants: merchants, guards: guards, residents: residents, residentSquads: residentSquads, bar: bar,
       events: Array.isArray(dyn['最近事件']) ? dyn['最近事件'].slice(-8) : [],
       claimables: claimableBounties(state)
     };
   }
 
   return {
-    VERSION: VERSION, STATE_KEY: STATE_KEY, SPECIAL_BAR_TOWNS: SPECIAL_BAR_TOWNS.slice(), SHOPPER_RULES: clone(SHOPPER_RULES),
+    VERSION: VERSION, SCHEMA_VERSION: SCHEMA_VERSION, STATE_KEY: STATE_KEY, SPECIAL_BAR_TOWNS: SPECIAL_BAR_TOWNS.slice(),
+    SHOPPER_RULES: clone(SHOPPER_RULES), GENERATION_POLICY: clone(GENERATION_POLICY), LOGICAL_BUILDINGS: clone(LOGICAL_BUILDINGS),
+    RESIDENT_SQUAD_RULES: clone(RESIDENT_SQUAD_RULES),
     isSupportedTown: isSupportedTown, isUnitedCitiesPlace: isUnitedCitiesPlace, currentPlace: currentPlace, dayCycle: dayCycle, itemCategory: itemCategory,
+    classificationOf: function(place) { return classificationView(place, null); },
     bootstrap: bootstrap, syncCurrentTown: syncCurrentTown, runNpcShopping: runNpcShopping, summary: summary,
     claimableBounties: claimableBounties, claimBounty: claimBounty, isIncapacitated: isIncapacitated
   };
