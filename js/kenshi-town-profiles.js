@@ -10,13 +10,18 @@
    Plain objects merge recursively; arrays in a higher layer replace the whole array.
    The framework currently drives building lists and local bar/shack services only.
    It is read-only: WorldData and save state are never modified.
+
+   v0.116: attaches the read-only Kenshi Wiki major-town reference archive (KenshiTownData)
+   to resolved contexts as `townReference` / `profile.reference` for the 27 major towns;
+   three hostile ruins (卡特龙流亡者 / 鱼岛 / 南部蜂巢族) get explicit empty building lists.
+   Local enterable buildings and services are otherwise unchanged.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-cannibals.js'));
-  else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves, root.KenshiTownTaxonomy, root.KenshiCannibals);
-})(typeof self !== 'undefined' ? self : this, function(World, Shinobi, Taxonomy, Cannibals) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-cannibals.js'), require('./kenshi-town-data.js'));
+  else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves, root.KenshiTownTaxonomy, root.KenshiCannibals, root.KenshiTownData);
+})(typeof self !== 'undefined' ? self : this, function(World, Shinobi, Taxonomy, Cannibals, TownData) {
   'use strict';
-  var VERSION = 'town-profiles-0.2';
+  var VERSION = 'town-profiles-0.3';
 
   function clean(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
@@ -81,6 +86,19 @@
       buildings: ['bar', 'thieves-tower', 'small-shack'],
       services: { bar: { ownerFaction: '忍者商人' } },
       notes: '枢纽城专属资料：开放小棚屋、不开放小型住宅；酒吧由忍者商人经营；存在盗贼塔。'
+    },
+    // v0.116: hostile ruins from the wiki town data (no shops / bar / residence listed).
+    '卡特龙流亡者': {
+      buildings: [],
+      notes: '卡特龙流亡者专属资料（v0.116 百科城镇资料）：灰烬之地深处的第二帝国流亡者据点，无本地可进入的商店/酒吧/住宅建筑。'
+    },
+    '鱼岛': {
+      buildings: [],
+      notes: '鱼岛专属资料（v0.116 百科城镇资料）：鱼形人占据的废墟，无本地可进入的商店/酒吧/住宅建筑。'
+    },
+    '南部蜂巢族': {
+      buildings: [],
+      notes: '南部蜂巢族专属资料（v0.116 百科城镇资料）：敌对蜂巢聚落（蜂巢王座与蜂巢公社屋），无本地可进入的商店/酒吧/住宅建筑。'
     }
   };
   // The user-provided Shinobi Thieves reference lists exactly eight towns with a Thieves Guild tower.
@@ -106,6 +124,12 @@
     var ids = profile && Array.isArray(profile.buildings) ? profile.buildings : [];
     return ids.map(building).filter(Boolean);
   }
+  /** v0.116: read-only wiki town reference data (KenshiTownData); null when the place is not one of the 27 major towns. */
+  function townReference(name) {
+    var key = clean(name);
+    if (!key || !TownData || typeof TownData.byName !== 'function') return null;
+    return TownData.byName(key);
+  }
 
   /**
    * Resolve the profile for a state object or location string.
@@ -127,6 +151,7 @@
     var warnings = [];
     var factionData = factionName && FACTIONS[factionName] ? clone(FACTIONS[factionName]) : null;
     var townData = townName && TOWNS[townName] ? clone(TOWNS[townName]) : null;
+    var reference = townReference(townName);
     if (options.factionProfile) factionData = merge(factionData || {}, options.factionProfile);
     if (options.townProfile) townData = merge(townData || {}, options.townProfile);
 
@@ -170,6 +195,7 @@
       seen[id] = true; valid.push(id);
     });
     profile.buildings = valid;
+    if (reference) profile.reference = clone(reference);
 
     return {
       rawLocation: rawLocation,
@@ -181,6 +207,8 @@
       townLabel: townName || '未知地点',
       factionLabel: factionName || '未知派系',
       townConfigured: !!(townName && TOWNS[townName]),
+      townReference: reference ? clone(reference) : null,
+      townReferenceConfigured: !!reference,
       factionConfigured: !!(factionName && FACTIONS[factionName]),
       barOwnerFaction: ownerFaction || null,
       townProfile: townData ? clone(townData) : null,
@@ -202,6 +230,7 @@
     building: building,
     buildingByName: buildingByName,
     buildingsOf: buildingsOf,
+    townReference: townReference,
     resolve: resolve
   };
 });

@@ -2915,6 +2915,26 @@ function syncLastAssistantSnapshot(state) {
     return html;
   }
 
+  /** v0.116: wiki town reference block (KenshiTownData). Reference only; local enterable
+   *  buildings remain the profile-driven buttons above. */
+  function townReferenceHtml(ref) {
+    if (!ref || typeof ref !== 'object') return '';
+    var meta = [];
+    if (ref.englishName) meta.push(ref.englishName);
+    if (ref.factionEnglish) meta.push(ref.factionEnglish);
+    if (ref.region) meta.push('区域 ' + ref.region + (ref.regionEnglish ? '（' + ref.regionEnglish + '）' : ''));
+    var list = Array.isArray(ref.buildings) ? ref.buildings.map(function(b) {
+      var name = b && (b.name || b.nameEn) ? String(b.name || b.nameEn) : '';
+      if (!name) return '';
+      var count = Number(b.count) || 1;
+      return count > 1 ? name + '×' + count : name;
+    }).filter(Boolean) : [];
+    return '<div class="form-hint">百科城镇资料（Kenshi Wiki）：' + esc(meta.join(' · ')) +
+      (ref.description ? '<br>' + esc(ref.description) : '') +
+      '<br>' + (list.length ? '百科建筑与商店（资料记录，未接入本地进入）：' + esc(list.join('、')) : '百科建筑与商店：' + esc(ref.buildingsNote || '资料未列出商店或可进入建筑。')) +
+      '</div>';
+  }
+
   /** Building panel driven by the resolved town/faction profile. No town-specific names or
    *  bed prices are hard-coded here: buttons, bed services, alliance hints and shack data all
    *  come from KenshiTownProfiles, while KenshiHubServices performs the validated actions. */
@@ -2933,7 +2953,8 @@ function syncLastAssistantSnapshot(state) {
       }).join('');
       return '<div class="panel-card"><div class="panel-title"><span>当前城市建筑</span><span class="mvu-badge">' + badge + '</span></div>' +
         '<div class="location-npc-actions">' + (buttons || '<span class="form-hint">该地点没有开放的本地建筑。</span>') + '</div>' +
-        '<div class="form-hint">' + esc(profile.notes || '建筑与服务按当前城镇与派系资料解析。') + '</div></div>';
+        '<div class="form-hint">' + esc(profile.notes || '建筑与服务按当前城镇与派系资料解析。') + '</div>' +
+        townReferenceHtml(ctx.townReference) + '</div>';
     }
     var roomDef = TP.buildingByName(roomName);
     var kind = roomDef ? roomDef.kind : '';

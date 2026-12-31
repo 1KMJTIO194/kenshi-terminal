@@ -69,6 +69,8 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(panelText.includes('巴克镇 · 联合城'), 'generic non-tower building panel shows its own town and controlling faction');
   assert.ok(panelText.includes('进入酒吧') && panelText.includes('进入小型住宅'), 'generic non-tower town keeps the shared building buttons');
   assert.ok(!panelText.includes('进入小棚屋') && !panelText.includes('进入盗贼塔') && panelText.includes('通用建筑与服务'), 'generic non-tower town has neither the Hub shack nor a thieves tower');
+  assert.ok(panelText.includes('百科城镇资料（Kenshi Wiki）：Bark · United Cities · 区域 大沙漠（The Great Desert）'), 'building panel shows wiki town reference metadata (v0.116)');
+  assert.ok(panelText.includes('百科建筑与商店（资料记录，未接入本地进入）：防具商店、帝国酒吧、农场商店、综合商店、机械商店、贵族宅邸、发电站×2、游侠商店、奴隶商店'), 'building panel lists wiki buildings/shops as reference only (v0.116)');
   w.ST.ui.hubService('enter', '酒吧');
   panelText = buildingPanelText();
   assert.ok(panelText.includes('租露营床 25/天×4') && panelText.includes('租床 50/天×8') && panelText.includes('租骨人修理床 200/天×8'), 'bar beds and prices come from the resolved profile');
