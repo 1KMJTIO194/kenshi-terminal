@@ -14,14 +14,22 @@
    v0.116: attaches the read-only Kenshi Wiki major-town reference archive (KenshiTownData)
    to resolved contexts as `townReference` / `profile.reference` for the 27 major towns;
    three hostile ruins (卡特龙流亡者 / 鱼岛 / 南部蜂巢族) get explicit empty building lists.
-   Local enterable buildings and services are otherwise unchanged.
+   v0.118: turns the wiki building/shop lists into LOCAL SERVICE BUILDINGS for the 27 major
+   towns (user-confirmed scope): bars, general/weapon/armour/clothing/headgear/boot shops,
+   mechanical/robotics/tech workshops, travel shops, farm shops/bakeries, tech hunter shops,
+   the fish-and-drugs stall and small shacks become enterable; police stations, power
+   stations, barracks, noble houses, temples, thrones, storages, farms and ruins stay
+   reference-only. Counts are expanded into separate buildings (酒吧×2 -> 酒吧1/酒吧2);
+   non-service wiki buildings stay data. Each service building template carries the local
+   merchant role (`roleId`) that trades there; shopkeepers are generated per role category
+   (one per category per town) by KenshiTownDynamics.
    ================================================================================= */
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-cannibals.js'), require('./kenshi-town-data.js'));
   else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves, root.KenshiTownTaxonomy, root.KenshiCannibals, root.KenshiTownData);
 })(typeof self !== 'undefined' ? self : this, function(World, Shinobi, Taxonomy, Cannibals, TownData) {
   'use strict';
-  var VERSION = 'town-profiles-0.3';
+  var VERSION = 'town-profiles-0.4';
 
   function clean(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
@@ -40,10 +48,29 @@
 
   // Building registry: profiles refer to buildings by id; UI and services use the resolved names.
   var BUILDINGS = {
-    bar: { id: 'bar', name: '酒吧', kind: 'bar', description: '可进入酒吧租用床位；具体床位与价格由当前城镇/派系资料决定。' },
+    bar: { id: 'bar', name: '酒吧', kind: 'bar', shopType: 'bar', roleId: 'bartender', description: '可进入酒吧租用床位；具体床位与价格由当前城镇/派系资料决定。店主为本地生成的酒保（每城 1 名，本地原型）。' },
     'thieves-tower': { id: 'thieves-tower', name: '盗贼塔', kind: 'thieves-guild', description: '忍者小偷据点盗贼塔；会员入会、会员免费床、本地简化训练设施与忍者商人商店（v0.100），进入时生成塔内常驻 NPC 并绑定建筑（v0.104）；会员可在此与行会整形师对话，免费整形、改变性别与改名（v0.106，改造范围仅外貌与性别，另可改名）。塔内共4层并新增楼层切换：第一层桌凳（入会与忍者商人商店）、第二层训练设施与行会整形师、第三层床×3、顶楼露营床（v0.108；楼层家具数量模糊处与驻塔人物楼层/家具分配为本地原型，切换楼层不推进时间）。地点页人物列表只显示当前楼层的塔内人物并标注楼层/家具，塔外或其他楼层不能与驻塔人物交谈、偷窃、暗杀或攻击（v0.110，本地原型）。' },
     'small-residence': { id: 'small-residence', name: '小型住宅', kind: 'generic', description: '通用建筑；当前仅提供进入与离开。' },
-    'small-shack': { id: 'small-shack', name: '小棚屋', kind: 'shack', description: '含普通床；只有当前城镇资料开放该建筑时才能进入。' }
+    'small-shack': { id: 'small-shack', name: '小棚屋', kind: 'shack', description: '含普通床；只有当前城镇资料开放该建筑时才能进入。' },
+    // v0.118: service buildings derived from the Kenshi Wiki building lists of the 27 major towns.
+    // kind 'shop' buildings are enterable; their shopkeeper is generated from `roleId`
+    // (one merchant per role category per town, local prototype).
+    'general-shop': { id: 'general-shop', name: '综合商店', kind: 'shop', shopType: 'general', roleId: 'general_merchant', description: '综合商店：百科记录的日用品与工具店铺；本地由杂货店主按综合商店模板交易（库存为本地精简原型）。' },
+    'weapon-shop': { id: 'weapon-shop', name: '武器商店', kind: 'shop', shopType: 'weapons', roleId: 'weapons_merchant', description: '武器商店（含百科中的铁匠铺/碎铁匠）：本地由武器商人交易，库存为本地精简武器原型。' },
+    'ranger-shop': { id: 'ranger-shop', name: '游侠商店', kind: 'shop', shopType: 'weapons', roleId: 'weapons_merchant', description: '游侠商店（弩具店）：百科记录为出售十字弩与弩矢的武器商店；本地由武器商人按武器模板交易（本地适配）。' },
+    'armour-shop': { id: 'armour-shop', name: '防具商店', kind: 'shop', shopType: 'armor', roleId: 'armor_merchant', description: '防具商店：本地由护甲商人交易，出售基础护甲与头盔（库存为本地精简原型）。' },
+    'clothing-shop': { id: 'clothing-shop', name: '服装商店', kind: 'shop', shopType: 'clothing', roleId: 'clothing_merchant', description: '服装商店：本地由衣物商人交易，出售布料衣物。' },
+    'headgear-shop': { id: 'headgear-shop', name: '头部装备商店', kind: 'shop', shopType: 'clothing', roleId: 'clothing_merchant', description: '头部装备商店：百科记录的帽子/头盔店；本地由衣物商人按衣物模板交易（本地适配）。' },
+    'boot-shop': { id: 'boot-shop', name: '靴子商店', kind: 'shop', shopType: 'clothing', roleId: 'clothing_merchant', description: '靴子商店：百科记录的鞋靴店；本地由衣物商人按衣物模板交易（本地适配）。' },
+    'mechanical-shop': { id: 'mechanical-shop', name: '机械商店', kind: 'shop', shopType: 'tech', roleId: 'tech_merchant', description: '机械商店：本地由科技机械商人交易，出售工具、零件与急救包。' },
+    'robotics-shop': { id: 'robotics-shop', name: '机器人商店', kind: 'shop', shopType: 'tech', roleId: 'tech_merchant', description: '机器人商店：百科记录的义肢/机器人商店；本地由科技机械商人交易（本地适配）。' },
+    'robotics-workshop': { id: 'robotics-workshop', name: '机器人工作坊', kind: 'shop', shopType: 'tech', roleId: 'tech_merchant', description: '机器人工作坊：百科记录的机器人/义肢工坊；本地由科技机械商人交易（本地适配）。' },
+    'tech-workshop': { id: 'tech-workshop', name: '科技工坊', kind: 'shop', shopType: 'tech', roleId: 'tech_merchant', description: '科技工坊：百科记录的科技工坊；本地由科技机械商人交易（本地适配）。' },
+    'tech-hunter-shop': { id: 'tech-hunter-shop', name: '科技猎人商店', kind: 'shop', shopType: 'tech', roleId: 'tech_merchant', description: '科技猎人商店：科技猎手经营的商店；本地由科技机械商人交易（本地适配）。' },
+    'travel-shop': { id: 'travel-shop', name: '旅行用品店', kind: 'shop', shopType: 'travel', roleId: 'travel_merchant', description: '旅行用品店（含百科中的旅行与维修/旅行装备店）：本地由旅行用品商人交易，出售急救包、夹板、绳索与工具。' },
+    'farm-shop': { id: 'farm-shop', name: '农场商店', kind: 'shop', shopType: 'food', roleId: 'food_merchant', description: '农场商店：本地由食品农牧商人交易，出售干肉、米饭、面包与酒类。' },
+    'bakery': { id: 'bakery', name: '面包房', kind: 'shop', shopType: 'food', roleId: 'food_merchant', description: '面包房：本地由食品农牧商人交易，出售面包、米饭与干肉。' },
+    'fish-drug-shop': { id: 'fish-drug-shop', name: '鱼与毒品贩子', kind: 'shop', shopType: 'shinobi', roleId: 'black_market_merchant', description: '鱼与毒品贩子：沼泽黑市摊位；本地由黑市商人交易，收违禁品与赃物、出售鱼与毒品（本地适配）。' }
   };
   var DEFAULT_BUILDINGS = ['bar', 'small-residence'];
   var DEFAULT_BEDS = [
@@ -101,28 +128,164 @@
       notes: '南部蜂巢族专属资料（v0.116 百科城镇资料）：敌对蜂巢聚落（蜂巢王座与蜂巢公社屋），无本地可进入的商店/酒吧/住宅建筑。'
     }
   };
-  // The user-provided Shinobi Thieves reference lists exactly eight towns with a Thieves Guild tower.
-  // Other places keep the generic bar / small-residence buildings and no thieves tower.
-  if (Shinobi && Array.isArray(Shinobi.TOWER_TOWNS)) {
-    Shinobi.TOWER_TOWNS.forEach(function(townName) {
-      if (TOWNS[townName]) return;
-      TOWNS[townName] = {
-        buildings: ['bar', 'thieves-tower', 'small-residence'],
-        notes: townName + '专属资料：存在盗贼塔；塔内会员、设施、库存与居民资料见 KenshiShinobiThieves。'
-      };
-    });
+  // v0.118: Kenshi Wiki building name (English, normalized) -> local service building template.
+  // Unmapped wiki buildings (police stations, power stations, barracks, noble houses, temples,
+  // thrones, storages, farms, ruins, slave shops, faction HQs, ...) stay reference-only.
+  var WIKI_BUILDING_MAP = {
+    // bars (酒吧; includes 黑市酒吧/赌场酒吧/冒险者酒吧/中继站酒吧)
+    'bar': 'bar', 'empire bar': 'bar', 'mongrel bar': 'bar', 'tech hunter bar': 'bar',
+    'flats lagoon bar': 'bar', 'bar of mourn': 'bar', 'adventurer bar/waystation': 'bar',
+    'black market bar': 'bar', 'blackshifter casino bar': 'bar',
+    // towers and shacks
+    'thieves guild': 'thieves-tower', 'shinobi thieves watchtower': 'thieves-tower',
+    'small shack': 'small-shack', 'small shack (residential)': 'small-shack',
+    // general shops
+    'general shop': 'general-shop', 'empire general shop': 'general-shop', 'holy general shop': 'general-shop',
+    "drifter's last general shop": 'general-shop', 'swamp general shop': 'general-shop',
+    // weapon shops (including smithies and crossbow/ranger shops)
+    'weapon shop': 'weapon-shop', 'empire weapon shop': 'weapon-shop', 'small empire weapon shop': 'weapon-shop',
+    'mongrel weapon shop': 'weapon-shop', 'ronin weapon shop': 'weapon-shop',
+    'shark smithy': 'weapon-shop', 'catun scrapmasters': 'weapon-shop',
+    'ranger shop': 'ranger-shop', 'adventurer ranger shop': 'ranger-shop', 'empire ranger shop': 'ranger-shop',
+    // armour shops
+    'armour shop': 'armour-shop', 'empire armour shop': 'armour-shop',
+    'mongrel armor shop': 'armour-shop', 'ronin armor shop': 'armour-shop',
+    // clothing / headgear / boots
+    'clothing shop': 'clothing-shop', 'clothes shop': 'clothing-shop', 'mongrel clothes shop': 'clothing-shop',
+    'headgear shop': 'headgear-shop', 'sho-battai headgear shop': 'headgear-shop',
+    'boot shop': 'boot-shop',
+    // mechanical / robotics / tech
+    'mechanical shop': 'mechanical-shop', 'empire mechanical shop': 'mechanical-shop',
+    'adventurer mechanical shop': 'mechanical-shop', 'shark mechanical shop': 'mechanical-shop',
+    'robotics shop': 'robotics-shop', 'robotics workshop': 'robotics-workshop',
+    'mongrel robotics workshop': 'robotics-workshop', 'mongrel tech workshop': 'tech-workshop',
+    'tech hunter shop': 'tech-hunter-shop',
+    // travel / food
+    'travel gear': 'travel-shop', 'travel and repairs shop': 'travel-shop', 'shark travel shop': 'travel-shop',
+    'farm shop': 'farm-shop', 'bakery': 'bakery', 'empire bakery': 'bakery',
+    // black market stall
+    'fish and drugs seller': 'fish-drug-shop'
+  };
+  function wikiKey(nameEn) { return clean(nameEn).toLowerCase(); }
+  function mappedTemplateId(nameEn) {
+    var key = wikiKey(nameEn);
+    return Object.prototype.hasOwnProperty.call(WIKI_BUILDING_MAP, key) ? WIKI_BUILDING_MAP[key] : null;
   }
+  var INSTANCE_ID_RE = /^([a-z0-9-]+)#(\d+)$/;
+  function instanceName(baseName, index) { return baseName + String(index); }
 
-  function building(id) { return BUILDINGS[id] ? clone(BUILDINGS[id]) : null; }
+  // Resolve one building id. `#n` instance ids (酒吧1 -> 'bar#1') expand a template into
+  // numbered copies for wiki counts > 1; plain ids return the template itself.
+  function building(id) {
+    var key = clean(id);
+    var m = INSTANCE_ID_RE.exec(key);
+    if (m && BUILDINGS[m[1]]) {
+      var base = BUILDINGS[m[1]];
+      var def = clone(base);
+      def.id = key;
+      def.baseId = m[1];
+      def.instanceIndex = Number(m[2]);
+      def.name = instanceName(base.name, Number(m[2]));
+      return def;
+    }
+    return BUILDINGS[key] ? clone(BUILDINGS[key]) : null;
+  }
   function buildingByName(name) {
     var target = clean(name);
     var ids = Object.keys(BUILDINGS);
     for (var i = 0; i < ids.length; i++) if (clean(BUILDINGS[ids[i]].name) === target) return clone(BUILDINGS[ids[i]]);
+    for (var j = 0; j < ids.length; j++) {
+      var baseName = clean(BUILDINGS[ids[j]].name);
+      if (baseName && target.indexOf(baseName) === 0) {
+        var tail = target.slice(baseName.length);
+        if (/^\d+$/.test(tail) && Number(tail) >= 1) return building(ids[j] + '#' + Number(tail));
+      }
+    }
     return null;
   }
   function buildingsOf(profile) {
     var ids = profile && Array.isArray(profile.buildings) ? profile.buildings : [];
     return ids.map(building).filter(Boolean);
+  }
+  /** Shopkeeper categories present in a list of building ids: one entry per roleId, bound to the first building of that category. */
+  function rolesFromBuildingIds(ids) {
+    var out = [], seen = {};
+    (Array.isArray(ids) ? ids : []).forEach(function(id) {
+      var def = building(id);
+      if (!def || !def.roleId || seen[def.roleId]) return;
+      seen[def.roleId] = true;
+      out.push({
+        roleId: def.roleId,
+        shopType: def.shopType || '',
+        buildingId: def.id,
+        buildingName: def.name,
+        baseId: def.baseId || def.id
+      });
+    });
+    return out;
+  }
+  /** Derive local service buildings (ids expanded by wiki count) and shopkeeper roles from a wiki town reference. */
+  function deriveTownBuildings(ref) {
+    var entries = ref && Array.isArray(ref.buildings) ? ref.buildings : [];
+    var totals = {}, mapped = 0, skippedNames = [];
+    entries.forEach(function(e) {
+      var t = mappedTemplateId(e && (e.nameEn || ''));
+      if (!t || !BUILDINGS[t]) { if (e && e.nameEn) skippedNames.push(e.nameEn); return; }
+      var c = Math.max(1, Math.floor(Number(e.count) || 1));
+      totals[t] = (totals[t] || 0) + c;
+      mapped += c;
+    });
+    var ids = [], counters = {}, seen = {};
+    entries.forEach(function(e) {
+      var t = mappedTemplateId(e && (e.nameEn || ''));
+      if (!t || !BUILDINGS[t]) return;
+      var c = Math.max(1, Math.floor(Number(e.count) || 1));
+      for (var n = 1; n <= c; n++) {
+        counters[t] = (counters[t] || 0) + 1;
+        var id = totals[t] > 1 ? t + '#' + counters[t] : t;
+        if (seen[id]) continue;
+        seen[id] = true;
+        ids.push(id);
+      }
+    });
+    return { ids: ids, roles: rolesFromBuildingIds(ids), mappedCount: mapped, skippedNames: skippedNames };
+  }
+  function shopRolesForTown(name) {
+    var key = clean(name);
+    var town = key && TOWNS[key];
+    if (!town) return null;
+    var ids = Array.isArray(town.buildings) ? town.buildings : [];
+    var valid = ids.filter(function(id) { return !!building(id); });
+    return rolesFromBuildingIds(valid);
+  }
+
+  // v0.118: derive an explicit local profile for every major town covered by KenshiTownData.
+  // Explicit TOWNS entries below (枢纽城 / hostile ruins) win; counts expand into numbered buildings.
+  (function buildWikiTownProfiles() {
+    if (!TownData || typeof TownData.names !== 'function') return;
+    TownData.names().forEach(function(townName) {
+      if (TOWNS[townName]) return;
+      var derived = deriveTownBuildings(TownData.byName(townName));
+      var ref = TownData.byName(townName);
+      var notes = townName + '：可进入建筑按 Kenshi Wiki 建筑清单本地适配（v0.118）；只开放服务型建筑，百科中的非服务建筑仅作资料显示。';
+      if (derived.ids.indexOf('thieves-tower') !== -1) notes += '存在盗贼塔；塔内会员、设施、库存与居民资料见 KenshiShinobiThieves。';
+      if (!derived.ids.length && ref && FACTIONS[ref.faction] && FACTIONS[ref.faction].notes) notes = FACTIONS[ref.faction].notes;
+      TOWNS[townName] = { buildings: derived.ids, derivedFromWiki: true, notes: notes };
+    });
+  })();
+  // The user-provided Shinobi Thieves reference lists exactly eight towns with a Thieves Guild tower.
+  // Derived wiki profiles already include the tower; append it only when a tower town's list lacks it.
+  if (Shinobi && Array.isArray(Shinobi.TOWER_TOWNS)) {
+    Shinobi.TOWER_TOWNS.forEach(function(townName) {
+      if (!TOWNS[townName]) {
+        TOWNS[townName] = {
+          buildings: ['bar', 'thieves-tower', 'small-residence'],
+          notes: townName + '专属资料：存在盗贼塔；塔内会员、设施、库存与居民资料见 KenshiShinobiThieves。'
+        };
+        return;
+      }
+      if (TOWNS[townName].buildings && TOWNS[townName].buildings.indexOf('thieves-tower') === -1) TOWNS[townName].buildings.push('thieves-tower');
+    });
   }
   /** v0.116: read-only wiki town reference data (KenshiTownData); null when the place is not one of the 27 major towns. */
   function townReference(name) {
@@ -190,7 +353,7 @@
     }
     var valid = [], seen = {};
     profile.buildings.forEach(function(id) {
-      if (!BUILDINGS[id]) { warnings.push('未知建筑 id：' + id + '（已忽略）'); return; }
+      if (!building(id)) { warnings.push('未知建筑 id：' + id + '（已忽略）'); return; }
       if (seen[id]) { warnings.push('重复建筑 id：' + id + '（已去重）'); return; }
       seen[id] = true; valid.push(id);
     });
@@ -215,6 +378,7 @@
       factionProfile: factionData ? clone(factionData) : null,
       profile: clone(profile),
       buildings: buildingsOf(profile),
+      shopRoles: rolesFromBuildingIds(valid),
       layers: layers,
       warnings: warnings
     };
@@ -226,10 +390,13 @@
     DEFAULT_PROFILE: clone(DEFAULT_PROFILE),
     FACTIONS: clone(FACTIONS),
     TOWNS: clone(TOWNS),
+    WIKI_BUILDING_MAP: clone(WIKI_BUILDING_MAP),
     merge: merge,
     building: building,
     buildingByName: buildingByName,
     buildingsOf: buildingsOf,
+    deriveTownBuildings: deriveTownBuildings,
+    shopRolesForTown: shopRolesForTown,
     townReference: townReference,
     resolve: resolve
   };

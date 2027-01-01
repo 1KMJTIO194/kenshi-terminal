@@ -1487,7 +1487,7 @@
       "page": "js/kenshi-lorebook-rolebook.js#entry-1165",
       "title": "角色 - 漂流者（Drifter）",
       "entryId": 1165,
-      "version": "user-detailed-v21-cannibal-skav-race"
+      "version": "user-detailed-v22-major-town-services"
     },
     "fcsType": "OT_ADVENTURER",
     "genderChanceFemale": 0.5,
@@ -1826,7 +1826,7 @@
       "page": "js/kenshi-lorebook-rolebook.js#entry-1166",
       "title": "角色 - 酒吧赏金猎人（Bar bounty hunter）",
       "entryId": 1166,
-      "version": "user-detailed-v21-cannibal-skav-race"
+      "version": "user-detailed-v22-major-town-services"
     },
     "fcsType": "OT_ADVENTURER",
     "genderChanceFemale": 0.65,

@@ -2796,7 +2796,7 @@ function syncLastAssistantSnapshot(state) {
       html += '<div class="form-hint">联合城悬赏只能在联合城控制的城镇移交（例如恒城、巴克镇等）；本地原型省略押送流程。</div>';
     }
     html += '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.syncTown()" title="本地原型：重新生成当前城镇的酒馆小队，并让本地队伍按日周期采购一次；不推进游戏时间">推进本地酒馆动态</button></div>';
-    html += '<div class="form-hint">本地自动生成仅覆盖主要城镇（地图 type=2，暂定分类）与枢纽城/叛军基地/中继站；次要前哨/巢穴默认不生成，需显式开启。城镇居民小队绑定建筑（酒保→酒吧、杂货店主→杂货店、守卫→城镇守备、居民→小型住宅，后两类中的杂货店/守备是逻辑建筑、不可进入），酒吧小队绑定城镇整体、每日刷新一次（本地原型），离开城镇不会移除已生成小队；常驻居民/守卫不随机刷新。控制派系属于忍者小偷酒吧小队控制派系名单（死猫村、帝国平民、沙克王国、科技猎手、圣国、联合城；当前世界快照实际为沙克王国、联合城、圣国、科技猎手）的城镇会额外生成一支并存的「忍者小偷酒吧小队」（小偷/小偷销赃犯/忍者，绑定城镇整体、每日刷新）；进入盗贼塔时另生成塔内常驻 NPC，野外流浪刺客按区域每日 35% 概率本地原型触发。采购使用队伍共享资金并真实扣减本地商人库存；居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。逐城镇覆盖数据未采集；原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。食人族控制的食人族之都按敌对派系据点生成本地原型驻留成员（不生成酒保/杂货店/守卫/居民/酒馆小队，v0.112）；食人族之村、第一村庄、疑惧实验室等次要地点默认不自动生成（仅显式开启时按本地原型编制生成），食人族野外小队（食人族 6~25 人、干瘦食人族）与绑架/囚笼/烹饪坑行为未接入。</div></div>';
+    html += '<div class="form-hint">本地自动生成仅覆盖主要城镇（地图 type=2，暂定分类）与枢纽城/叛军基地/中继站；次要前哨/巢穴默认不生成，需显式开启。城镇居民小队绑定建筑（v0.118 起 27 座主要城镇的店主按 Kenshi Wiki 建筑清单生成，每类商店 1 名店主并绑定该类第一间可进入建筑；无城镇档案的地点仍按酒保→酒吧、杂货店主→杂货店；守卫→城镇守备、居民→小型住宅；城镇守备/杂货店等逻辑建筑不可进入），酒吧小队绑定城镇整体、每日刷新一次（本地原型），离开城镇不会移除已生成小队；常驻居民/守卫不随机刷新。控制派系属于忍者小偷酒吧小队控制派系名单（死猫村、帝国平民、沙克王国、科技猎手、圣国、联合城；当前世界快照实际为沙克王国、联合城、圣国、科技猎手）的城镇会额外生成一支并存的「忍者小偷酒吧小队」（小偷/小偷销赃犯/忍者，绑定城镇整体、每日刷新）；进入盗贼塔时另生成塔内常驻 NPC，野外流浪刺客按区域每日 35% 概率本地原型触发。采购使用队伍共享资金并真实扣减本地商人库存；居民小队资金用尽后不补充，每日新生成的酒吧小队会获得新的初始资金（本地日刷新规则）。逐城镇覆盖数据未采集；原版小队规模乘数、全城逐户模拟、犯罪/押送流程未接入。食人族控制的食人族之都按敌对派系据点生成本地原型驻留成员（不生成酒保/杂货店/守卫/居民/酒馆小队，v0.112）；食人族之村、第一村庄、疑惧实验室等次要地点默认不自动生成（仅显式开启时按本地原型编制生成），食人族野外小队（食人族 6~25 人、干瘦食人族）与绑架/囚笼/烹饪坑行为未接入。</div></div>';
     return html;
   }
 
@@ -2931,8 +2931,29 @@ function syncLastAssistantSnapshot(state) {
     }).filter(Boolean) : [];
     return '<div class="form-hint">百科城镇资料（Kenshi Wiki）：' + esc(meta.join(' · ')) +
       (ref.description ? '<br>' + esc(ref.description) : '') +
-      '<br>' + (list.length ? '百科建筑与商店（资料记录，未接入本地进入）：' + esc(list.join('、')) : '百科建筑与商店：' + esc(ref.buildingsNote || '资料未列出商店或可进入建筑。')) +
+      '<br>' + (list.length ? '百科建筑与商店：' + esc(list.join('、')) + '（服务型建筑已按 v0.118 本地适配为可进入建筑，其余仅资料记录）' : '百科建筑与商店：' + esc(ref.buildingsNote || '资料未列出商店或可进入建筑。')) +
       '</div>';
+  }
+
+  /** v0.118: find the generated town shopkeeper (by role category) of the current town. */
+  function townMerchantInfoForRole(state, ctx, roleId) {
+    if (!roleId) return null;
+    var rels = state && Array.isArray(state['人际关系']) ? state['人际关系'] : [];
+    var placeId = ctx && ctx.place && ctx.place.id;
+    var townName = ctx && ctx.townName;
+    for (var i = 0; i < rels.length; i++) {
+      var r = rels[i], m = r && r['本地生成'];
+      if (!r || !r['姓名'] || !m || typeof m !== 'object') continue;
+      if (String(m['角色'] || r['类型'] || '') !== roleId) continue;
+      if (placeId && m['城镇'] && m['城镇'] !== placeId) continue;
+      if (!placeId && townName && String(r['位置'] || '').indexOf(townName) === -1) continue;
+      var roleLabel = roleId;
+      try {
+        if (window.KenshiNpcRoles && window.KenshiNpcRoles.typeLabel) roleLabel = window.KenshiNpcRoles.typeLabel(roleId) || roleId;
+      } catch (e) { roleLabel = roleId; }
+      return { index: i, name: r['姓名'], roleLabel: roleLabel, bindingName: m['绑定对象名称'] || '' };
+    }
+    return null;
   }
 
   /** Building panel driven by the resolved town/faction profile. No town-specific names or
@@ -2956,13 +2977,26 @@ function syncLastAssistantSnapshot(state) {
         '<div class="form-hint">' + esc(profile.notes || '建筑与服务按当前城镇与派系资料解析。') + '</div>' +
         townReferenceHtml(ctx.townReference) + '</div>';
     }
-    var roomDef = TP.buildingByName(roomName);
+    var roomDef = null;
+    for (var bIdx = 0; bIdx < buildings.length; bIdx++) {
+      if (buildings[bIdx] && buildings[bIdx].name === roomName) { roomDef = buildings[bIdx]; break; }
+    }
+    if (!roomDef) roomDef = TP.buildingByName(roomName);
     var kind = roomDef ? roomDef.kind : '';
     var services = profile.services || {};
     var body = '';
     if (kind === 'bar') {
       var bar = services.bar || {};
       var beds = Array.isArray(bar.beds) ? bar.beds : [];
+      var barKeeper = townMerchantInfoForRole(state, ctx, roomDef.roleId || 'bartender');
+      if (barKeeper) {
+        var barBindingNote = barKeeper.bindingName && barKeeper.bindingName !== roomName
+          ? '；绑定在「' + esc(barKeeper.bindingName) + '」，进入同类酒吧都可找这位店主交易' : '';
+        body += '<div class="form-hint">酒吧店主：' + esc(barKeeper.name) + '（' + esc(barKeeper.roleLabel) + '；本地原型每城 1 名酒保' + barBindingNote + '）。</div>' +
+          '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.openTrade(' + barKeeper.index + ')">与酒吧店主交易（' + esc(barKeeper.name) + '）</button></div>';
+      } else {
+        body += '<div class="form-hint">尚未生成酒吧店主；进入城镇后会自动生成。</div>';
+      }
       if (beds.length) {
         body += '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions">' +
           beds.map(function(b) {
@@ -2985,6 +3019,17 @@ function syncLastAssistantSnapshot(state) {
       var multiplier = Number(shack.freeBedMultiplier) > 0 ? Number(shack.freeBedMultiplier) : 8;
       body += '<div class="form-hint">' + esc(ctx.townLabel || '当地') + '这间小棚屋里的普通床可免费使用，恢复倍率×' + esc(multiplier) + '：</div>' +
         '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'shackSleep\')">睡棚屋床1小时（免费×' + esc(multiplier) + '）</button></div>';
+    } else if (kind === 'shop') {
+      var shopKeeper = townMerchantInfoForRole(state, ctx, roomDef.roleId);
+      body += '<div class="form-hint">' + esc(roomDef.description || '本地服务型商店。') + '</div>';
+      if (shopKeeper) {
+        var otherBinding = shopKeeper.bindingName && shopKeeper.bindingName !== roomName
+          ? '；本地原型每类店主 1 名，绑定在「' + esc(shopKeeper.bindingName) + '」，进入同类任一店铺都可找这位店主交易' : '';
+        body += '<div class="form-hint">店主：' + esc(shopKeeper.name) + '（' + esc(shopKeeper.roleLabel) + otherBinding + '）。</div>' +
+          '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.openTrade(' + shopKeeper.index + ')">与' + esc(shopKeeper.name) + '交易</button></div>';
+      } else {
+        body += '<div class="form-hint">尚未生成该店店主；进入城镇后会自动生成（本地原型：每类店主 1 名）。</div>';
+      }
     } else if (kind === 'thieves-guild') {
       body += renderThievesTowerBody(state);
     }

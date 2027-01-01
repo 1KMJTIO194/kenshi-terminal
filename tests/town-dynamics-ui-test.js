@@ -34,7 +34,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(state['城镇动态'] && state['城镇动态']['版本'] === 2, 'new game gets a persistent town-dynamics state (schema v2)');
   let view = TD.summary(state);
   assert.ok(view.generated && view.bar && view.bar.members.some(m => m.roleId === 'drifter') && view.bar.members.some(m => m.roleId === 'bar_bounty_hunter'), 'new game auto-generates the Hub Drifter bar squad');
-  assert.ok(view.merchants.length >= 2 && view.guards.length >= 2 && view.residents.length >= 1, 'new game auto-generates shops, guards and residents');
+  assert.ok(view.merchants.length === 1 && view.merchants[0].roleId === 'bartender' && view.guards.length >= 2 && view.residents.length >= 1, 'new game auto-generates the Hub bartender (wiki service buildings), guards and residents');
 
   // 2. Location page renders the town panel with generated squad and manual refresh entry.
   w.switchView('location');

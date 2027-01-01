@@ -3,6 +3,8 @@
 > 应用版本：v0.116
 > 关联资料：[town-faction-profiles-v0.93.md](town-faction-profiles-v0.93.md)、[town-binding-v0.102.md](town-binding-v0.102.md)、[cannibals-v0.112.md](cannibals-v0.112.md)、[cannibal-skav-race-v0.114.md](cannibal-skav-race-v0.114.md)
 > 资料来源：Kenshi Wiki（Fandom）`Major Towns` 页面及各城镇页面（`Buildings and Shops` / `Buildings` / `Unique Buildings`），2027-01-01 通过网页读取
+>
+> **v0.118 后续**：27 座主要城镇的 Wiki 建筑清单已由 `KenshiTownProfiles`（`town-profiles-0.4`）本地适配为可进入的服务型建筑（数量按资料展开为编号建筑），城镇动态改为按建筑生成店主（每类 1 名，无城镇档案地点保留旧店主对）；本文“百科建筑仅资料展示、不新增可进入商店 / 其余城镇建筑与服务不变”等句子保留 v0.116 当时口径。详见 [town-services-v0.118.md](town-services-v0.118.md)。
 
 ## 网页访问检查
 

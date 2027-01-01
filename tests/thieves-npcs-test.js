@@ -24,7 +24,7 @@ function fmtDay(dayOffset) {
 }
 
 // 1. Constants, roles and the "tower/ninja identities never grant generic merchant trade" boundary.
-assert.strictEqual(T.VERSION, 'town-dynamics-0.6');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.7');
 assert.strictEqual(T.SCHEMA_VERSION, 2, 'v0.104 is an additive extension on schema v2');
 assert.strictEqual(T.TOWER_BUILDING_ID, 'thieves-tower');
 assert.strictEqual(T.WILD_CHANCE, 0.35);
@@ -91,7 +91,7 @@ assert.ok(tRec['常驻小队'].indexOf(tSquad['编号']) !== -1, 'tower squad is
 const tView = T.summary(ts);
 assert.ok(tView.towerResidents && tView.towerResidents.members.length === towerNpcs.length);
 assert.ok(tView.residentSquads.some(q => q.id === tSquad['编号'] && q.binding.targetName === '盗贼塔' && q.binding.building === 'thieves-tower'));
-assert.deepStrictEqual(Array.from(tView.merchants.map(m => m.roleId)).sort(), ['bartender', 'general_merchant'], 'tower 忍者商人 is not a generic town merchant');
+assert.deepStrictEqual(Array.from(tView.merchants.map(m => m.roleId)).sort(), ['bartender', 'clothing_merchant', 'food_merchant', 'general_merchant', 'tech_merchant', 'weapons_merchant'], 'Heng shopkeepers come from its wiki service buildings; tower 忍者商人 is not a generic town merchant');
 assert.strictEqual(tView.thievesBar && tView.thievesBar.members.length >= 3, true, 'Heng still gets its coexisting thieves bar squad');
 const tSnapshot = JSON.stringify(towerNpcs);
 assert.strictEqual(T.syncCurrentTown(ts).changed, false, 'second sync in the tower is a no-op');
@@ -162,7 +162,7 @@ for (const r of thMembers) {
 assert.ok(hView.bar && hView.bar.id === hRec['酒吧小队'] && hView.bar.members.some(m => m.roleId === 'tavern_patron'), 'default bar squad is unchanged');
 assert.ok(hView.thievesBar && hView.thievesBar.id === thSquad['编号'] && hView.thievesBar.binding.type === 'town' && hView.thievesBar.binding.targetName === '恒城' && hView.thievesBar.binding.refreshWithTown === true, 'summary exposes the thieves bar squad with town binding');
 assert.strictEqual(hView.thievesBar.members.length, thMembers.length);
-assert.strictEqual(hView.residentSquads.length, 4, 'thieves bar squad is not mixed into the building-bound resident squads');
+assert.strictEqual(hView.residentSquads.length, 8, 'thieves bar squad is not mixed into the building-bound resident squads (Heng: 6 shopkeepers + guards + residents)');
 // Same day idempotent.
 const hengAgain = T.syncCurrentTown(heng);
 assert.strictEqual(hengAgain.changed, false, 'same-cycle thieves bar sync is a no-op');

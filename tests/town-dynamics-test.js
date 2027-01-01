@@ -8,7 +8,7 @@ const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
 const clone = x => JSON.parse(JSON.stringify(x));
 const ALL_RACES = D.RACES;
 
-assert.strictEqual(T.VERSION, 'town-dynamics-0.6');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.7');
 assert.strictEqual(T.SCHEMA_VERSION, 2);
 assert.deepStrictEqual(Array.from(T.SPECIAL_BAR_TOWNS), ['枢纽城', '叛军基地', '中继站']);
 assert.ok(T.SHOPPER_RULES.drifter.categories.includes('splint') && T.SHOPPER_RULES.tavern_patron.categories.includes('food'));
@@ -51,11 +51,11 @@ assert.deepStrictEqual(hubInit, hubInitSnapshot, 'town sync never mutates the in
 assert.ok(hubSync.ok && hubSync.changed && hubSync.state['城镇动态'], 'Hub generates local town dynamics');
 const hub = hubSync.state, hubRel = hub['人际关系'];
 const hubSummary = T.summary(hub);
-assert.ok(hubSummary.generated && hubSummary.supported && hubSummary.merchants.length >= 2, 'Hub has generated shopkeepers');
-assert.deepStrictEqual(Array.from(hubSummary.merchants.map(m => m.roleId)).sort(), ['bartender', 'general_merchant'].sort());
-const hubBartender = hubRel.find(r => r['类型'] === 'bartender'), hubGeneral = hubRel.find(r => r['类型'] === 'general_merchant');
+assert.ok(hubSummary.generated && hubSummary.supported && hubSummary.merchants.length === 1, 'Hub has generated shopkeepers (one bartender; the wiki building list has no general shop)');
+assert.deepStrictEqual(Array.from(hubSummary.merchants.map(m => m.roleId)).sort(), ['bartender']);
+const hubBartender = hubRel.find(r => r['类型'] === 'bartender');
 assert.ok(hubBartender && hubBartender['派系'] === '忍者商人' && M.identifyMerchant(hubBartender).type === 'bar', 'Hub bartender is the canonical Ninja Trader bartender');
-assert.ok(hubGeneral && M.identifyMerchant(hubGeneral).type === 'general', 'general merchant maps to the local general store');
+assert.ok(!hubRel.some(r => r['类型'] === 'general_merchant'), 'Hub has no general merchant (Black Market Bar / Thieves Guild / Small Shack only)');
 assert.ok(hubSummary.guards.length >= 2 && hubSummary.guards.length <= 4, 'Hub generates 2-4 guards');
 assert.ok(hubSummary.residents.length >= 1 && hubSummary.residents.length <= 3, 'Hub generates 1-3 residents');
 assert.ok(hubSummary.guards.every(g => hubRel.find(r => r['姓名'] === g.name)['派系'] === '忍者商人'), 'Hub guards are Ninja Trader guards');

@@ -8,7 +8,7 @@ const N = require(path.join(root, 'js', 'kenshi-combat-npc.js'));
 const clone = x => JSON.parse(JSON.stringify(x));
 
 // 1. Schema / policy / binding constants.
-assert.strictEqual(T.VERSION, 'town-dynamics-0.6');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.7');
 assert.strictEqual(T.SCHEMA_VERSION, 2);
 assert.deepStrictEqual(Array.from(T.GENERATION_POLICY.autoSubcategories), ['major-town']);
 assert.deepStrictEqual(Array.from(T.GENERATION_POLICY.explicitPlaces), ['枢纽城', '叛军基地', '中继站']);
@@ -19,6 +19,13 @@ assert.deepStrictEqual(
   {
     bartender: ['building', 'bar', 'bar'],
     general_merchant: ['building', 'general-store', null],
+    weapons_merchant: ['building', 'weapon-shop', 'weapon-shop'],
+    armor_merchant: ['building', 'armour-shop', 'armour-shop'],
+    clothing_merchant: ['building', 'clothing-shop', 'clothing-shop'],
+    travel_merchant: ['building', 'travel-shop', 'travel-shop'],
+    tech_merchant: ['building', 'mechanical-shop', 'mechanical-shop'],
+    food_merchant: ['building', 'farm-shop', 'farm-shop'],
+    black_market_merchant: ['building', 'fish-drug-shop', 'fish-drug-shop'],
     guard: ['building', 'town-guard', null],
     resident: ['building', 'small-residence', 'small-residence']
   }
@@ -84,12 +91,12 @@ assert.strictEqual(rec['覆盖'], null);
 assert.strictEqual(rec['覆盖状态'], 'not-captured');
 assert.strictEqual(rec['模型版本'], 2);
 
-const expectedSquadIds = ['merchant:' + pid + ':bartender', 'merchant:' + pid + ':general', 'guard:' + pid + ':static', 'resident:' + pid + ':static'];
-assert.deepStrictEqual(rec['常驻小队'].slice().sort(), expectedSquadIds.slice().sort(), 'residents split into four building-bound squads');
+const expectedSquadIds = ['merchant:' + pid + ':bartender', 'guard:' + pid + ':static', 'resident:' + pid + ':static'];
+assert.deepStrictEqual(rec['常驻小队'].slice().sort(), expectedSquadIds.slice().sort(), 'residents split into three building-bound squads (Hub wiki list has a bar, no general shop)');
+assert.ok(!squads['merchant:' + pid + ':general'], 'Hub has no general shop squad (wiki building list has no general shop)');
 assert.ok(!squads['town:' + pid + ':static'], 'legacy mixed town squad is no longer generated');
 const expectSpec = {
   ['merchant:' + pid + ':bartender']: { kind: 'merchant', target: 'bar', name: '酒吧', building: 'bar', roles: ['bartender'] },
-  ['merchant:' + pid + ':general']: { kind: 'merchant', target: 'general-store', name: '杂货店', building: null, roles: ['general_merchant'] },
   ['guard:' + pid + ':static']: { kind: 'guard', target: 'town-guard', name: '城镇守备', building: null, roles: ['guard'] },
   ['resident:' + pid + ':static']: { kind: 'resident', target: 'small-residence', name: '小型住宅', building: 'small-residence', roles: ['resident'] }
 };
@@ -127,7 +134,6 @@ assert.ok(residentSquad['成员'].length >= 1 && residentSquad['成员'].length 
 assert.ok(residentSquad['初始资金'] > 0, 'resident squad starts with the residents shared funds');
 assert.ok(residentSquad['资金'] <= residentSquad['初始资金'], 'resident squad funds only go down after the first shopping cycle');
 assert.strictEqual(squads['merchant:' + pid + ':bartender']['资金'], 0);
-assert.strictEqual(squads['merchant:' + pid + ':general']['资金'], 0);
 assert.ok(guardSquad['成员'].every(id => {
   const r = rels.find(x => x['本地生成'] && x['本地生成']['编号'] === id);
   return r['派系'] === '忍者商人';
@@ -152,9 +158,9 @@ for (const r of barRel) {
   assert.strictEqual(r['本地生成']['绑定对象'], pid);
   assert.strictEqual(r['本地生成']['绑定对象名称'], '枢纽城');
 }
-assert.strictEqual(view.residentSquads.length, 4);
+assert.strictEqual(view.residentSquads.length, 3);
 assert.ok(view.residentSquads.every(q => q.binding && q.binding.type === 'building'));
-assert.deepStrictEqual(view.residentSquads.map(q => q.binding.targetName).sort(), ['小型住宅', '城镇守备', '杂货店', '酒吧'].sort());
+assert.deepStrictEqual(view.residentSquads.map(q => q.binding.targetName).sort(), ['小型住宅', '城镇守备', '酒吧'].sort());
 assert.ok(rels.every(r => N.validate(r['战斗档案']).ok), 'all generated human NPCs still have validated profiles');
 
 // 5. Next-day refresh replaces the bar squad with a new town-bound squad; resident squads persist.
@@ -166,8 +172,8 @@ const ndView = T.summary(ndRes.state);
 assert.notStrictEqual(ndView.bar.id, barId, 'new game day creates a new bar squad');
 assert.strictEqual(ndView.bar.binding.type, 'town', 'refreshed bar squad keeps town binding');
 assert.strictEqual(ndRes.state['城镇动态']['小队'][ndView.bar.id]['绑定对象'], pid);
-assert.strictEqual(ndRes.state['城镇动态']['城镇'][pid]['常驻小队'].length, 4, 'resident squads survive the daily refresh');
-assert.strictEqual(ndView.residentSquads.length, 4);
+assert.strictEqual(ndRes.state['城镇动态']['城镇'][pid]['常驻小队'].length, 3, 'resident squads survive the daily refresh');
+assert.strictEqual(ndView.residentSquads.length, 3);
 assert.ok(ndView.residentSquads.every(q => q.binding && q.binding.type === 'building'));
 
 // 6. NPC shopping runs from the building-bound resident squad (not from a mixed town squad).
@@ -221,7 +227,7 @@ assert.deepStrictEqual(legacyState, legacySnapshot, 'v1 migration never mutates 
 const ms = migrated.state, md = ms['城镇动态'], mt = md['城镇'][hp];
 assert.strictEqual(md['版本'], 2, 'v1 state is upgraded to schema v2');
 assert.ok(!md['小队']['town:' + hp + ':static'], 'legacy mixed squad is removed after the split');
-assert.deepStrictEqual(mt['常驻小队'].slice().sort(), ['merchant:' + hp + ':bartender', 'merchant:' + hp + ':general', 'guard:' + hp + ':static', 'resident:' + hp + ':static'].sort());
+assert.deepStrictEqual(mt['常驻小队'].slice().sort(), ['merchant:' + hp + ':bartender', 'guard:' + hp + ':static', 'resident:' + hp + ':static'].sort());
 assert.strictEqual(mt['分类']['子分类'], 'major-town');
 assert.strictEqual(mt['覆盖'], null);
 assert.strictEqual(mt['覆盖状态'], 'not-captured');
@@ -229,7 +235,7 @@ assert.strictEqual(mt['模型版本'], 2);
 assert.strictEqual(ms['人际关系'].length, legacySnapshot['人际关系'].length, 'migration re-archives existing members without generating new NPCs');
 assert.deepStrictEqual(ms['人际关系'].map(r => r['姓名']).sort(), legacySnapshot['人际关系'].map(r => r['姓名']).sort(), 'existing NPC names are unchanged');
 const migGuard = md['小队']['guard:' + hp + ':static'], migResident = md['小队']['resident:' + hp + ':static'];
-const migBartender = md['小队']['merchant:' + hp + ':bartender'], migGeneral = md['小队']['merchant:' + hp + ':general'];
+const migBartender = md['小队']['merchant:' + hp + ':bartender'];
 assert.deepStrictEqual(migGuard['成员'], legacyGuardIds, 'guard squad keeps the old guard members');
 assert.deepStrictEqual(migGuard['成员'].slice().sort(), guardMembers['成员'].slice().sort());
 assert.strictEqual(migGuard['绑定类型'], 'building'); assert.strictEqual(migGuard['绑定对象'], 'town-guard'); assert.strictEqual(migGuard['资金'], 0);
@@ -242,8 +248,8 @@ assert.deepStrictEqual(migResident['购物记录'], legacyMixed['购物记录'])
 assert.strictEqual(migResident['上次购物周期'], legacyMixed['上次购物周期']);
 assert.strictEqual(migResident['迁移来源'], 'town:' + hp + ':static');
 assert.strictEqual(migBartender['绑定对象'], 'bar'); assert.strictEqual(migBartender['成员'].length, 1);
-assert.strictEqual(migGeneral['绑定对象'], 'general-store'); assert.strictEqual(migGeneral['成员'].length, 1);
 assert.strictEqual(migBartender['迁移来源'], 'v1-relation');
+assert.ok(!md['小队']['merchant:' + hp + ':general'], 'no general squad is invented for a legacy save without a general merchant');
 const migBarId = mt['酒吧小队'], migBar = md['小队'][migBarId];
 assert.strictEqual(migBar['绑定类型'], 'town'); assert.strictEqual(migBar['绑定对象'], hp); assert.strictEqual(migBar['漫游'], true); assert.strictEqual(migBar['随城镇刷新'], true);
 for (const r of ms['人际关系']) {
@@ -255,7 +261,7 @@ for (const r of ms['人际关系']) {
 }
 const migView = T.summary(ms);
 assert.strictEqual(migView.generated, true);
-assert.strictEqual(migView.residentSquads.length, 4);
+assert.strictEqual(migView.residentSquads.length, 3);
 assert.strictEqual(migView.bar.binding.type, 'town');
 assert.strictEqual(migView.classification.label, '主要城镇');
 assert.deepStrictEqual(Array.from(md['最近事件']), ['旧版事件'], 'migration does not add new events');

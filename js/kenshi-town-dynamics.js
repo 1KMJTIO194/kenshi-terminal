@@ -18,6 +18,12 @@
    shopkeeper / guards / residents / bar squad. Other cannibal places (食人族之村, 第一村庄,
    疑惧实验室) are only generated when explicitly listed in options.explicitPlaces. Wild
    cannibal squads, kidnapping/cages/cooking pits and 大力士罐头人 event are NOT implemented.
+   v0.118 (major town service buildings, user-confirmed scope): for the 27 major towns the
+   shopkeepers are derived from the wiki-derived service buildings in KenshiTownProfiles
+   (one merchant per shopkeeper category per town, bound to the first building of that
+   category, LOCAL PROTOTYPE); the old fixed bartender + general merchant pair is only used
+   for places without a town profile (e.g. 叛军基地 / 中继站 / explicitly enabled minors).
+   Guards 2-4 and residents 1-3 are unchanged (the reference gives no population counts).
    Source anchors:
    - User worldbook 分类:城镇: broad town definition, building-bound resident squads,
      roaming bar squads bound to the whole town, per-town coverage (not captured yet).
@@ -34,7 +40,7 @@
   else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles, root.KenshiShinobiThieves, root.KenshiCannibals);
 })(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles, Shinobi, Cannibals) {
   'use strict';
-  var VERSION = 'town-dynamics-0.6';
+  var VERSION = 'town-dynamics-0.7';
   var SCHEMA_VERSION = 2;
   var STATE_KEY = '城镇动态';
   var SPECIAL_BAR_TOWNS = ['枢纽城', '叛军基地', '中继站'];
@@ -60,8 +66,29 @@
   var RESIDENT_SQUAD_RULES = {
     bartender: { kind: 'merchant', squadKey: 'bartender', label: '酒保', suffix: '酒保小队', bindingType: 'building', bindingTarget: 'bar', bindingBuilding: 'bar', bindingLabel: '酒吧' },
     general_merchant: { kind: 'merchant', squadKey: 'general', label: '杂货店主', suffix: '杂货店小队', bindingType: 'building', bindingTarget: 'general-store', bindingBuilding: null, bindingLabel: '杂货店' },
+    // v0.118: shopkeepers for the wiki-derived service buildings (one per category per town).
+    weapons_merchant: { kind: 'merchant', squadKey: 'weapons', label: '武器商人', suffix: '武器店小队', bindingType: 'building', bindingTarget: 'weapon-shop', bindingBuilding: 'weapon-shop', bindingLabel: '武器商店' },
+    armor_merchant: { kind: 'merchant', squadKey: 'armor', label: '护甲商人', suffix: '防具店小队', bindingType: 'building', bindingTarget: 'armour-shop', bindingBuilding: 'armour-shop', bindingLabel: '防具商店' },
+    clothing_merchant: { kind: 'merchant', squadKey: 'clothing', label: '衣物商人', suffix: '服装店小队', bindingType: 'building', bindingTarget: 'clothing-shop', bindingBuilding: 'clothing-shop', bindingLabel: '服装商店' },
+    travel_merchant: { kind: 'merchant', squadKey: 'travel', label: '旅行用品商人', suffix: '旅行用品店小队', bindingType: 'building', bindingTarget: 'travel-shop', bindingBuilding: 'travel-shop', bindingLabel: '旅行用品店' },
+    tech_merchant: { kind: 'merchant', squadKey: 'tech', label: '科技机械商人', suffix: '科技商店小队', bindingType: 'building', bindingTarget: 'mechanical-shop', bindingBuilding: 'mechanical-shop', bindingLabel: '机械商店' },
+    food_merchant: { kind: 'merchant', squadKey: 'food', label: '食品农牧商人', suffix: '食品店小队', bindingType: 'building', bindingTarget: 'farm-shop', bindingBuilding: 'farm-shop', bindingLabel: '农场商店' },
+    black_market_merchant: { kind: 'merchant', squadKey: 'black_market', label: '黑市商人', suffix: '黑市小队', bindingType: 'building', bindingTarget: 'fish-drug-shop', bindingBuilding: 'fish-drug-shop', bindingLabel: '鱼与毒品贩子' },
     guard: { kind: 'guard', squadKey: 'static', label: '守卫', suffix: '警卫小队', bindingType: 'building', bindingTarget: 'town-guard', bindingBuilding: null, bindingLabel: '城镇守备' },
     resident: { kind: 'resident', squadKey: 'static', label: '居民', suffix: '居民小队', bindingType: 'building', bindingTarget: 'small-residence', bindingBuilding: 'small-residence', bindingLabel: '小型住宅' }
+  };
+  // v0.118: shopkeeper text for wiki-derived service buildings. The old bartender/general
+  // fallback descriptions are kept when no town profile exists.
+  var MERCHANT_TEXT = {
+    bartender: { relationType: '酒保', favor: 10, describe: function(place) { return place.name.zh + '酒馆的本地酒保；吧台与酒水交易由程序结算。'; }, thought: '擦着杯子，留意进出酒馆的陌生人。' },
+    general_merchant: { relationType: '店主', favor: 5, describe: function(place) { return place.name.zh + '杂货店铺的本地店主；货物由本地商店库存程序提供。'; }, thought: '清点着货架，盘算今天的进项。' },
+    weapons_merchant: { relationType: '武器商人', favor: 5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地武器商人；武器与弩具交易由程序结算。'; }, thought: '擦拭着货架上的兵器，打量着来客的佩刀。' },
+    armor_merchant: { relationType: '护甲商人', favor: 5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地护甲商人；护甲与头盔交易由程序结算。'; }, thought: '把一副护甲摆正，等着识货的买家。' },
+    clothing_merchant: { relationType: '衣物商人', favor: 5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地衣物商人；服装与鞋帽交易由程序结算。'; }, thought: '整理着布料与鞋靴，留意客人身上的行头。' },
+    travel_merchant: { relationType: '旅行用品商人', favor: 5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地旅行用品商人；急救包与旅行补给交易由程序结算。'; }, thought: '清点着绳索与急救包，盘算下一批商队何时到。' },
+    tech_merchant: { relationType: '科技机械商人', favor: 5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地科技机械商人；零件、义肢与工具交易由程序结算。'; }, thought: '摆弄着拆开的机械零件，头也不抬。' },
+    food_merchant: { relationType: '食品农牧商人', favor: 5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地食品商人；干肉、米饭与酒类交易由程序结算。'; }, thought: '守着粮袋与烤炉，闻着空气里的烟火味。' },
+    black_market_merchant: { relationType: '黑市商人', favor: -5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地黑市商人；鱼与违禁品交易由程序结算，也收购赃物。'; }, thought: '压低声音，眼角扫着巷口有没有巡逻队。' }
   };
   // v0.104 (P0-1 A/B/C): Shinobi Thieves identities and local prototype generation rules.
   // Data source: js/kenshi-shinobi-thieves.js (TOWER.residents / WILD_REGIONS / BAR_SQUAD_CONTROLLERS).
@@ -158,6 +185,10 @@
     try { return Taxonomy.classify(place); } catch (e) { return null; }
   }
   function bindingLabel(target, fallback) {
+    if (Profiles && typeof Profiles.building === 'function') {
+      var resolved = Profiles.building(target);
+      if (resolved && resolved.name) return resolved.name;
+    }
     if (Profiles && Profiles.BUILDINGS && Profiles.BUILDINGS[target] && Profiles.BUILDINGS[target].name) return Profiles.BUILDINGS[target].name;
     if (LOGICAL_BUILDINGS[target]) return LOGICAL_BUILDINGS[target].name;
     return fallback || target || '';
@@ -253,13 +284,15 @@
     squad['刷新语义'] = '每日刷新原型';
     return squad;
   }
-  function applyResidentSquadBinding(squad, place, roleId) {
+  function applyResidentSquadBinding(squad, place, roleId, bindingOverride) {
     var rule = RESIDENT_SQUAD_RULES[roleId];
     if (!squad || !rule) return squad;
+    var target = bindingOverride && bindingOverride.target ? bindingOverride.target : rule.bindingTarget;
+    var building = bindingOverride && bindingOverride.building !== undefined ? bindingOverride.building : rule.bindingBuilding;
     squad['绑定类型'] = rule.bindingType;
-    squad['绑定对象'] = rule.bindingTarget;
-    squad['绑定对象名称'] = bindingLabel(rule.bindingTarget, rule.bindingLabel);
-    squad['绑定建筑'] = rule.bindingBuilding;
+    squad['绑定对象'] = target;
+    squad['绑定对象名称'] = bindingOverride && bindingOverride.label ? bindingOverride.label : bindingLabel(target, rule.bindingLabel);
+    squad['绑定建筑'] = building;
     squad['漫游'] = false;
     squad['随城镇刷新'] = false;
     squad['区域卸载保留'] = true;
@@ -339,6 +372,14 @@
     var townRec = dyn['城镇'][placeId] || null;
     var place = placeStub(placeId, townRec, meta['城镇名']);
     var id = typeof meta['小队'] === 'string' && /^(merchant|guard|resident):/.test(meta['小队']) ? meta['小队'] : residentSquadId(place, roleId);
+    // v0.118: wiki-derived merchants may be bound to a numbered building instance (e.g. bar#1).
+    var override = null;
+    if (meta['绑定对象'] && meta['绑定对象'] !== rule.bindingTarget) {
+      var known = Profiles && typeof Profiles.building === 'function' ? !!Profiles.building(meta['绑定对象']) : false;
+      if (!known && Profiles && Profiles.BUILDINGS && Profiles.BUILDINGS[meta['绑定对象']]) known = true;
+      override = { target: meta['绑定对象'], label: meta['绑定对象名称'] || bindingLabel(meta['绑定对象'], rule.bindingLabel), building: known ? meta['绑定对象'] : rule.bindingBuilding };
+    }
+    var binding = roleBinding(roleId, override);
     var rec = dyn['小队'][id];
     if (!rec || typeof rec !== 'object') {
       var faction = r['派系'] || (place.faction && place.faction.zh) || '未知';
@@ -348,9 +389,9 @@
         '成员': [], '成员名称': [], '资金': 0, '初始资金': 0, '上次购物周期': null, '购物次数': 0, '购物记录': [],
         '创建周期': meta['周期'] === undefined ? null : meta['周期'], '迁移来源': 'v1-relation'
       };
-      applyResidentSquadBinding(rec, place, roleId);
+      applyResidentSquadBinding(rec, place, roleId, override);
     }
-    if (!rec['绑定类型']) applyResidentSquadBinding(rec, place, roleId);
+    if (!rec['绑定类型']) applyResidentSquadBinding(rec, place, roleId, override);
     rec['成员'] = Array.isArray(rec['成员']) ? rec['成员'] : [];
     rec['成员名称'] = Array.isArray(rec['成员名称']) ? rec['成员名称'] : [];
     if (meta['编号'] && rec['成员'].indexOf(meta['编号']) === -1) {
@@ -359,7 +400,7 @@
     }
     meta['小队'] = id;
     meta['种类'] = rule.kind;
-    setRelationBinding(meta, rule.bindingType, rule.bindingTarget, bindingLabel(rule.bindingTarget, rule.bindingLabel));
+    setRelationBinding(meta, binding.type, binding.target, binding.label);
     if (townRec) {
       if (!Array.isArray(townRec['常驻小队'])) townRec['常驻小队'] = [];
       if (townRec['常驻小队'].indexOf(id) === -1) townRec['常驻小队'].push(id);
@@ -408,7 +449,7 @@
     if (dyn['最近事件'].length > 40) dyn['最近事件'] = dyn['最近事件'].slice(-40);
   }
   // Create (or refresh) a building-bound resident squad record for generated town NPCs.
-  function putResidentSquad(dyn, place, roleId, members, cycle, faction, funds, initialFunds) {
+  function putResidentSquad(dyn, place, roleId, members, cycle, faction, funds, initialFunds, bindingOverride) {
     var rule = RESIDENT_SQUAD_RULES[roleId];
     var id = residentSquadId(place, roleId);
     var start = num(funds, 0), initial = initialFunds === undefined ? start : num(initialFunds, start);
@@ -419,13 +460,15 @@
       '成员名称': members.map(function(m) { return m['姓名']; }),
       '资金': start, '初始资金': initial, '上次购物周期': null, '购物次数': 0, '购物记录': [], '创建周期': cycle
     };
-    applyResidentSquadBinding(rec, place, roleId);
+    applyResidentSquadBinding(rec, place, roleId, bindingOverride);
     dyn['小队'][id] = rec;
     return rec;
   }
-  function roleBinding(roleId) {
+  function roleBinding(roleId, bindingOverride) {
     var rule = RESIDENT_SQUAD_RULES[roleId];
-    return { type: rule.bindingType, target: rule.bindingTarget, label: bindingLabel(rule.bindingTarget, rule.bindingLabel) };
+    var target = bindingOverride && bindingOverride.target ? bindingOverride.target : rule.bindingTarget;
+    var building = bindingOverride && bindingOverride.building !== undefined ? bindingOverride.building : rule.bindingBuilding;
+    return { type: rule.bindingType, target: target, label: bindingOverride && bindingOverride.label ? bindingOverride.label : bindingLabel(target, rule.bindingLabel), building: building };
   }
   function templateFor(roleId) {
     var list = Npc && Npc.NPC_TEMPLATES || [];
@@ -597,32 +640,28 @@
       baseCtx.kind = kind; baseCtx.squadId = squadId || ''; baseCtx.ordinal = ordinal; baseCtx.place = place; baseCtx.binding = binding || null;
       return baseCtx;
     }
-    // Shopkeepers: avoid duplicating roles which already exist in the current settlement.
-    // Each shopkeeper type forms its own building-bound resident squad.
-    var bartenderFaction = isTradeNinjaTown(place) ? TRADE_NINJA : (place.faction && place.faction.zh) || '未知';
-    if (!existingRoleAtTown(state, place, 'bartender')) {
-      var bartenderSquad = residentSquadId(place, 'bartender');
-      var bartenderRel = appendRelation(state, {
-        roleId: 'bartender', relationType: '酒保', favor: 10, faction: bartenderFaction,
-        description: place.name.zh + '酒馆的本地酒保；吧台与酒水交易由程序结算。',
-        thought: '擦着杯子，留意进出酒馆的陌生人。'
-      }, nextBaseCtx('merchant', bartenderSquad, 'static', roleBinding('bartender')));
-      putResidentSquad(dyn, place, 'bartender', [bartenderRel], cycle, bartenderFaction, 0);
-      townRec['常驻小队'].push(bartenderSquad);
-      created.push('酒保');
-    }
-    if (!existingRoleAtTown(state, place, 'general_merchant')) {
-      var generalFaction = place.faction && place.faction.zh || '未知';
-      var generalSquad = residentSquadId(place, 'general_merchant');
-      var generalRel = appendRelation(state, {
-        roleId: 'general_merchant', relationType: '店主', favor: 5, faction: generalFaction,
-        description: place.name.zh + '杂货店铺的本地店主；货物由本地商店库存程序提供。',
-        thought: '清点着货架，盘算今天的进项。'
-      }, nextBaseCtx('merchant', generalSquad, 'static', roleBinding('general_merchant')));
-      putResidentSquad(dyn, place, 'general_merchant', [generalRel], cycle, generalFaction, 0);
-      townRec['常驻小队'].push(generalSquad);
-      created.push('杂货店主');
-    }
+    // v0.118: shopkeepers come from the town's service buildings (KenshiTownProfiles), one
+    // merchant per shopkeeper category, bound to the first building of that category. Places
+    // without a town profile keep the old bartender + general merchant pair.
+    var shopRoles = Profiles && typeof Profiles.shopRolesForTown === 'function' ? Profiles.shopRolesForTown(place.name.zh) : null;
+    var merchantSpecs = shopRoles === null
+      ? [{ roleId: 'bartender' }, { roleId: 'general_merchant' }]
+      : shopRoles;
+    merchantSpecs.forEach(function(roleSpec) {
+      var roleId = roleSpec.roleId, text = MERCHANT_TEXT[roleId], rule = RESIDENT_SQUAD_RULES[roleId];
+      if (!text || !rule || existingRoleAtTown(state, place, roleId)) return;
+      var bindingOverride = roleSpec.buildingId ? { target: roleSpec.buildingId, label: roleSpec.buildingName, building: roleSpec.buildingId } : null;
+      var binding = roleBinding(roleId, bindingOverride);
+      var faction = roleId === 'bartender' && isTradeNinjaTown(place) ? TRADE_NINJA : (place.faction && place.faction.zh) || '未知';
+      var shopSquadId = residentSquadId(place, roleId);
+      var shopRel = appendRelation(state, {
+        roleId: roleId, relationType: text.relationType, favor: text.favor, faction: faction,
+        description: text.describe(place, roleSpec), thought: text.thought
+      }, nextBaseCtx('merchant', shopSquadId, 'static', binding));
+      putResidentSquad(dyn, place, roleId, [shopRel], cycle, faction, 0, undefined, bindingOverride);
+      townRec['常驻小队'].push(shopSquadId);
+      created.push(roleLabelOf(roleId));
+    });
     // Guards form their own building-bound squad (logical post 'town-guard'); they do not shop.
     // Residents form a separate building-bound squad (small-residence) and are the shoppers.
     var localFaction = place.faction && place.faction.zh || '未知';

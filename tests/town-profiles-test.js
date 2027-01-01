@@ -44,23 +44,24 @@ for (const town of ['阿德马克', '科隆斯城', '开顿城', '赫夫特城',
   assert.ok(towerCtx.buildings.some(b => b.id === 'thieves-tower'), town + ' is a tower town');
 }
 
-// 2. A tower town gets its own profile; generic non-tower places use the shared defaults.
+// 2. A tower town gets its own wiki-derived profile; places outside the 27 major towns use the shared defaults.
 ctx = TP.resolve(base('赫夫特城'));
 assert.strictEqual(ctx.townName, '赫夫特城');
 assert.strictEqual(ctx.factionName, '联合城');
-assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧', '盗贼塔', '小型住宅']);
+assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['面包房', '酒吧1', '酒吧2', '服装商店', '农场商店', '综合商店', '机械商店', '游侠商店', '机器人工作坊', '盗贼塔', '旅行用品店']);
+assert.deepStrictEqual(ctx.buildings.map(b => b.kind), ['shop', 'bar', 'bar', 'shop', 'shop', 'shop', 'shop', 'shop', 'shop', 'thieves-guild', 'shop']);
 assert.strictEqual(ctx.townConfigured, true);
 assert.strictEqual(ctx.factionConfigured, false);
 assert.strictEqual(ctx.profile.services.bar.freeBedAlliance, null);
 assert.ok(!ctx.buildings.some(b => b.kind === 'shack'));
 assert.ok(ctx.profile.notes.includes('存在盗贼塔'));
+assert.deepStrictEqual(ctx.shopRoles.map(r => r.roleId), ['food_merchant', 'bartender', 'clothing_merchant', 'general_merchant', 'tech_merchant', 'weapons_merchant', 'travel_merchant']);
 ctx = TP.resolve(base('巴克镇'));
 assert.strictEqual(ctx.townName, '巴克镇');
 assert.strictEqual(ctx.factionName, '联合城');
-assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧', '小型住宅']);
-assert.strictEqual(ctx.townConfigured, false);
-assert.ok(ctx.profile.notes.includes('通用建筑与服务'));
-
+assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['防具商店', '酒吧', '农场商店', '综合商店', '机械商店', '游侠商店']);
+assert.strictEqual(ctx.townConfigured, true);
+assert.ok(ctx.profile.notes.includes('Kenshi Wiki') && ctx.profile.notes.includes('服务型建筑'));
 // 3. A region without a matched place keeps the generic fallback (the UI also hides the panel there).
 ctx = TP.resolve(base('边境之地'));
 assert.strictEqual(ctx.place, null);
@@ -72,8 +73,9 @@ assert.deepStrictEqual(ctx.layers.map(l => l.type), ['default']);
 assert.ok(!H.availableBuildings(base('边境之地')).includes('小棚屋'));
 assert.ok(!H.availableBuildings(base('边境之地')).includes('盗贼塔'));
 
-// 4. Faction data can override the default, even without any town profile.
-ctx = TP.resolve(base('巴克镇'), {
+// 4. Faction data can override the default, even without any town profile (explicit factionName on a region-only location).
+ctx = TP.resolve(base('边境之地'), {
+  factionName: '联合城',
   factionProfile: {
     buildings: ['bar'],
     services: { bar: { beds: [{ type: '派系床', price: 10, multiplier: 5, race: 'organic' }] } }
@@ -83,6 +85,9 @@ assert.deepStrictEqual(ctx.buildings.map(b => b.name), ['酒吧']);
 assert.deepStrictEqual(ctx.profile.services.bar.beds.map(b => b.type), ['派系床']);
 assert.ok(ctx.layers.some(l => l.type === 'faction' && l.id === '联合城'));
 assert.strictEqual(ctx.factionConfigured, false, 'configured flags reflect built-in data, not inline test overrides');
+// Bark's wiki-derived town layer replaces the faction layer's building list (arrays replace).
+ctx = TP.resolve(base('巴克镇'), { factionProfile: { buildings: ['bar'] } });
+assert.strictEqual(ctx.buildings.length, 6, 'town wiki buildings override the inline faction building list');
 
 // 5. Town data overrides faction data; arrays are replaced, not concatenated.
 const both = TP.resolve(base('巴克镇'), {

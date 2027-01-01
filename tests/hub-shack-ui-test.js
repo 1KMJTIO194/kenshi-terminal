@@ -57,7 +57,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(text.includes('床位免费') && text.includes('睡觉1小时') && text.includes('· 免费'), 'location panel shows the allied free lease');
   assert.ok(buildingPanelText().includes('与酒吧所属忍者商人结盟（声望≥75）时床位免费'), 'Hub bar alliance hint comes from the bar-owner faction profile');
 
-  // Non-Hub, non-tower town: generic building list and generic bar services, no Hub shack or alliance hint.
+  // Non-Hub, non-tower town: v0.118 wiki-derived service buildings (Bark) replace the old generic pair.
   s = clone(w.ST.varMgr.getState());
   s['角色信息']['位置'] = '巴克镇';
   s['角色信息']['时间'] = '2026年12月28日 16:00';
@@ -67,13 +67,15 @@ const clone = x => JSON.parse(JSON.stringify(x));
   w.ST.varMgr.setState(s, true); w.switchView('location');
   let panelText = buildingPanelText();
   assert.ok(panelText.includes('巴克镇 · 联合城'), 'generic non-tower building panel shows its own town and controlling faction');
-  assert.ok(panelText.includes('进入酒吧') && panelText.includes('进入小型住宅'), 'generic non-tower town keeps the shared building buttons');
-  assert.ok(!panelText.includes('进入小棚屋') && !panelText.includes('进入盗贼塔') && panelText.includes('通用建筑与服务'), 'generic non-tower town has neither the Hub shack nor a thieves tower');
+  assert.ok(panelText.includes('进入酒吧') && panelText.includes('进入综合商店') && panelText.includes('进入防具商店') && panelText.includes('进入机械商店') && panelText.includes('进入农场商店') && panelText.includes('进入游侠商店'), 'Bark exposes its wiki-derived service buildings');
+  assert.ok(!panelText.includes('进入小棚屋') && !panelText.includes('进入盗贼塔') && !panelText.includes('进入小型住宅'), 'Bark has neither the Hub shack, a thieves tower nor the old generic residence');
+  assert.ok(panelText.includes('可进入建筑按 Kenshi Wiki 建筑清单本地适配'), 'building panel explains the v0.118 wiki-derived service buildings');
   assert.ok(panelText.includes('百科城镇资料（Kenshi Wiki）：Bark · United Cities · 区域 大沙漠（The Great Desert）'), 'building panel shows wiki town reference metadata (v0.116)');
-  assert.ok(panelText.includes('百科建筑与商店（资料记录，未接入本地进入）：防具商店、帝国酒吧、农场商店、综合商店、机械商店、贵族宅邸、发电站×2、游侠商店、奴隶商店'), 'building panel lists wiki buildings/shops as reference only (v0.116)');
+  assert.ok(panelText.includes('百科建筑与商店：防具商店、帝国酒吧、农场商店、综合商店、机械商店、贵族宅邸、发电站×2、游侠商店、奴隶商店') && panelText.includes('服务型建筑已按 v0.118 本地适配为可进入建筑，其余仅资料记录'), 'building panel lists wiki buildings/shops, marking service buildings as locally enterable');
   w.ST.ui.hubService('enter', '酒吧');
   panelText = buildingPanelText();
   assert.ok(panelText.includes('租露营床 25/天×4') && panelText.includes('租床 50/天×8') && panelText.includes('租骨人修理床 200/天×8'), 'bar beds and prices come from the resolved profile');
+  assert.ok(panelText.includes('酒吧店主：') && panelText.includes('（酒保；本地原型每城 1 名酒保）') && panelText.includes('与酒吧店主交易'), 'Bark bar shows the generated bartender and a local trade button');
   assert.ok(!panelText.includes('床位免费') && !panelText.includes('忍者商人'), 'non-Hub bar does not show the Hub-only free-bed alliance hint even with Ninja Trader reputation');
   assert.deepStrictEqual(errs, [], 'no uncaught UI errors');
   dom.window.close();

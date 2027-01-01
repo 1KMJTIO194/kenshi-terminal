@@ -1,10 +1,12 @@
-/* KenshiHubServices v0.3 — 建筑/酒吧床位本地交互（城镇档案驱动）
+/* KenshiHubServices v0.4 — 建筑/酒吧床位本地交互（城镇档案驱动）
    Building lists come from KenshiTownProfiles. The default profile keeps the previous
    generic behaviour (bar / thieves' tower / small residence); a town profile can expose
-   additional buildings and bar/shack service data without changing this module. */
+   additional buildings and bar/shack service data without changing this module.
+   v0.118: building names may be numbered instances (酒吧1/酒吧2) resolved through
+   KenshiTownProfiles.buildingByName. */
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('./kenshi-medical.js'),require('./kenshi-town-profiles.js'));else root.KenshiHubServices=factory(root.KenshiMedical,root.KenshiTownProfiles);})(typeof self!=='undefined'?self:this,function(M,P){
   'use strict';
-  var VERSION='hub-services-0.3';
+  var VERSION='hub-services-0.4';
   var BUILDINGS=Object.keys(P.BUILDINGS).map(function(id){return P.BUILDINGS[id].name;});
   var BEDS={};P.DEFAULT_PROFILE.services.bar.beds.forEach(function(b){BEDS[b.type]={price:b.price,multiplier:b.multiplier};});
   function clone(v){return JSON.parse(JSON.stringify(v));}
@@ -18,7 +20,7 @@
     var out=clone(state||{});if(!hasLocation(out))return {ok:false,reason:'not-hub',message:'当前不在可交互地点。'};
     var ctx=P.resolve(out,options),allowed=ctx.buildings.some(function(b){return b.name===name;});
     if(!allowed){
-      if(BUILDINGS.indexOf(name)<0)return {ok:false,reason:'building',message:'这里没有可交互的该建筑。'};
+      if(BUILDINGS.indexOf(name)<0&&!P.buildingByName(name))return {ok:false,reason:'building',message:'这里没有可交互的该建筑。'};
       return {ok:false,reason:'location',message:'当前城镇未开放该建筑的本地交互。'};
     }
     out['场景状态']=out['场景状态']&&typeof out['场景状态']==='object'?out['场景状态']:{};out['场景状态']['当前建筑']=name;

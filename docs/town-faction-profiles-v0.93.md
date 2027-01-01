@@ -5,6 +5,8 @@
 > v0.95 后续：通用默认建筑已改为 `bar`、`small-residence`，不再默认包含盗贼塔；盗贼塔仅在用户资料列出的 8 座城镇档案中开放。见 [v0.95 说明](shinobi-thieves-data-v0.95.md)。
 >
 > v0.116 后续：Kenshi Wiki 的 27 座主要城镇资料已录入 `KenshiTownData`（英文名/派系/区域/简介/百科建筑商店清单），`KenshiTownProfiles` 解析时附加 `townReference`/`profile.reference` 并在建筑面板展示；`卡特龙流亡者`/`鱼岛`/`南部蜂巢族` 改为无本地可进入建筑。本文“没有配置专属资料的地点继续使用通用默认”等句子保留 v0.93 当时口径；当前状态见 [town-data-v0.116.md](town-data-v0.116.md)。
+>
+> v0.118 后续：27 座主要城镇已按 Wiki 建筑清单派生可进入的服务型建筑（`town-profiles-0.4`，服务建筑模板与 `WIKI_BUILDING_MAP`、编号实例、`shopRolesForTown`），城镇动态按建筑生成店主；默认的 `bar`/`small-residence` 仅用于没有城镇档案的地点（如叛军基地、中继站、显式开启的次要地点）。详见 [town-services-v0.118.md](town-services-v0.118.md)。
 
 ## 目标
 

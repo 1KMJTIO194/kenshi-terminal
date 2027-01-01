@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 166);
 assert.strictEqual(RB.filter(e => e.enabled).length, 145);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v21-cannibal-skav-race');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v22-major-town-services');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -63,7 +63,7 @@ assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 177183, 'detailed rolebook text length after the v0.114 Cannibal Skav race update');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 178035, 'detailed rolebook text length after the v0.118 major town services update');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -106,8 +106,14 @@ assert.ok(ninjaTower.content.includes('塔内驻留人物的交谈、观察、�
 assert.ok(ninjaTower.content.includes('忍者小偷酒吧小队（已接入）') && ninjaTower.content.includes('共3~4人（本地原型，资料未给人数与概率）') && ninjaTower.content.includes('绑定城镇整体、每日刷新'), 'tower entry documents the coexisting thieves bar squad prototype');
 assert.ok(ninjaTower.content.includes('野外流浪刺客（已接入）') && ninjaTower.content.includes('每日每区域按35%概率（本地原型、确定性种子）') && ninjaTower.content.includes('绑定区域（wilderness）'), 'tower entry documents the 35%/region/day wilderness assassin prototype');
 assert.ok(barEntry.content.includes('小偷酒吧小队（已接入）') && barEntry.content.includes('不占用通用商人档案'), 'bar entry documents the extra thieves bar squad');
+assert.ok(barEntry.content.includes('本地程序接入（v0.118，27 座主要城镇的服务型建筑与店主）') && barEntry.content.includes('数量按资料展开为编号建筑（如 酒吧×2 → 酒吧1、酒吧2') && barEntry.content.includes('警察局、发电站、兵营、贵族宅邸、神殿、王座、仓库、农场/矿机、奴隶商店、派系总部、囚笼与废墟等非服务建筑只作百科资料显示，不开放进入'), 'bar entry documents the v0.118 major town service buildings');
+assert.ok(barEntry.content.includes('每类商店每城 1 名店主（本地原型），绑定该类第一间可进入建筑') && barEntry.content.includes('恒城的酒保绑定酒吧1') && barEntry.content.includes('鲨鱼村的鱼与毒品贩子由黑市商人经营') && barEntry.content.includes('没有城镇档案的地点（如叛军基地、中继站）仍沿用 1 酒保 + 1 杂货店主') && barEntry.content.includes('建筑面板会显示店主姓名与「与店主交易」按钮'), 'bar entry documents shopkeeper generation and building trade entry');
 assert.ok(!ninjaTower.content.includes('本地原型没有赃物标记') && !ninjaTower.content.includes('训练箱、暗杀训练假人、免费床位、绝对中立庇护所、守卫不入塔、隐秘整容医生等均属背景设定'), 'stale tower boundary text removed');
 assert.ok(ninjaTower.content.includes('原版/剧情背景（未接入本地结算）') && ninjaTower.content.includes('训练不按原版逐帧动作'));
+const robotEntry = byName('建筑-机器人技术车间');
+assert.ok(robotEntry.content.includes('本地程序接入（v0.118）') && robotEntry.content.includes('27 座主要城镇的科技类商店（机械商店、机器人商店、机器人工作坊、科技工坊、科技猎人商店）已作为可进入的服务建筑开放') && robotEntry.content.includes('蒙格勒绑定机器人工作坊'), 'robotics workshop entry documents the v0.118 tech service buildings');
+const hubCity = byName('城市-枢纽城');
+assert.ok(hubCity.content.includes('本地程序接入（v0.118）：') && hubCity.content.includes('酒吧（黑市酒吧）、盗贼塔、小棚屋') && hubCity.content.includes('只生成 1 名酒保（不再额外生成通用杂货店主）'), 'Hub city entry documents its v0.118 derived buildings and single bartender');
 const cannibalFaction = byName('势力格局-食人族');
 assert.ok(cannibalFaction.content.includes('本地程序接入（v0.112，按用户提供的资料；行为未接入）'), 'cannibal faction entry documents the local data accession');
 assert.ok(cannibalFaction.content.includes('食人族（一般角色，红色颜料，6~25 人野外小队，出没 7 个区域）') && cannibalFaction.content.includes('干瘦食人族（黄绿色颜料，最弱小单位；专属种族「食人族斯卡夫 / Cannibal Skav」：头部 100、其余六部位 80 生命') && cannibalFaction.content.includes('奔跑速度 {[70 + (120 - 70) × 奔跑 / 100] × 2.237 / 10} 英里/小时（奔跑 0 级 15.659、100 级 26.844）') && cannibalFaction.content.includes('饥饿率 0.6x') && cannibalFaction.content.includes('免疫酸，不免疫燃烧/沙尘暴/毒气'), 'cannibal faction entry documents both cannibal roles and the full Cannibal Skav race data');

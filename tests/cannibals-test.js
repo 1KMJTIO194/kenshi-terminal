@@ -373,7 +373,7 @@ assert.strictEqual(N.inferRelationRace({ 姓名: '某人', 描述: '干瘦食人
 assert.strictEqual(N.inferRelationRace({ 姓名: '食人族猎手队长', 描述: '食人族猎手' }, '沙克族'), '沙克族', '食人族猎手 text is not a cannibal race');
 
 // ---- 5. Faction / town profile (KenshiTownProfiles) -------------------------------------------
-assert.strictEqual(TP.VERSION, 'town-profiles-0.3');
+assert.strictEqual(TP.VERSION, 'town-profiles-0.4');
 assert.ok(TP.FACTIONS['食人族'], 'cannibal faction profile registered');
 assert.deepStrictEqual(TP.FACTIONS['食人族'].buildings, []);
 const capProfile = TP.resolve({ 角色信息: { 位置: '食人族平原 - 食人族之都' } });
@@ -385,7 +385,7 @@ const hubProfile = TP.resolve({ 角色信息: { 位置: '边境之地 - 枢纽�
 assert.ok(hubProfile.buildings.some(b => b.id === 'bar') && hubProfile.buildings.some(b => b.id === 'thieves-tower'), 'non-cannibal town profiles are unchanged');
 
 // ---- 6. Town dynamics: 食人族之都 stronghold (KenshiTownDynamics) ----------------------------
-assert.strictEqual(T.VERSION, 'town-dynamics-0.6');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.7');
 assert.strictEqual(T.isSupportedTown(T.currentPlace({ 角色信息: { 位置: '食人族平原 - 食人族之都' } })), true);
 for (const loc of ['食人族平原 - 食人族之村', '黑暗之指 - 第一村庄', '洪泛地 - 疑惧实验室']) {
   const place = T.currentPlace({ 角色信息: { 位置: loc } });

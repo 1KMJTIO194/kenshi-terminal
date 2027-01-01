@@ -108,7 +108,7 @@ mutatedExport.englishName = '被改';
 assert.strictEqual(TD.byName('阿德马克').englishName, 'Admag');
 
 // ---- 4. TownProfiles integration --------------------------------------------------------------
-assert.strictEqual(TP.VERSION, 'town-profiles-0.3');
+assert.strictEqual(TP.VERSION, 'town-profiles-0.4');
 assert.strictEqual(TP.townReference('赫夫特城').englishName, 'Heft');
 assert.strictEqual(TP.townReference('不存在'), null);
 for (const name of TD.names()) {
@@ -121,21 +121,21 @@ for (const name of TD.names()) {
   assert.strictEqual(ctx.townReference.buildings.length, town(name).buildings.length);
 }
 
-// Non-major places keep no reference; generic major towns keep their old local buildings/layers.
+// Non-major places keep no reference; major towns get wiki-derived service buildings (v0.118).
 const regionOnly = TP.resolve(base('边境之地'));
 assert.strictEqual(regionOnly.townReference, null);
 assert.strictEqual(regionOnly.townReferenceConfigured, false);
 assert.strictEqual(regionOnly.profile.reference, undefined);
 const bark = TP.resolve(base('巴克镇'));
-assert.strictEqual(bark.townConfigured, false, 'Bark still uses the generic local profile (no local override)');
-assert.deepStrictEqual(bark.buildings.map(b => b.name), ['酒吧', '小型住宅']);
-assert.deepStrictEqual(bark.layers.map(l => l.type), ['default']);
-assert.ok(bark.profile.notes.includes('通用建筑与服务'));
+assert.strictEqual(bark.townConfigured, true, 'Bark now has a wiki-derived local profile');
+assert.deepStrictEqual(bark.buildings.map(b => b.name), ['防具商店', '酒吧', '农场商店', '综合商店', '机械商店', '游侠商店']);
+assert.ok(bark.layers.some(l => l.type === 'town' && l.id === '巴克镇'));
+assert.ok(bark.profile.notes.includes('Kenshi Wiki') && bark.profile.notes.includes('服务型建筑'));
 assert.strictEqual(bark.townReference.englishName, 'Bark');
 assert.strictEqual(bark.townReference.buildings.length, 9);
 const heft = TP.resolve(base('赫夫特城'));
 assert.strictEqual(heft.townConfigured, true);
-assert.deepStrictEqual(heft.buildings.map(b => b.name), ['酒吧', '盗贼塔', '小型住宅']);
+assert.deepStrictEqual(heft.buildings.map(b => b.name), ['面包房', '酒吧1', '酒吧2', '服装商店', '农场商店', '综合商店', '机械商店', '游侠商店', '机器人工作坊', '盗贼塔', '旅行用品店']);
 assert.ok(heft.profile.notes.includes('存在盗贼塔'));
 for (const ruin of ['卡特龙流亡者', '鱼岛', '南部蜂巢族']) {
   const ctx = TP.resolve(base(ruin));
