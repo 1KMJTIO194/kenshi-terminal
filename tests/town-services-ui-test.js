@@ -54,7 +54,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (const b of ['防具商店', '酒吧', '农场商店', '综合商店', '机械商店', '游侠商店']) assert.ok(text.includes('进入' + b), 'Bark has an enter button for ' + b);
   assert.ok(!text.includes('进入小型住宅') && !text.includes('进入盗贼塔') && !text.includes('进入小棚屋'), 'Bark has no generic small residence, tower or shack');
   assert.ok(text.includes('百科建筑与商店：防具商店、帝国酒吧、农场商店、综合商店、机械商店、贵族宅邸、发电站×2、游侠商店、奴隶商店'), 'wiki reference still lists every wiki building');
-  assert.ok(text.includes('服务型建筑已按 v0.118 本地适配为可进入建筑，其余仅资料记录'), 'panel marks service buildings as enterable and others as reference only');
+  assert.ok(text.includes('服务型建筑已按本地规则适配为可进入建筑，其余仅资料记录'), 'panel marks service buildings as enterable and others as reference only');
 
   // Enter the ranger shop (游侠商店); its weapons merchant is bound to this building.
   w.ST.ui.hubService('enter', '游侠商店');

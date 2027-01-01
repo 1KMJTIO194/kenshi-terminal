@@ -26,7 +26,7 @@ function baseState(opts) {
 
 // 1. Data: floor furniture tables (reference counts vs local-prototype counts) and the placement table.
 assert.strictEqual(Sh.VERSION, 'shinobi-thieves-data-0.3');
-assert.strictEqual(T.VERSION, 'town-dynamics-0.8');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.9');
 assert.strictEqual(TG.VERSION, 'thieves-guild-0.4');
 const floors = Sh.TOWER.floors;
 assert.deepStrictEqual(Array.from(floors, f => [f.level, f.label]), [[1, '第一层'], [2, '第二层'], [3, '第三层'], [4, '顶楼']]);

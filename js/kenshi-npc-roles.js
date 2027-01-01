@@ -17,7 +17,7 @@
   else root.KenshiNpcRoles = factory(root.KenshiNpcTemplates, root.KenshiCannibals);
 })(typeof self !== 'undefined' ? self : this, function(Templates, Cannibals) {
   'use strict';
-  var VERSION = 'npc-roles-0.5';
+  var VERSION = 'npc-roles-0.6';
   var TYPES = {};
   function add(def) { TYPES[def.id] = def; return def; }
 
@@ -32,6 +32,11 @@
   add({ id: 'tech_merchant', label: '科技机械商人', category: 'merchant', merchantType: 'tech', aliases: ['科技商人','科技商店老板','科技店老板','科技猎人商店老板','机械商人','机械店老板','机器人商人','机器人店老板','机器人商店老板','机器人商店售货员','义肢商','电子商','零件商','废品大师','废料场老板'], shopKeys: ['tech','robotics','mechanical','科技','科技商店','机械店','机器人店','科技猎人商店','机器人技术车间'] });
   add({ id: 'food_merchant', label: '食品农牧商人', category: 'merchant', merchantType: 'food', aliases: ['食物商','食物商人','食物店老板','食品商','食品商人','食品店老板','食品店主','农场商店老板','农场主','粮商','粮食商','面包店老板','面包店主','面包师','餐馆老板','饭馆老板','餐馆店主','厨师'], shopKeys: ['food','食品','食品店','食物店','食品商人','农场商店','面包店'] });
   add({ id: 'black_market_merchant', label: '黑市商人', category: 'merchant', merchantType: 'shinobi', aliases: ['黑市商人','黑市老板','黑市商贩','忍者商人','忍者商贩','黑市交易员','销赃贩子','销赃商人','销赃人','收赃人','赃物贩子','小偷商人','盗贼商人'], shopKeys: ['shinobi','ninja','黑市','黑市商人','忍者商人','小偷商人','销赃贩子','销赃商人'] });
+  // v0.122: Western Hive roles (user-provided Hive Village / Robotics Shop pages).
+  add({ id: 'hive_trader', label: '蜂巢族交易员', category: 'merchant', merchantType: 'general', defaultFaction: '西部蜂巢族', aliases: ['蜂巢族交易员','蜂巢交易员','hive trader'], shopKeys: ['hive-shop','蜂巢族商店','蜂巢商店'] });
+  add({ id: 'hive_robotics_merchant', label: '蜂巢机器商人', category: 'merchant', merchantType: 'hive_robotics', defaultFaction: '西部蜂巢族', aliases: ['蜂巢机器商人','蜂巢机器人商人','蜂巢机械商人','hive robotics trader','hive trader robotics'], shopKeys: ['hive_robotics','hive robotics','蜂巢机器人商店','蜂巢机器商店'] });
+  add({ id: 'hive_worker', label: '工蜂', category: 'civilian', defaultFaction: '西部蜂巢族', aliases: ['工蜂','蜂巢族工蜂','worker drone'] });
+  add({ id: 'hive_soldier', label: '兵蜂', category: 'service', defaultFaction: '西部蜂巢族', aliases: ['兵蜂','蜂巢族兵蜂','soldier drone'] });
 
   // ——— Non-merchant civilian and service identities. These explicitly do NOT get trade. ———
   add({ id: 'tavern_patron', label: '酒客', category: 'civilian', aliases: ['酒客','酒馆客人','酒吧客人','酒馆顾客','酒吧顾客','酒馆常客','酒吧常客','酒徒','tavern patron'] });

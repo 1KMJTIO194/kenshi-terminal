@@ -2732,7 +2732,7 @@ function syncLastAssistantSnapshot(state) {
       '<div class="form-hint trade-culture-strip">贸易文化：' + cultureHtml + '</div>' +
       '<div class="trade-columns"><div class="trade-section"><div class="trade-section-head"><b>商店库存 · 买入</b><small>现货</small></div>' + stockRows + '</div>' +
       '<div class="trade-section"><div class="trade-section-head"><b>你的行囊 · 卖出</b><small>' + (view.type === 'shinobi' ? '黑市收购：可收违禁品与赃物' : '普通商人：拒收违禁品与赃物') + '</small></div>' + sellRows + '</div></div>' +
-      '<div class="form-hint trade-footnote">本地程序结算：买入价＝基准价值×当地已知贸易文化倍率；卖出倍率为贸易品100%、普通物资50%、武器/护甲/假肢/背包装备25%。未列出或资料未知的倍率在原型中按100%处理；普通商店的城镇±30%浮动、交易技能折扣与自动补货尚未实现（枢纽城黑市酒吧24小时刷新、盗贼塔忍者商人每12小时补货并按基准价50%买卖，由各自模块处理）。带「赃物标记」的物品普通商人拒收，黑市/忍者商人收购后会清除标记。库存与初始开币按这名商人的身份确定性生成并写入其「交易档案」；每次成交立即写回存档，不经过AI。</div>';
+      '<div class="form-hint trade-footnote">本地程序结算：买入价＝基准价值×当地已知贸易文化倍率；卖出倍率为贸易品100%、普通物资50%、武器/护甲/假肢/背包装备25%。未列出或资料未知的倍率在原型中按100%处理；普通商店的城镇±30%浮动、交易技能折扣与自动补货尚未实现（枢纽城黑市酒吧与蜂巢机器人商店24小时刷新、盗贼塔忍者商人每12小时补货并按基准价50%买卖，由各自模块处理）。带「赃物标记」的物品普通商人拒收，黑市/忍者商人收购后会清除标记。库存与初始开币按这名商人的身份确定性生成并写入其「交易档案」；每次成交立即写回存档，不经过AI。</div>';
   }
 
   async function commitMerchantTradeResult(result) {
@@ -2762,6 +2762,9 @@ function syncLastAssistantSnapshot(state) {
         html += '<div class="form-hint">百科资料地点：' + cannibalLandmarks.map(function(l) { return esc(l.name) + (l.items && l.items.length ? '（可找到：' + esc(l.items.join('、')) + '）' : ''); }).join('；') + '。仅作资料记录，不开放为可进入建筑，也未接入物品拾取或日志系统。</div>';
       }
       html += '<div class="form-hint">食人族之都为敌对派系据点：不生成酒保、杂货店主、守卫、居民与酒馆小队；驻留成员按本地原型编制生成（食人族大巫×1、食人族领袖×4、食人族×6、干瘦食人族×4，其中食人族大巫固定位于食人族之都）。食人族攻击所有遇到的人、绑架无意识的可食用角色、杀死俘虏并投入烹饪坑等行为与野外小队截至 v0.112 未接入。</div>';
+    }
+    if (view.isHiveVillage) {
+      html += '<div class="form-hint">蜂巢族之村（v0.122）：不生成酒馆小队；驻留蜂巢族交易员×1（蜂巢族商店）、蜂巢机器商人×1（机器人商店）、工蜂 7~11 名与兵蜂 9 名（蜂巢族工厂，本地原型）。开放蜂巢族商店、机器人商店（义肢与骨人修理床）和蜂巢族工厂（可拿取库存）；蜂巢族住房×2 仅资料记录。</div>';
     }
     if (view.classification) {
       html += '<div class="form-hint">城镇分类：<b>' + esc(view.classification.label) + '</b>' + (view.classification.provisional ? '（按地图类型暂定映射）' : '') + ' · 城镇覆盖：<b>' + (view.coverageStatus === 'not-captured' ? '未采集' : esc(view.coverageStatus)) + '</b>（当前世界快照与城镇档案未收录逐城覆盖值）。</div>';
@@ -2935,7 +2938,7 @@ function syncLastAssistantSnapshot(state) {
     }).filter(Boolean) : [];
     return '<div class="form-hint">百科城镇资料（Kenshi Wiki）：' + esc(meta.join(' · ')) +
       (ref.description ? '<br>' + esc(ref.description) : '') +
-      '<br>' + (list.length ? '百科建筑与商店：' + esc(list.join('、')) + '（服务型建筑已按 v0.118 本地适配为可进入建筑，其余仅资料记录）' : '百科建筑与商店：' + esc(ref.buildingsNote || '资料未列出商店或可进入建筑。')) +
+      '<br>' + (list.length ? '百科建筑与商店：' + esc(list.join('、')) + '（服务型建筑已按本地规则适配为可进入建筑，其余仅资料记录）' : '百科建筑与商店：' + esc(ref.buildingsNote || '资料未列出商店或可进入建筑。')) +
       '</div>';
   }
 
@@ -3033,6 +3036,40 @@ function syncLastAssistantSnapshot(state) {
           '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.openTrade(' + shopKeeper.index + ')">与' + esc(shopKeeper.name) + '交易</button></div>';
       } else {
         body += '<div class="form-hint">尚未生成该店店主；进入城镇后会自动生成（本地原型：每类店主 1 名）。</div>';
+      }
+      // v0.122: non-bar buildings can expose rentable beds through services.bedRooms.
+      var shopBedService = services.bedRooms && services.bedRooms[roomDef.baseId || roomDef.id];
+      if (shopBedService && Array.isArray(shopBedService.beds) && shopBedService.beds.length) {
+        body += '<div class="form-hint">租床（扣开币）：</div><div class="location-npc-actions">' +
+          shopBedService.beds.map(function(b) {
+            return '<button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'rent\',\'' + escJsStr(b.type) + '\')">租' + esc(b.type) + ' ' + esc(b.price) + '/天×' + esc(b.multiplier) + '</button>';
+          }).join('') + '</div>';
+        if (shopBedService.freeBedAlliance && shopBedService.freeBedAlliance.faction) {
+          body += '<div class="form-hint">与' + esc(shopBedService.freeBedAlliance.faction) + '结盟（声望≥' + esc(shopBedService.freeBedAlliance.reputation) + '，本地原型门槛）时床位免费，程序会自动免单。</div>';
+        }
+        if (stay) {
+          body += '<div class="form-hint">已租：' + esc(stay['类型']) + ' · 恢复倍率×' + esc(stay['倍率']) + ' · 到期：' + esc(window.KenshiMedical.formatTimeMinutes(stay['租到'])) + (stay['免费'] ? ' · 免费' : '') + '</div>' +
+            '<div class="location-npc-actions"><button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'sleep\')">睡觉1小时</button></div>';
+        }
+      }
+    } else if (kind === 'factory') {
+      var HiveTD = window.KenshiTownDynamics;
+      var factoryView = HiveTD && typeof HiveTD.hiveFactoryView === 'function' ? HiveTD.hiveFactoryView(state) : null;
+      body += '<div class="form-hint">' + esc(roomDef.description || '本地工厂。') + '</div>';
+      if (factoryView && factoryView.ok) {
+        body += '<div class="form-hint">驻留：工蜂 ' + esc(factoryView.workerCount) + ' 名、兵蜂 ' + esc(factoryView.soldierCount) + ' 名。库存 ' + esc(factoryView.total) + ' 件（基数 ' + esc(factoryView.baseCount) + '，±20%；每 ' + esc(factoryView.refreshHours) + ' 小时刷新；公共库存可直接拿取）。</div>';
+        if (factoryView.ruleNote) body += '<div class="form-hint">' + esc(factoryView.ruleNote) + '</div>';
+        if (factoryView.stock.length) {
+          body += '<div class="form-hint">工厂库存（点击拿取 1 件）：</div><div class="location-npc-actions">' +
+            factoryView.stock.map(function(it) {
+              return '<button type="button" class="location-act-btn" onclick="ST.ui.hubService(\'takeFactory\',\'' + escJsStr(it.name) + '\')">拿取 ' + esc(it.name) + '（' + esc(it.qty) + '）</button>';
+            }).join('') + '</div>';
+        } else {
+          body += '<div class="form-hint">工厂库存已空。</div>';
+        }
+        if (factoryView.armors && factoryView.armors.length) body += '<div class="form-hint">资料护甲清单：' + esc(factoryView.armors.join('、')) + '。' + esc(factoryView.armorNote || '') + '</div>';
+      } else {
+        body += '<div class="form-hint">尚未生成蜂巢族工厂库存；进入蜂巢族之村后会自动生成。</div>';
       }
     } else if (kind === 'thieves-guild') {
       body += renderThievesTowerBody(state);
@@ -4563,7 +4600,8 @@ function syncLastAssistantSnapshot(state) {
         try { await chatMgr.saveSession(chatMgr.getActive()); }
         catch (err) { showToast('商人档案初始化后写入存档失败：' + err.message, 'err'); }
       }
-      if (typeof M.refreshHubBar === 'function') { var hbRefresh = M.refreshHubBar(varMgr.getState(), index); if (hbRefresh.ok && hbRefresh.refreshed) { varMgr.setState(hbRefresh.state, false); syncLastAssistantSnapshot(hbRefresh.state); try { await chatMgr.saveSession(chatMgr.getActive()); } catch (err) {} showToast(hbRefresh.message, 'ok'); } }
+      var RefreshFn = typeof M.refreshMerchant === 'function' ? M.refreshMerchant : M.refreshHubBar;
+      if (typeof RefreshFn === 'function') { var hbRefresh = RefreshFn(varMgr.getState(), index); if (hbRefresh.ok && hbRefresh.refreshed) { varMgr.setState(hbRefresh.state, false); syncLastAssistantSnapshot(hbRefresh.state); try { await chatMgr.saveSession(chatMgr.getActive()); } catch (err) {} showToast(hbRefresh.message, 'ok'); } }
       renderTradeModal();
       var modal = document.getElementById('stTradeModal');
       if (modal) modal.style.display = 'flex';
@@ -5401,7 +5439,14 @@ function syncLastAssistantSnapshot(state) {
   window.ST.ui.hubService = function(kind, arg) {
     if (activeBattleInProgress()) { showToast('战斗进行中，无法进行建筑交互', 'err'); return; }
     var HB=window.KenshiHubServices; if(!HB){showToast('建筑服务模块未加载','err');return;}
-    var r=kind==='enter'?HB.enter(varMgr.getState(),arg):(kind==='leave'?{ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'}:(kind==='rent'?HB.rentBed(varMgr.getState(),arg):(kind==='sleep'?HB.sleepOneHour(varMgr.getState()):(kind==='shackSleep'?HB.sleepShackBed(varMgr.getState()):{ok:false,message:'未知操作'}))));
+    var r;
+    if(kind==='enter')r=HB.enter(varMgr.getState(),arg);
+    else if(kind==='leave')r={ok:true,state:HB.leave(varMgr.getState()),message:'已离开建筑。'};
+    else if(kind==='rent')r=HB.rentBed(varMgr.getState(),arg);
+    else if(kind==='sleep')r=HB.sleepOneHour(varMgr.getState());
+    else if(kind==='shackSleep')r=HB.sleepShackBed(varMgr.getState());
+    else if(kind==='takeFactory'){var TD=window.KenshiTownDynamics;r=TD&&typeof TD.takeHiveFactoryItem==='function'?TD.takeHiveFactoryItem(varMgr.getState(),arg,1):{ok:false,message:'城镇动态模块尚未加载'};}
+    else r={ok:false,message:'未知操作'};
     if (kind==='enter' && r && r.ok && r.state && window.KenshiThievesGuild && window.KenshiTownProfiles) {
       var entered = window.KenshiTownProfiles.buildingByName(r.state['场景状态'] && r.state['场景状态']['当前建筑']);
       if (entered && entered.kind === 'thieves-guild') {

@@ -27,6 +27,11 @@
    v0.120: the 食人族之都 stronghold summary now passes through the read-only landmarks from
    KenshiCannibals.capitalLandmarks (食人族大巫的小屋 / 俘虏日记 clue); no building, loot or
    item is generated.
+   v0.122 (Western Hive village, user-confirmed scope): 蜂巢族之村 (all 8 places) auto-generate
+   with local-prototype residents (hive trader ×1, hive robotics merchant ×1, 7~11 workers,
+   9 soldier roommates); hive shop / robotics shop / hive factory are enterable; the factory
+   has takeable public stock (55±20%, 24h refresh); the robotics shop uses wiki stock in
+   KenshiMerchants; Spider Factory stays data-only and is never generated.
    Source anchors:
    - User worldbook 分类:城镇: broad town definition, building-bound resident squads,
      roaming bar squads bound to the whole town, per-town coverage (not captured yet).
@@ -39,11 +44,11 @@
      Drifters. This module maps that to a local 3-4 member roster.
    These are local prototypes, not an exact FCS world simulation. */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-combat-npc.js'), require('./kenshi-merchants.js'), require('./kenshi-npc-roles.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-town-profiles.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-cannibals.js'));
-  else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles, root.KenshiShinobiThieves, root.KenshiCannibals);
-})(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles, Shinobi, Cannibals) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-combat-npc.js'), require('./kenshi-merchants.js'), require('./kenshi-npc-roles.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-town-profiles.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-cannibals.js'), require('./kenshi-hive-data.js'));
+  else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles, root.KenshiShinobiThieves, root.KenshiCannibals, root.KenshiHiveData);
+})(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles, Shinobi, Cannibals, HiveData) {
   'use strict';
-  var VERSION = 'town-dynamics-0.8';
+  var VERSION = 'town-dynamics-0.9';
   var SCHEMA_VERSION = 2;
   var STATE_KEY = '城镇动态';
   var SPECIAL_BAR_TOWNS = ['枢纽城', '叛军基地', '中继站'];
@@ -77,6 +82,11 @@
     tech_merchant: { kind: 'merchant', squadKey: 'tech', label: '科技机械商人', suffix: '科技商店小队', bindingType: 'building', bindingTarget: 'mechanical-shop', bindingBuilding: 'mechanical-shop', bindingLabel: '机械商店' },
     food_merchant: { kind: 'merchant', squadKey: 'food', label: '食品农牧商人', suffix: '食品店小队', bindingType: 'building', bindingTarget: 'farm-shop', bindingBuilding: 'farm-shop', bindingLabel: '农场商店' },
     black_market_merchant: { kind: 'merchant', squadKey: 'black_market', label: '黑市商人', suffix: '黑市小队', bindingType: 'building', bindingTarget: 'fish-drug-shop', bindingBuilding: 'fish-drug-shop', bindingLabel: '鱼与毒品贩子' },
+    // v0.122: Western Hive village roles.
+    hive_trader: { kind: 'merchant', squadKey: 'hive_trader', label: '蜂巢族交易员', suffix: '蜂巢族商店小队', bindingType: 'building', bindingTarget: 'hive-shop', bindingBuilding: 'hive-shop', bindingLabel: '蜂巢族商店' },
+    hive_robotics_merchant: { kind: 'merchant', squadKey: 'hive_robotics', label: '蜂巢机器商人', suffix: '机器人商店小队', bindingType: 'building', bindingTarget: 'hive-robotics-shop', bindingBuilding: 'hive-robotics-shop', bindingLabel: '机器人商店' },
+    hive_worker: { kind: 'resident', squadKey: 'hive_worker', label: '工蜂', suffix: '工蜂小队', bindingType: 'building', bindingTarget: 'hive-factory', bindingBuilding: 'hive-factory', bindingLabel: '蜂巢族工厂' },
+    hive_soldier: { kind: 'guard', squadKey: 'hive_soldier', label: '兵蜂', suffix: '兵蜂小队', bindingType: 'building', bindingTarget: 'hive-factory', bindingBuilding: 'hive-factory', bindingLabel: '蜂巢族工厂' },
     guard: { kind: 'guard', squadKey: 'static', label: '守卫', suffix: '警卫小队', bindingType: 'building', bindingTarget: 'town-guard', bindingBuilding: null, bindingLabel: '城镇守备' },
     resident: { kind: 'resident', squadKey: 'static', label: '居民', suffix: '居民小队', bindingType: 'building', bindingTarget: 'small-residence', bindingBuilding: 'small-residence', bindingLabel: '小型住宅' }
   };
@@ -91,7 +101,9 @@
     travel_merchant: { relationType: '旅行用品商人', favor: 5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地旅行用品商人；急救包与旅行补给交易由程序结算。'; }, thought: '清点着绳索与急救包，盘算下一批商队何时到。' },
     tech_merchant: { relationType: '科技机械商人', favor: 5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地科技机械商人；零件、义肢与工具交易由程序结算。'; }, thought: '摆弄着拆开的机械零件，头也不抬。' },
     food_merchant: { relationType: '食品农牧商人', favor: 5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地食品商人；干肉、米饭与酒类交易由程序结算。'; }, thought: '守着粮袋与烤炉，闻着空气里的烟火味。' },
-    black_market_merchant: { relationType: '黑市商人', favor: -5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地黑市商人；鱼与违禁品交易由程序结算，也收购赃物。'; }, thought: '压低声音，眼角扫着巷口有没有巡逻队。' }
+    black_market_merchant: { relationType: '黑市商人', favor: -5, describe: function(place, role) { return place.name.zh + role.buildingName + '的本地黑市商人；鱼与违禁品交易由程序结算，也收购赃物。'; }, thought: '压低声音，眼角扫着巷口有没有巡逻队。' },
+    hive_trader: { relationType: '蜂巢族交易员', favor: 0, describe: function(place, role) { return place.name.zh + (role && role.buildingName ? role.buildingName : '蜂巢族商店') + '的本地蜂巢族交易员；资料未给库存清单，本地沿用综合商店库存原型。'; }, thought: '整理着货架上的货物，留意进店的陌生人。' },
+    hive_robotics_merchant: { relationType: '蜂巢机器商人', favor: 0, describe: function(place, role) { return place.name.zh + (role && role.buildingName ? role.buildingName : '机器人商店') + '的本地蜂巢机器商人；义肢与正宗骨架修理工具包交易由程序结算（Wiki 库存规则）。'; }, thought: '检查着义肢关节，头也不抬。' }
   };
   // v0.104 (P0-1 A/B/C): Shinobi Thieves identities and local prototype generation rules.
   // Data source: js/kenshi-shinobi-thieves.js (TOWER.residents / WILD_REGIONS / BAR_SQUAD_CONTROLLERS).
@@ -111,6 +123,11 @@
   var CANNIBAL_FACTION = '食人族';
   var CANNIBAL_STRONGHOLD_PLACE = '食人族之都';
   var CANNIBAL_SQUAD_KIND = 'cannibal';
+  // v0.122: Western Hive village (蜂巢族之村, 8 places) — user-confirmed: adds generation and
+  // all three enterable buildings (hive shop / robotics shop / hive factory).
+  var HIVE_FACTION = '西部蜂巢族';
+  var HIVE_VILLAGE_PLACE = '蜂巢族之村';
+  var HIVE_FACTORY_BUILDING_ID = 'hive-factory';
   var TOWER_RESIDENT_TEXT = {
     '小偷头头': { description: '盗贼塔的小偷头头，负责办理入会；不歧视种族、性别或技能。', thought: '打量着塔门进来的陌生人，盘算对方值不值得拉拢。' },
     '小偷': { description: '盗贼塔里听候差遣的小偷。', thought: '靠着墙，目光扫过门口。' },
@@ -131,7 +148,7 @@
     autoSubcategories: ['major-town'],
     explicitPlaces: SPECIAL_BAR_TOWNS.slice(),
     allowExtraSubcategories: [],
-    note: '默认只为主要城镇（暂定映射 place.type===2）与显式地点（枢纽城/叛军基地/中继站）自动生成；次要前哨/巢穴仅在 options.allowSubcategories 或 options.explicitPlaces 显式开启时生成（本地规则）。'
+    note: '默认只为主要城镇（暂定映射 place.type===2）、8 座蜂巢族之村（v0.122）与显式地点（枢纽城/叛军基地/中继站）自动生成；远部蜂巢族之村、次要前哨/巢穴仅在 options.allowSubcategories 或 options.explicitPlaces 显式开启时生成（本地规则）。'
   };
   var EPITHETS = ['灰耳', '沙眼', '独眼', '断角', '铁颚', '红砂', '薄壳', '锈钟', '长影', '枯灯', '七指', '白疤', '灰帽', '铁牙', '弯角', '黑砂'];
   var NAME_BANKS = {
@@ -241,14 +258,26 @@
   function isCannibalStronghold(place) {
     return isCannibalPlace(place) && place && place.name && place.name.zh === CANNIBAL_STRONGHOLD_PLACE;
   }
+  function isHiveVillage(place) {
+    if (!place) return false;
+    if (HiveData && typeof HiveData.isHiveVillagePlace === 'function') return HiveData.isHiveVillagePlace(place);
+    return !!(place.name && place.name.zh === HIVE_VILLAGE_PLACE);
+  }
+  function isSpiderFactory(place) {
+    return !!(place && place.name && place.name.zh === '蜘蛛工厂');
+  }
   function isSupportedTown(place, options) {
     if (!place) return false;
+    // v0.122: Spider Factory (旧机器) is user-confirmed data-only: never auto-generated, even via explicitPlaces.
+    if (isSpiderFactory(place)) return false;
     var cfg = generationOptions(options);
     if (cfg.explicit.indexOf(place.name && place.name.zh) !== -1) return true;
     // v0.112: cannibal places never fall into the generic major-town / minor-outpost rules.
     // Only 食人族之都 auto-generates (as a cannibal stronghold); other cannibal places are
     // generated only when explicitly named in options.explicitPlaces (handled above).
     if (isCannibalPlace(place)) return isCannibalStronghold(place);
+    // v0.122: all 8 Western Hive villages (蜂巢族之村) auto-generate; 远部蜂巢族之村 stays data-only.
+    if (isHiveVillage(place)) return true;
     var tax = taxonomyOf(place);
     var sub = tax && tax.subcategory ? tax.subcategory.id : (place.type === 2 ? 'major-town' : '');
     return !!sub && cfg.auto.indexOf(sub) !== -1;
@@ -625,6 +654,170 @@
     return true;
   }
 
+  // ---- v0.122: Western Hive village (蜂巢族之村) --------------------------------------------
+  // User-confirmed scope: generate the village, open all three buildings (hive shop / robotics
+  // shop / hive factory), hook all stock lists. Data comes from KenshiHiveData.
+  function hiveFactoryDef() { return HiveData && HiveData.HIVE_FACTORY ? HiveData.HIVE_FACTORY : null; }
+  function buildHiveFactoryStock(place, salt, now) {
+    var def = hiveFactoryDef();
+    if (!def || !Array.isArray(def.items) || !def.items.length) return { '库存': {}, '生成规则': 'hive-factory-wiki-v1', '已刷新': now, '下次刷新': now === null || now === undefined ? null : now + 1440 };
+    var rng = rngFor(hash('hive-factory|' + place.id + '|' + String(salt || 'init')));
+    var base = num(def.stockCount && def.stockCount.base, 55);
+    var total = Math.max(0, Math.round(base * (0.8 + 0.4 * rng.next())));
+    var stock = {}, offset = rng.int(0, def.items.length - 1);
+    for (var i = 0; i < total; i++) {
+      var name = def.items[(offset + i) % def.items.length];
+      stock[name] = (stock[name] || 0) + 1;
+    }
+    return {
+      '库存': stock, '库存基数': base, '刷新间隔小时': num(def.refreshHours, 24),
+      '生成规则': 'hive-factory-wiki-v1', '已刷新': now === undefined ? null : now,
+      '下次刷新': now === null || now === undefined ? null : now + num(def.refreshHours, 24) * 60,
+      '刷新次数': 0, '分配说明': def.stockNote,
+      '护甲清单': Array.isArray(def.armors) ? def.armors.slice() : [],
+      '护甲说明': def.armorQualityNote || ''
+    };
+  }
+  function ensureHiveFactoryStock(state, place, townRec, dyn, events) {
+    var def = hiveFactoryDef();
+    if (!def) return false;
+    if (!townRec['建筑库存'] || typeof townRec['建筑库存'] !== 'object') townRec['建筑库存'] = {};
+    var now = gameMinutes(state);
+    var store = townRec['建筑库存'][HIVE_FACTORY_BUILDING_ID];
+    if (!store || typeof store !== 'object') {
+      townRec['建筑库存'][HIVE_FACTORY_BUILDING_ID] = buildHiveFactoryStock(place, 'init', now);
+      return true;
+    }
+    if (now === null || store['下次刷新'] === null || store['下次刷新'] === undefined) return false;
+    if (now < Number(store['下次刷新'])) return false;
+    var count = Math.max(0, Math.floor(num(store['刷新次数'], 0))) + 1;
+    var next = buildHiveFactoryStock(place, 'cycle|' + now + '|' + count, now);
+    next['刷新次数'] = count;
+    townRec['建筑库存'][HIVE_FACTORY_BUILDING_ID] = next;
+    var total = Object.keys(next['库存'] || {}).reduce(function(s, k) { return s + Math.floor(num(next['库存'][k], 0)); }, 0);
+    addEvent(dyn, place.name.zh + '：蜂巢族工厂库存已按24小时周期刷新（' + total + ' 件）。');
+    return true;
+  }
+  function generateHiveVillage(state, place, cycle, dyn, events, rng, used, townRec) {
+    var factory = hiveFactoryDef() || {};
+    var workerRange = factory.residents && factory.residents.workers || { min: 7, max: 11 };
+    var soldierCount = Math.max(0, Math.floor(num(factory.residents && factory.residents.roommates && factory.residents.roommates.count, 9)));
+    var created = [];
+    function hiveCtx(kind, squadId, binding) {
+      return { rng: rng, used: used, cycle: cycle, ordinal: 'static', kind: kind, squadId: squadId, refreshable: false, place: place, index: 0, binding: binding };
+    }
+    var shopRoles = Profiles && typeof Profiles.shopRolesForTown === 'function' ? Profiles.shopRolesForTown(place.name.zh) : null;
+    if (!shopRoles || !shopRoles.length) {
+      shopRoles = [
+        { roleId: 'hive_trader', buildingId: 'hive-shop', buildingName: '蜂巢族商店' },
+        { roleId: 'hive_robotics_merchant', buildingId: 'hive-robotics-shop', buildingName: '机器人商店' }
+      ];
+    }
+    shopRoles.forEach(function(roleSpec) {
+      var roleId = roleSpec.roleId, text = MERCHANT_TEXT[roleId], rule = RESIDENT_SQUAD_RULES[roleId];
+      if (!text || !rule || existingRoleAtTown(state, place, roleId)) return;
+      var bindingOverride = { target: roleSpec.buildingId, label: roleSpec.buildingName, building: roleSpec.buildingId };
+      var binding = roleBinding(roleId, bindingOverride);
+      var squadId = residentSquadId(place, roleId);
+      var rel = appendRelation(state, {
+        roleId: roleId, relationType: text.relationType, favor: text.favor, faction: HIVE_FACTION,
+        race: '蜂巢族王子', description: text.describe(place, roleSpec), thought: text.thought
+      }, hiveCtx('merchant', squadId, binding));
+      putResidentSquad(dyn, place, roleId, [rel], cycle, HIVE_FACTION, 0, undefined, bindingOverride);
+      townRec['常驻小队'].push(squadId);
+      created.push(roleLabelOf(roleId));
+    });
+    var workerCount = rng.int(num(workerRange.min, 7), num(workerRange.max, 11));
+    var workerSquadId = residentSquadId(place, 'hive_worker');
+    var workers = [];
+    for (var wi = 0; wi < workerCount; wi++) {
+      workers.push(appendRelation(state, {
+        roleId: 'hive_worker', relationType: '工蜂', favor: 0, faction: HIVE_FACTION, race: '蜂巢族工蜂',
+        description: place.name.zh + '蜂巢族工厂的工蜂，平时负责制作类的工艺劳动。', thought: '低头忙着手中的活计。'
+      }, hiveCtx('resident', workerSquadId, roleBinding('hive_worker'))));
+    }
+    putResidentSquad(dyn, place, 'hive_worker', workers, cycle, HIVE_FACTION, 0);
+    townRec['常驻小队'].push(workerSquadId);
+    var soldierSquadId = residentSquadId(place, 'hive_soldier');
+    var soldiers = [];
+    for (var si = 0; si < soldierCount; si++) {
+      soldiers.push(appendRelation(state, {
+        roleId: 'hive_soldier', relationType: '兵蜂', favor: 0, faction: HIVE_FACTION, race: '蜂巢族兵蜂',
+        description: place.name.zh + '蜂巢族工厂的兵蜂室友，负责守卫蜂巢和保护同伴。', thought: '握着长柄刀，警惕地巡视四周。'
+      }, hiveCtx('guard', soldierSquadId, roleBinding('hive_soldier'))));
+    }
+    putResidentSquad(dyn, place, 'hive_soldier', soldiers, cycle, HIVE_FACTION, 0);
+    townRec['常驻小队'].push(soldierSquadId);
+    townRec['蜂巢之村'] = {
+      '本地原型': true,
+      '工蜂': { count: workerCount, range: [num(workerRange.min, 7), num(workerRange.max, 11)], basis: 'reference: hive factory 7~11 名工蜂' },
+      '兵蜂': { count: soldierCount, basis: 'reference: 9 名兵蜂室友' },
+      '交易员': '蜂巢族交易员×1（蜂巢族商店）',
+      '机器商人': '蜂巢机器商人×1（机器人商店）'
+    };
+    ensureHiveFactoryStock(state, place, townRec, dyn, events);
+    addEvent(dyn, place.name.zh + '：生成蜂巢族之村驻留成员（本地原型补充）' + created.concat(['工蜂×' + workerCount, '兵蜂×' + soldierCount]).join('、') + '。');
+    return true;
+  }
+  /** Read-only view of the current hive village's factory stock and resident counts. */
+  function hiveFactoryView(state) {
+    var place = currentPlace(state);
+    var dyn = state && state[STATE_KEY] || {};
+    var townRec = place && dyn['城镇'] && dyn['城镇'][place.id] || null;
+    var store = townRec && townRec['建筑库存'] && townRec['建筑库存'][HIVE_FACTORY_BUILDING_ID];
+    if (!place || !isHiveVillage(place) || !store) return { ok: false, reason: 'no-hive-factory' };
+    var stockMap = store['库存'] && typeof store['库存'] === 'object' ? store['库存'] : {};
+    var order = hiveFactoryDef() && Array.isArray(hiveFactoryDef().items) ? hiveFactoryDef().items : [];
+    var names = order.filter(function(n) { return Math.floor(num(stockMap[n], 0)) > 0; })
+      .concat(Object.keys(stockMap).filter(function(n) { return order.indexOf(n) === -1 && Math.floor(num(stockMap[n], 0)) > 0; }));
+    var stock = names.map(function(name) { return { name: name, qty: Math.floor(num(stockMap[name], 0)) }; });
+    var total = stock.reduce(function(s, r) { return s + r.qty; }, 0);
+    var rels = Array.isArray(state['人际关系']) ? state['人际关系'] : [];
+    var members = rels.filter(function(r) { return r && r['本地生成'] && r['本地生成']['城镇'] === place.id && (r['本地生成']['角色'] === 'hive_worker' || r['本地生成']['角色'] === 'hive_soldier'); });
+    var def = hiveFactoryDef() || {};
+    return {
+      ok: true, buildingId: HIVE_FACTORY_BUILDING_ID, name: def.name || '蜂巢族工厂',
+      stock: stock, total: total, baseCount: num(store['库存基数'], num(def.stockCount && def.stockCount.base, 55)),
+      nextRefresh: store['下次刷新'] === undefined ? null : store['下次刷新'], refreshHours: num(store['刷新间隔小时'], 24),
+      refreshCount: Math.max(0, Math.floor(num(store['刷新次数'], 0))),
+      ruleNote: store['分配说明'] || def.stockNote || '',
+      armors: Array.isArray(store['护甲清单']) ? store['护甲清单'] : (def.armors || []),
+      armorNote: store['护甲说明'] || def.armorQualityNote || '',
+      workerCount: members.filter(function(r) { return r['本地生成']['角色'] === 'hive_worker'; }).length,
+      soldierCount: members.filter(function(r) { return r['本地生成']['角色'] === 'hive_soldier'; }).length
+    };
+  }
+  /** Take items from the current hive village's factory stock into the player's inventory. */
+  function takeHiveFactoryItem(inputState, name, qty) {
+    var out = clone(inputState || {});
+    name = clean(name);
+    qty = Math.max(1, Math.floor(num(qty, 1)));
+    if (!name) return { ok: false, reason: 'item', message: '未指定要拿取的物品。' };
+    var place = currentPlace(out);
+    if (!place || !isHiveVillage(place)) return { ok: false, reason: 'not-hive-village', message: '当前不在蜂巢族之村。' };
+    var dyn = ensureDynamic(out);
+    var townRec = dyn['城镇'][place.id];
+    var store = townRec && townRec['建筑库存'] && townRec['建筑库存'][HIVE_FACTORY_BUILDING_ID];
+    if (!store || !store['库存'] || Math.floor(num(store['库存'][name], 0)) < qty) return { ok: false, reason: 'stock', message: '工厂库存里没有这么多「' + name + '」。' };
+    var inv = out['物品栏'] = Array.isArray(out['物品栏']) ? out['物品栏'] : [];
+    var existingIndex = -1;
+    for (var i = 0; i < inv.length; i++) {
+      var parsed = Merchants && Merchants.parseInventoryItem ? Merchants.parseInventoryItem(inv[i]) : null;
+      if (parsed && parsed.name === name) { existingIndex = i; break; }
+    }
+    if (existingIndex < 0 && inv.length >= 20) return { ok: false, reason: 'full', message: '行囊已满（最多20种物品），无法再拿取新的物品。' };
+    if (existingIndex >= 0) {
+      var cur = Merchants.parseInventoryItem(inv[existingIndex]);
+      inv[existingIndex] = name + ':' + (cur.qty + qty);
+    } else {
+      inv.push(name + ':' + qty);
+    }
+    store['库存'][name] = Math.floor(num(store['库存'][name], 0)) - qty;
+    if (store['库存'][name] <= 0) delete store['库存'][name];
+    addEvent(dyn, place.name.zh + '：从蜂巢族工厂拿取 ' + name + ' ×' + qty + '。');
+    return { ok: true, state: out, item: name, qty: qty, message: '从蜂巢族工厂拿取 ' + name + ' ×' + qty + '。' };
+  }
+
   function generateBaseTown(state, place, cycle, dyn, events) {
     var relations = state['人际关系'] = Array.isArray(state['人际关系']) ? state['人际关系'] : [];
     var rng = rngFor(hash('town|' + place.id + '|' + place.name.zh));
@@ -637,6 +830,8 @@
     dyn['城镇'][place.id] = townRec;
     // v0.112: cannibal-controlled places use the cannibal stronghold roster only.
     if (isCannibalPlace(place)) return generateCannibalStronghold(state, place, cycle, dyn, events, rng, used, townRec);
+    // v0.122: Western Hive villages generate their own trader/merchant/workers/soldiers.
+    if (isHiveVillage(place)) return generateHiveVillage(state, place, cycle, dyn, events, rng, used, townRec);
     var created = [];
     var baseCtx = { rng: rng, used: used, cycle: cycle, ordinal: 'static', kind: 'merchant', squadId: '', refreshable: false, place: place, index: 0, binding: null };
     function nextBaseCtx(kind, squadId, ordinal, binding) {
@@ -1116,6 +1311,11 @@
     entries.forEach(function(entry) {
       var ensured = Merchants.ensureMerchantProfile(out, entry.index);
       if (ensured && ensured.ok) out = ensured.state;
+      // v0.122: wiki-stocked merchants (Hive robotics shop) restock on their 24h cycle.
+      if (Merchants.refreshMerchant) {
+        var refreshed = Merchants.refreshMerchant(out, entry.index);
+        if (refreshed && refreshed.ok && refreshed.state) out = refreshed.state;
+      }
     });
     return out;
   }
@@ -1203,12 +1403,15 @@
       townRec = dyn['城镇'][place.id];
     }
     // v0.112: cannibal places never get a bar squad, a thieves-bar squad or generic town NPCs.
+    // v0.122: Western Hive villages have no bar either (hive shop / robotics shop / factory only).
     var cannibalPlace = isCannibalPlace(place);
-    var needBar = !cannibalPlace && (options.force === true || !townRec['酒吧小队'] || num(townRec['酒吧周期'], -Infinity) < cycle);
+    var hiveVillage = isHiveVillage(place);
+    var needBar = !cannibalPlace && !hiveVillage && (options.force === true || !townRec['酒吧小队'] || num(townRec['酒吧周期'], -Infinity) < cycle);
     if (needBar) {
       if (refreshBarSquad(next, place, cycle, options.force === true, dyn, events)) changed = true;
     }
-    if (!cannibalPlace && ensureThievesBarSquad(next, place, cycle, options.force === true, dyn, events)) changed = true;
+    if (!cannibalPlace && !hiveVillage && ensureThievesBarSquad(next, place, cycle, options.force === true, dyn, events)) changed = true;
+    if (hiveVillage && ensureHiveFactoryStock(next, place, townRec, dyn, events)) changed = true;
     var shopping = simulateShopping(next, place, cycle, { force: options.force === true });
     next = shopping.state;
     if (shopping.events.length) events = events.concat(shopping.events);
@@ -1364,6 +1567,7 @@
       coverageStatus: townRec && townRec['覆盖状态'] ? townRec['覆盖状态'] : 'not-captured',
       controlFaction: place.faction && place.faction.zh || '未知', isUnitedCities: isUnitedCitiesPlace(place),
       isCannibalPlace: isCannibalPlace(place), cannibalStronghold: cannibalStronghold,
+      isHiveVillage: isHiveVillage(place),
       thievesBarEligible: thievesBarEligible(place),
       merchants: merchants, guards: guards, residents: residents, residentSquads: residentSquads, bar: bar, thievesBar: thievesBar,
       towerResidents: townRec && townRec['塔内小队'] ? { ok: true, squadId: townRec['塔内小队'], members: towerResidentList(state, place.id) } : null,
@@ -1379,7 +1583,9 @@
     TOWER_BUILDING_ID: TOWER_BUILDING_ID, TOWER_SQUAD_KIND: TOWER_SQUAD_KIND, THIEVES_BAR_KIND: THIEVES_BAR_KIND, WILD_SQUAD_KIND: WILD_SQUAD_KIND,
     WILD_CHANCE: WILD_CHANCE, WILD_SIZE: WILD_SIZE.slice(),
     CANNIBAL_FACTION: CANNIBAL_FACTION, CANNIBAL_STRONGHOLD_PLACE: CANNIBAL_STRONGHOLD_PLACE, CANNIBAL_SQUAD_KIND: CANNIBAL_SQUAD_KIND,
-    isCannibalPlace: isCannibalPlace, isCannibalStronghold: isCannibalStronghold,
+    HIVE_FACTION: HIVE_FACTION, HIVE_VILLAGE_PLACE: HIVE_VILLAGE_PLACE, HIVE_FACTORY_BUILDING_ID: HIVE_FACTORY_BUILDING_ID,
+    isCannibalPlace: isCannibalPlace, isCannibalStronghold: isCannibalStronghold, isHiveVillage: isHiveVillage, isSpiderFactory: isSpiderFactory,
+    hiveFactoryView: hiveFactoryView, takeHiveFactoryItem: takeHiveFactoryItem,
     isSupportedTown: isSupportedTown, isUnitedCitiesPlace: isUnitedCitiesPlace, currentPlace: currentPlace, dayCycle: dayCycle, itemCategory: itemCategory,
     thievesBarEligible: thievesBarEligible, ensureTowerResidents: ensureTowerResidents, towerResidents: towerResidentsView, syncWilderness: syncWilderness,
     classificationOf: function(place) { return classificationView(place, null); },

@@ -23,13 +23,17 @@
    non-service wiki buildings stay data. Each service building template carries the local
    merchant role (`roleId`) that trades there; shopkeepers are generated per role category
    (one per category per town) by KenshiTownDynamics.
+   v0.122: Western Hive village (蜂巢族之村) profile from user-provided pages — hive shop
+   (蜂巢族交易员), robotics shop (蜂巢机器商人, skeleton repair bed via services.bedRooms),
+   hive factory (kind 'factory', stock handled by KenshiTownDynamics) and the read-only
+   Hive reference; 旧机器 faction profile for the data-only Spider Factory.
    ================================================================================= */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-cannibals.js'), require('./kenshi-town-data.js'));
-  else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves, root.KenshiTownTaxonomy, root.KenshiCannibals, root.KenshiTownData);
-})(typeof self !== 'undefined' ? self : this, function(World, Shinobi, Taxonomy, Cannibals, TownData) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-cannibals.js'), require('./kenshi-town-data.js'), require('./kenshi-hive-data.js'));
+  else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves, root.KenshiTownTaxonomy, root.KenshiCannibals, root.KenshiTownData, root.KenshiHiveData);
+})(typeof self !== 'undefined' ? self : this, function(World, Shinobi, Taxonomy, Cannibals, TownData, HiveData) {
   'use strict';
-  var VERSION = 'town-profiles-0.4';
+  var VERSION = 'town-profiles-0.5';
 
   function clean(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
@@ -70,7 +74,11 @@
     'travel-shop': { id: 'travel-shop', name: '旅行用品店', kind: 'shop', shopType: 'travel', roleId: 'travel_merchant', description: '旅行用品店（含百科中的旅行与维修/旅行装备店）：本地由旅行用品商人交易，出售急救包、夹板、绳索与工具。' },
     'farm-shop': { id: 'farm-shop', name: '农场商店', kind: 'shop', shopType: 'food', roleId: 'food_merchant', description: '农场商店：本地由食品农牧商人交易，出售干肉、米饭、面包与酒类。' },
     'bakery': { id: 'bakery', name: '面包房', kind: 'shop', shopType: 'food', roleId: 'food_merchant', description: '面包房：本地由食品农牧商人交易，出售面包、米饭与干肉。' },
-    'fish-drug-shop': { id: 'fish-drug-shop', name: '鱼与毒品贩子', kind: 'shop', shopType: 'shinobi', roleId: 'black_market_merchant', description: '鱼与毒品贩子：沼泽黑市摊位；本地由黑市商人交易，收违禁品与赃物、出售鱼与毒品（本地适配）。' }
+    'fish-drug-shop': { id: 'fish-drug-shop', name: '鱼与毒品贩子', kind: 'shop', shopType: 'shinobi', roleId: 'black_market_merchant', description: '鱼与毒品贩子：沼泽黑市摊位；本地由黑市商人交易，收违禁品与赃物、出售鱼与毒品（本地适配）。' },
+    // v0.122: Western Hive village buildings (user-provided wiki pages).
+    'hive-shop': { id: 'hive-shop', name: '蜂巢族商店', kind: 'shop', shopType: 'general', roleId: 'hive_trader', description: '蜂巢族交易员经营的蜂巢族商店；资料未给库存清单，本地沿用综合商店本地原型库存与交易规则（本地适配）。' },
+    'hive-robotics-shop': { id: 'hive-robotics-shop', name: '机器人商店', kind: 'shop', shopType: 'hive_robotics', roleId: 'hive_robotics_merchant', description: '西部蜂巢族经营的机器人商店：出售义肢（[模本]~[专家]，多为[标准]）与正宗的骨架修理工具包，库存 60（±20%）、固定现金 25000、24 小时刷新；另提供骨人修理床租用（200/天，4 倍）。' },
+    'hive-factory': { id: 'hive-factory', name: '蜂巢族工厂', kind: 'factory', roleId: '', description: '西部蜂巢族工厂（BD_TREASURE，公共）：7~11 名工蜂与 9 名兵蜂室友；库存 55（±20%）、24 小时刷新，现金按库存价值/4（3000~25000）。' }
   };
   var DEFAULT_BUILDINGS = ['bar', 'small-residence'];
   var DEFAULT_BEDS = [
@@ -105,6 +113,23 @@
   if (Cannibals && typeof Cannibals.factionProfile === 'function') {
     FACTIONS[Cannibals.FACTION.name] = Cannibals.factionProfile();
   }
+  // v0.122: Western Hive villages (蜂巢族之村, 8 places) and Old Machines (蜘蛛工厂 data only).
+  FACTIONS['西部蜂巢族'] = {
+    buildings: ['hive-shop', 'hive-robotics-shop', 'hive-factory'],
+    services: {
+      bedRooms: {
+        'hive-robotics-shop': {
+          beds: [{ type: '骨人修理床', price: 200, multiplier: 4, race: 'skeleton' }],
+          freeBedAlliance: { faction: '西部蜂巢族', reputation: 75 }
+        }
+      }
+    },
+    notes: '西部蜂巢族资料（v0.122）：蜂巢族之村 8 座（虚荣谷 5、渣滓 3）开放蜂巢族商店、机器人商店与蜂巢族工厂；蜂巢族住房×2 仅资料。机器人商店由蜂巢机器商人经营，卖义肢（[模本]~[专家]，多为[标准]）与正宗的骨架修理工具包，现金 25000、库存 60（±20%）、24 小时刷新，骨人修理床 200/天×4（与西部蜂巢族结盟免费，结盟门槛沿用本地声望≥75 原型）。蜂巢族工厂由工蜂 7~11 名与兵蜂 9 名驻留，库存 55（±20%）、24 小时刷新、可取用。'
+  };
+  FACTIONS['旧机器'] = {
+    buildings: [],
+    notes: '旧机器派系（v0.122 资料）：蜘蛛工厂（禁岛）由蜘蛛工头领导，驻有 10 安全蜘蛛与 5 铁之蜘蛛；库存 35（±20%）、24 小时刷新，含仅生成一次的古代科学书×4、工程研究×2 与宝物人工智能核心×3。用户指定仅作资料记录，不生成据点、敌人或库存。'
+  };
 
   // Town profiles keyed by WorldData place.name.zh. Town data overrides faction data.
   // The Hub entry below is the existing Hub-only behaviour migrated into data.
@@ -126,6 +151,15 @@
     '南部蜂巢族': {
       buildings: [],
       notes: '南部蜂巢族专属资料（v0.116 百科城镇资料）：敌对蜂巢聚落（蜂巢王座与蜂巢公社屋），无本地可进入的商店/酒吧/住宅建筑。'
+    },
+    // v0.122: Western Hive villages (all 8 share the town name 蜂巢族之村).
+    '蜂巢族之村': {
+      buildings: ['hive-shop', 'hive-robotics-shop', 'hive-factory'],
+      notes: '蜂巢族之村专属资料（v0.122）：开放蜂巢族商店（蜂巢族交易员）、机器人商店（蜂巢机器商人）与蜂巢族工厂（工蜂/兵蜂）；蜂巢族住房×2 仅资料记录。虚荣谷 5 座、渣滓 3 座共 8 座。'
+    },
+    '蜘蛛工厂': {
+      buildings: [],
+      notes: '蜘蛛工厂（旧机器，禁岛）：用户指定仅作资料记录，不开放建筑、不生成蜘蛛工头/安全蜘蛛/铁之蜘蛛或库存；详见 KenshiHiveData.SPIDER_FACTORY。'
     }
   };
   // v0.118: Kenshi Wiki building name (English, normalized) -> local service building template.
@@ -287,11 +321,24 @@
       if (TOWNS[townName].buildings && TOWNS[townName].buildings.indexOf('thieves-tower') === -1) TOWNS[townName].buildings.push('thieves-tower');
     });
   }
-  /** v0.116: read-only wiki town reference data (KenshiTownData); null when the place is not one of the 27 major towns. */
+  /** v0.116: read-only wiki town reference data (KenshiTownData); v0.122 also exposes the
+   *  user-provided Hive Village reference for 蜂巢族之村 (not part of the 27 major towns). */
   function townReference(name) {
     var key = clean(name);
-    if (!key || !TownData || typeof TownData.byName !== 'function') return null;
-    return TownData.byName(key);
+    if (!key) return null;
+    if (TownData && typeof TownData.byName === 'function') {
+      var major = TownData.byName(key);
+      if (major) return major;
+    }
+    if (HiveData && typeof HiveData.townReference === 'function') {
+      var hive = HiveData.townReference(key);
+      if (hive) return hive;
+    }
+    return null;
+  }
+  function hiveReference(name) {
+    var key = clean(name);
+    return HiveData && typeof HiveData.townReference === 'function' ? HiveData.townReference(key) : null;
   }
 
   /**
@@ -398,6 +445,7 @@
     deriveTownBuildings: deriveTownBuildings,
     shopRolesForTown: shopRolesForTown,
     townReference: townReference,
+    hiveReference: hiveReference,
     resolve: resolve
   };
 });

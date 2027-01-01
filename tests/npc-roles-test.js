@@ -11,15 +11,15 @@ const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const clone = x => JSON.parse(JSON.stringify(x));
 
-assert.strictEqual(R.VERSION, 'npc-roles-0.5');
-assert.strictEqual(M.VERSION, 'merchants-prototype-0.2');
-assert.strictEqual(R.allIds().length, 41);
+assert.strictEqual(R.VERSION, 'npc-roles-0.6');
+assert.strictEqual(M.VERSION, 'merchants-prototype-0.3');
+assert.strictEqual(R.allIds().length, 45);
 for (const t of T.TEMPLATES) {
   assert.ok(R.TYPES[t.id], 'combat template is a canonical NPC type: ' + t.id);
   assert.strictEqual(R.TYPES[t.id].combatTemplateId, t.id);
   assert.ok(R.TYPES[t.id].defaultFaction, 'combat template has default faction label: ' + t.id);
 }
-const expectedShops = {bartender:'bar',general_merchant:'general',weapons_merchant:'weapons',armor_merchant:'armor',clothing_merchant:'clothing',medical_merchant:'medical',travel_merchant:'travel',tech_merchant:'tech',food_merchant:'food',black_market_merchant:'shinobi'};
+const expectedShops = {bartender:'bar',general_merchant:'general',weapons_merchant:'weapons',armor_merchant:'armor',clothing_merchant:'clothing',medical_merchant:'medical',travel_merchant:'travel',tech_merchant:'tech',food_merchant:'food',black_market_merchant:'shinobi',hive_trader:'general',hive_robotics_merchant:'hive_robotics'};
 assert.deepStrictEqual(Object.keys(R.TYPES).filter(id => R.TYPES[id].merchantType).sort(), Object.keys(expectedShops).sort());
 for (const [id, shop] of Object.entries(expectedShops)) {
   assert.strictEqual(R.TYPES[id].category, 'merchant');

@@ -45,8 +45,8 @@ assert.strictEqual(drifter.threat, 3); assert.strictEqual(bounty.threat, 2);
 assert.strictEqual(drifter.genderChanceFemale, 0.5); assert.strictEqual(bounty.genderChanceFemale, 0.65);
 assert.deepStrictEqual(JSON.parse(JSON.stringify(drifter.inventory)), { '标准急救包': 1 });
 assert.deepStrictEqual(JSON.parse(JSON.stringify(bounty.inventory)), { '标准急救包': 2 });
-assert.ok(drifter.source.kind === 'local-worldbook' && drifter.source.entryId === 1165 && drifter.source.version === 'user-detailed-v23-cannibal-capital-hut');
-assert.ok(bounty.source.kind === 'local-worldbook' && bounty.source.entryId === 1166 && bounty.source.version === 'user-detailed-v23-cannibal-capital-hut');
+assert.ok(drifter.source.kind === 'local-worldbook' && drifter.source.entryId === 1165 && drifter.source.version === 'user-detailed-v24-hive-village');
+assert.ok(bounty.source.kind === 'local-worldbook' && bounty.source.entryId === 1166 && bounty.source.version === 'user-detailed-v24-hive-village');
 assert.ok(drifter.unmappedWikiGear.some(x => x.includes('Ranger')) && drifter.unmappedWikiGear.some(x => x.includes('Tooth Pick')));
 assert.deepStrictEqual(JSON.parse(JSON.stringify(drifter.rangedGear)), [
   { name: 'Ranger', nameZh: '射弩', chance: 0.25 },

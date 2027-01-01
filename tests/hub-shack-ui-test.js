@@ -71,7 +71,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   assert.ok(!panelText.includes('进入小棚屋') && !panelText.includes('进入盗贼塔') && !panelText.includes('进入小型住宅'), 'Bark has neither the Hub shack, a thieves tower nor the old generic residence');
   assert.ok(panelText.includes('可进入建筑按 Kenshi Wiki 建筑清单本地适配'), 'building panel explains the v0.118 wiki-derived service buildings');
   assert.ok(panelText.includes('百科城镇资料（Kenshi Wiki）：Bark · United Cities · 区域 大沙漠（The Great Desert）'), 'building panel shows wiki town reference metadata (v0.116)');
-  assert.ok(panelText.includes('百科建筑与商店：防具商店、帝国酒吧、农场商店、综合商店、机械商店、贵族宅邸、发电站×2、游侠商店、奴隶商店') && panelText.includes('服务型建筑已按 v0.118 本地适配为可进入建筑，其余仅资料记录'), 'building panel lists wiki buildings/shops, marking service buildings as locally enterable');
+  assert.ok(panelText.includes('百科建筑与商店：防具商店、帝国酒吧、农场商店、综合商店、机械商店、贵族宅邸、发电站×2、游侠商店、奴隶商店') && panelText.includes('服务型建筑已按本地规则适配为可进入建筑，其余仅资料记录'), 'building panel lists wiki buildings/shops, marking service buildings as locally enterable');
   w.ST.ui.hubService('enter', '酒吧');
   panelText = buildingPanelText();
   assert.ok(panelText.includes('租露营床 25/天×4') && panelText.includes('租床 50/天×8') && panelText.includes('租骨人修理床 200/天×8'), 'bar beds and prices come from the resolved profile');

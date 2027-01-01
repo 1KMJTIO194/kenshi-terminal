@@ -18,13 +18,18 @@
      successful steal. Ordinary merchants refuse marked items; 忍者/黑市 (shinobi) merchants
      buy them and clear the mark. The 12h-restocking 50% shop of a Thieves' Tower lives in
      KenshiThievesGuild and is separate from these merchant profiles.
-   - Hub bar 24h restock is done by refreshHubBar; other shops still do not restock. */
+   - v0.122: the Western Hive Robotics Shop (hive_robotics, type id hive_robotics_merchant)
+     gets a wiki-derived version-2 profile (stock 60±20%, weights robot limbs cheapest 100 /
+     economy repair kit 10, limb qualities [模本]~[专家] mostly [标准], fixed cash 25000,
+     24h refresh via refreshMerchant); all listed prosthetics/kits resolve via ItemMeta.
+   - Hub bar 24h restock is done by refreshHubBar; other shops still do not restock except
+     the v0.122 Hive Robotics Shop. */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-trade-cultures.js'), require('./kenshi-item-meta.js'), require('./kenshi-npc-roles.js'), require('./kenshi-vendor-economy.js'));
-  else root.KenshiMerchants = factory(root.KenshiTradeCultures, root.KenshiItemMeta, root.KenshiNpcRoles, root.KenshiVendorEconomy);
-})(typeof self !== 'undefined' ? self : this, function(TradeCultures, ItemMeta, Roles, VendorEconomy) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-trade-cultures.js'), require('./kenshi-item-meta.js'), require('./kenshi-npc-roles.js'), require('./kenshi-vendor-economy.js'), require('./kenshi-hive-data.js'));
+  else root.KenshiMerchants = factory(root.KenshiTradeCultures, root.KenshiItemMeta, root.KenshiNpcRoles, root.KenshiVendorEconomy, root.KenshiHiveData);
+})(typeof self !== 'undefined' ? self : this, function(TradeCultures, ItemMeta, Roles, VendorEconomy, HiveData) {
   'use strict';
-  var VERSION = 'merchants-prototype-0.2';
+  var VERSION = 'merchants-prototype-0.3';
   var SOURCE = {
     bar: 'https://kenshi.zone/en/adventurer-bar + /flats-lagoon-bar (stock/food examples)',
     general: 'https://kenshi.zone/en/general-shop',
@@ -42,7 +47,9 @@
     travel: { label: '旅行用品店', aliases: ['travel', '旅行', '旅行用品', '旅行装备', '旅行商店', '旅行和修理'], cash: [5000, 18000], stock: [['基础急救包', 2, 4], ['标准急救包', 1, 3], ['夹板包', 1, 2], ['高级夹板套件', 1, 1], ['绳索', 1, 3], ['钢锯', 1, 2]] },
     tech: { label: '科技/机械商店', aliases: ['tech', 'robotics', 'mechanical', '科技', '科技商店', '机械店', '机器人店', '科技猎人商店', '机器人技术车间'], cash: [9000, 25000], stock: [['骨人修理包', 1, 1], ['高级急救包', 1, 2], ['钢锯', 1, 2], ['铁板', 1, 2], ['高级夹板套件', 1, 1]] },
     food: { label: '食品/农牧商店', aliases: ['food', '食品', '食品店', '食物店', '食品商人', '农场商店', '面包店'], cash: [3000, 12000], stock: [['干肉', 2, 5], ['米饭', 2, 5], ['面包', 1, 3], ['清酒', 1, 3], ['仙人掌朗姆酒', 1, 3]] },
-    shinobi: { label: '黑市/忍者商人', aliases: ['shinobi', 'ninja', '黑市', '黑市商人', '忍者商人', '小偷商人', '销赃贩子', '销赃商人'], cash: [6000, 25000], stock: [['大麻制剂', 1, 3], ['大麻', 2, 5], ['血色朗姆酒', 1, 2], ['清酒', 1, 3]] }
+    shinobi: { label: '黑市/忍者商人', aliases: ['shinobi', 'ninja', '黑市', '黑市商人', '忍者商人', '小偷商人', '销赃贩子', '销赃商人'], cash: [6000, 25000], stock: [['大麻制剂', 1, 3], ['大麻', 2, 5], ['血色朗姆酒', 1, 2], ['清酒', 1, 3]] },
+    // v0.122: Western Hive Robotics Shop (wiki stock builder below; cash fixed 25000).
+    hive_robotics: { label: '蜂巢机器人商店', aliases: ['hive_robotics', 'hive robotics', '蜂巢机器人商店', '蜂巢机器商店'], cash: [25000, 25000], stock: [] }
   };
   var SALE_RATIO = { trade: 1.0, ordinary: 0.5, gear: 0.25 };
   var TRADE_GOOD_NAMES = ['大麻制剂', '大麻', '血色朗姆酒', '仙人掌朗姆酒', '清酒', '格洛格酒', '奢侈品'];
@@ -63,6 +70,7 @@
     return '';
   }
   var TYPE_RULES = [
+    ['hive_robotics', /蜂巢机器商人|蜂巢机器人商人|蜂巢机械商人|蜂巢机器人商店|蜂巢机器商店/],
     ['shinobi', /忍者商人|忍者商贩|黑市商人|黑市商贩|小偷商人|盗贼商人|黑市交易员|销赃贩子|销赃商人|销赃人|收赃人|赃物贩子/],
     ['bar', /酒保|酒馆|酒吧|调酒师|酒侍|酒馆老板|酒吧老板/],
     ['weapons', /武器商|武器店|武器铺|武器贩|射弩商|铁匠|铸剑师|铸剑/],
@@ -126,7 +134,45 @@
     return !!(raw && typeof raw === 'object' && (raw['版本'] === 1 || raw['版本'] === 2) && raw['类型'] === info.type && PROFILES[info.type] && Number.isFinite(Number(raw['开币'])) && raw['库存'] && typeof raw['库存'] === 'object' && !Array.isArray(raw['库存']));
   }
   function isHubBar(rel,info){return info&&info.type==='bar'&&/枢纽城|The\s+Hub/i.test(String(rel&&(rel['位置']||rel['location'])||''));}
+  function isHiveRobotics(rel,info){return !!(info&&info.type==='hive_robotics');}
   function hubMinutes(text){var m=String(text||'').match(/(\d+)\s*年\s*(\d+)\s*月\s*(\d+)\s*日\s*(\d+)\s*[:：]\s*(\d+)/);return m?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])/60000:null;}
+  // v0.122: Robotics Shop wiki stock — total 60 (±20%), weights robot limbs cheapest 100 /
+  // economy repair kit 10, prosthetics quality [模本]~[专家] mostly [标准], cash fixed 25000.
+  // The source gives no per-quality or per-limb split; deterministic local prototype: limbs
+  // split evenly over the 4 economy limbs, each limb batch is 标准 unless a seeded roll picks
+  // one of the other grades inside [模本]~[专家] (documented as local prototype).
+  function buildHiveRobotics(rel,info,state,salt){
+    var seed=hash(profileKey(rel,info)+(salt||'')),rng=VendorEconomy.rng(seed);
+    var total=Math.max(1,VendorEconomy.rollTotal(60,rng));
+    var kitQty=Math.max(total>1?1:0,Math.round(total*10/110)); if(kitQty>=total&&total>1)kitQty=total-1;
+    var limbTotal=total-kitQty,stock={};
+    var limbs=['经济型之腿（右）','经济型之腿（左）','经济型之臂（右）','经济型之臂（左）'];
+    var base=Math.floor(limbTotal/limbs.length),rem=limbTotal%limbs.length;
+    var others=['模本','赝品','高','专家'];
+    for(var i=0;i<limbs.length;i++){
+      var qty=base+(i<rem?1:0); if(qty<=0)continue;
+      var q=(rng()<0.3)?others[Math.floor(rng()*others.length)%others.length]:'标准';
+      var name=limbs[i]+'·'+q;
+      stock[name]=(stock[name]||0)+qty;
+    }
+    if(kitQty>0)stock['正宗的骨架修理工具包']=(stock['正宗的骨架修理工具包']||0)+kitQty;
+    var now=state?hubMinutes(state['角色信息']&&state['角色信息']['时间']):null;
+    return {'版本':2,'类型':'hive_robotics','开币':25000,'库存':stock,'生成规则':'hive-robotics-wiki-v2','队伍资金依据':'资料固定 25000','库存基数':60,'刷新间隔小时':24,'已刷新':now,'下次刷新':now===null?null:now+1440,'刷新次数':salt?1:0,'假肢品质范围':'[模本]~[专家]，多为[标准]（本地原型分配）','库存权重':'robot limbs cheapest 100 / economy repair kit 10'};
+  }
+  function refreshMerchant(state,index){
+    var out=clone(state||{}),rel=Array.isArray(out['人际关系'])?out['人际关系'][index]:null;
+    if(!rel||typeof rel!=='object')return {ok:false,reason:'no-npc'};
+    var info=identifyMerchant(rel);if(!info)return {ok:false,reason:'not-merchant'};
+    if(isHubBar(rel,info))return refreshHubBar(out,index);
+    if(isHiveRobotics(rel,info)){
+      var p=rel['交易档案'];if(!p||p['版本']!==2||p['生成规则']!=='hive-robotics-wiki-v2')return {ok:true,state:out,refreshed:false};
+      var now=hubMinutes(out['角色信息']&&out['角色信息']['时间']);if(now===null||p['下次刷新']===null||p['下次刷新']===undefined)return {ok:true,state:out,refreshed:false};
+      if(now<Number(p['下次刷新']))return {ok:true,state:out,refreshed:false};
+      var count=(Number(p['刷新次数'])||0)+1,np=buildHiveRobotics(rel,info,out,'cycle|'+now+'|'+count);np['刷新次数']=count;rel['交易档案']=np;
+      return {ok:true,state:out,refreshed:true,message:'机器人商店已按24小时周期补充库存（现金固定 25000）。'};
+    }
+    return {ok:true,state:out,refreshed:false};
+  }
   function buildHubBarV2(rel,info,state,salt){var seed=hash(profileKey(rel,info)+(salt||'')),rng=VendorEconomy.rng(seed),def=PROFILES.bar,total=VendorEconomy.rollTotal(70,rng),weights=def.stock.map(function(s){return Math.max(1,(s[2]||1));}),sum=weights.reduce(function(a,b){return a+b;},0),stock={},left=total;def.stock.forEach(function(s,i){var q=i===def.stock.length-1?left:Math.floor(total*weights[i]/sum);left-=q;if(q>0)stock[s[0]]=q;});var value=0;Object.keys(stock).forEach(function(n){var r=ItemMeta?ItemMeta.resolve(state||rel,n):null;value+=stock[n]*Math.max(0,Number(r&&r.value)||0);});var now=state?hubMinutes(state['角色信息']&&state['角色信息']['时间']):null;return {'版本':2,'类型':info.type,'开币':VendorEconomy.stockValueCash(value),'库存':stock,'生成规则':'hub-bar-wiki-v2','队伍资金依据':'库存价值/4，3000~25000','库存基数':70,'刷新间隔小时':24,'已刷新':now,'下次刷新':now===null?null:now+1440,'刷新次数':salt?1:0};}
   function refreshHubBar(state,index){var out=clone(state||{}),rel=Array.isArray(out['人际关系'])?out['人际关系'][index]:null;if(!rel||!isHubBar(rel,{type:'bar'}))return {ok:false,reason:'not-hub-bar'};var p=rel['交易档案'];if(!p||p['版本']!==2)return {ok:false,reason:'not-v2'};var now=hubMinutes(out['角色信息']&&out['角色信息']['时间']);if(now===null||p['下次刷新']===null||p['下次刷新']===undefined)return {ok:true,state:out,refreshed:false};if(now<Number(p['下次刷新']))return {ok:true,state:out,refreshed:false};var count=(Number(p['刷新次数'])||0)+1,np=buildHubBarV2(rel,identifyMerchant(rel),out,'cycle|'+now+'|'+count);np['刷新次数']=count;rel['交易档案']=np;return {ok:true,state:out,refreshed:true,message:'商铺已按24小时周期补充库存与队伍资金。'};}
   /** Return a clone with this relation's `交易档案` initialized if absent/invalid. Missing merchant → ok:false. */
@@ -134,6 +180,11 @@
     var next = clone(state || {}); var rel = Array.isArray(next['人际关系']) ? next['人际关系'][index] : null;
     if (!rel || typeof rel !== 'object' || !rel['姓名']) return { ok: false, code: 'no-npc', message: '当前地点找不到这名人物。' };
     var info = identifyMerchant(rel); if (!info) return { ok: false, code: 'not-merchant', message: '这名人物没有酒保、店主或商人的交易身份。' };
+    if (isHiveRobotics(rel, info)) {
+      var hp = rel['交易档案'];
+      if (!validProfile(hp, info) || hp['版本'] !== 2 || hp['生成规则'] !== 'hive-robotics-wiki-v2') { rel['交易档案'] = buildHiveRobotics(rel, info, next); return { ok: true, state: next, created: true, type: info.type, info: info }; }
+      return { ok: true, state: next, created: false, type: hp['类型'], info: info };
+    }
     if (!validProfile(rel['交易档案'], info) || (isHubBar(rel,info) && rel['交易档案']['版本']!==2)) { rel['交易档案'] = isHubBar(rel,info) ? buildHubBarV2(rel,info,next) : buildProfile(rel, info); return { ok: true, state: next, created: true, type: info.type, info: info }; }
     // Keep stored stock/cash on normal calls. If AI changes the role type explicitly, rebuild as a new shop type.
     return { ok: true, state: next, created: false, type: rel['交易档案']['类型'], info: info };
@@ -228,5 +279,5 @@
     return { ok: true, state: next, action: 'sell', item: name, qty: qty, unitPrice: eco.sellPrice, total: total, message: '卖出 ' + name + ' ×' + qty + '，收到 ' + total + ' 开币。' };
   }
 
-  return { VERSION: VERSION, SOURCE: SOURCE, PROFILES: PROFILES, SALE_RATIO: SALE_RATIO, TRADE_GOOD_NAMES: TRADE_GOOD_NAMES.slice(), identifyMerchant: identifyMerchant, ensureMerchantProfile: ensureMerchantProfile, refreshHubBar: refreshHubBar, getProfile: getProfile, itemEconomics: itemEconomics, tradeView: tradeView, buy: buy, sell: sell, parseInventoryItem: parseInventoryItem, inventoryQty: inventoryQty, stolenQty: stolenQty };
+  return { VERSION: VERSION, SOURCE: SOURCE, PROFILES: PROFILES, SALE_RATIO: SALE_RATIO, TRADE_GOOD_NAMES: TRADE_GOOD_NAMES.slice(), identifyMerchant: identifyMerchant, ensureMerchantProfile: ensureMerchantProfile, refreshHubBar: refreshHubBar, refreshMerchant: refreshMerchant, getProfile: getProfile, itemEconomics: itemEconomics, tradeView: tradeView, buy: buy, sell: sell, parseInventoryItem: parseInventoryItem, inventoryQty: inventoryQty, stolenQty: stolenQty };
 });

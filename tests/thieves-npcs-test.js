@@ -24,7 +24,7 @@ function fmtDay(dayOffset) {
 }
 
 // 1. Constants, roles and the "tower/ninja identities never grant generic merchant trade" boundary.
-assert.strictEqual(T.VERSION, 'town-dynamics-0.8');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.9');
 assert.strictEqual(T.SCHEMA_VERSION, 2, 'v0.104 is an additive extension on schema v2');
 assert.strictEqual(T.TOWER_BUILDING_ID, 'thieves-tower');
 assert.strictEqual(T.WILD_CHANCE, 0.35);

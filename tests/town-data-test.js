@@ -108,7 +108,7 @@ mutatedExport.englishName = '被改';
 assert.strictEqual(TD.byName('阿德马克').englishName, 'Admag');
 
 // ---- 4. TownProfiles integration --------------------------------------------------------------
-assert.strictEqual(TP.VERSION, 'town-profiles-0.4');
+assert.strictEqual(TP.VERSION, 'town-profiles-0.5');
 assert.strictEqual(TP.townReference('赫夫特城').englishName, 'Heft');
 assert.strictEqual(TP.townReference('不存在'), null);
 for (const name of TD.names()) {
