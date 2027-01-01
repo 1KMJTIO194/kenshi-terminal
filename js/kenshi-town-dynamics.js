@@ -24,6 +24,9 @@
    category, LOCAL PROTOTYPE); the old fixed bartender + general merchant pair is only used
    for places without a town profile (e.g. 叛军基地 / 中继站 / explicitly enabled minors).
    Guards 2-4 and residents 1-3 are unchanged (the reference gives no population counts).
+   v0.120: the 食人族之都 stronghold summary now passes through the read-only landmarks from
+   KenshiCannibals.capitalLandmarks (食人族大巫的小屋 / 俘虏日记 clue); no building, loot or
+   item is generated.
    Source anchors:
    - User worldbook 分类:城镇: broad town definition, building-bound resident squads,
      roaming bar squads bound to the whole town, per-town coverage (not captured yet).
@@ -40,7 +43,7 @@
   else root.KenshiTownDynamics = factory(root.KenshiWorldData, root.KenshiCombatNpc, root.KenshiMerchants, root.KenshiNpcRoles, root.KenshiTownTaxonomy, root.KenshiTownProfiles, root.KenshiShinobiThieves, root.KenshiCannibals);
 })(typeof self !== 'undefined' ? self : this, function(World, Npc, Merchants, Roles, Taxonomy, Profiles, Shinobi, Cannibals) {
   'use strict';
-  var VERSION = 'town-dynamics-0.7';
+  var VERSION = 'town-dynamics-0.8';
   var SCHEMA_VERSION = 2;
   var STATE_KEY = '城镇动态';
   var SPECIAL_BAR_TOWNS = ['枢纽城', '叛军基地', '中继站'];
@@ -1350,6 +1353,7 @@
         ok: true, localPrototype: true, squadId: townRec['食人族据点']['编号'], name: caSquad['名称'], faction: caSquad['派系'],
         roster: Array.isArray(townRec['食人族据点']['编制']) ? clone(townRec['食人族据点']['编制']) : [],
         members: caMembers, binding: squadBindingView(caSquad),
+        landmarks: Cannibals && typeof Cannibals.capitalLandmarks === 'function' ? Cannibals.capitalLandmarks(place.name.zh) : [],
         note: '食人族之都为敌对派系据点：不生成通用酒保、杂货店主、守卫、居民与酒馆小队；驻留成员为本地原型编制（资料未给逐城人数）。'
       };
     }

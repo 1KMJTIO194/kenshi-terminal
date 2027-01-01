@@ -19,7 +19,7 @@ const WD = require(path.join(root, 'js', 'kenshi-world-data.js'));
 const clone = x => JSON.parse(JSON.stringify(x));
 
 // ---- 1. Data module -------------------------------------------------------------------------
-assert.strictEqual(C.VERSION, 'cannibals-data-0.2');
+assert.strictEqual(C.VERSION, 'cannibals-data-0.3');
 assert.deepStrictEqual(C.GENERIC_ROLE_IDS, ['cannibal', 'scrawny_cannibal', 'cannibal_chief']);
 assert.deepStrictEqual(C.SPECIAL_ROLE_IDS, ['mighty_canhead', 'meat_lord', 'cannibal_grand_wizard']);
 assert.deepStrictEqual(Object.keys(C.ROLES).sort(), ['cannibal', 'cannibal_chief', 'cannibal_grand_wizard', 'meat_lord', 'mighty_canhead', 'scrawny_cannibal']);
@@ -41,7 +41,25 @@ assert.deepStrictEqual(C.REGIONS.factionRegions, ['食人族平原', '黑暗之�
 assert.deepStrictEqual(C.REGIONS.cannibalWildRegions, ['巴斯特', '狂战士之国', '食人族平原', '黑暗之指', '隐匿森林', '北部海岸', '紫色沙漠']);
 assert.deepStrictEqual(C.REGIONS.scrawnyWildRegions, ['食人族平原', '黑暗之指', '渣滓']);
 assert.strictEqual((C.TOWNS.find(t => t.name === '食人族之都') || {}).notable[0], '食人族大巫');
+const capTownRecRef = C.TOWNS.find(t => t.name === '食人族之都') || {};
+assert.ok(capTownRecRef.note.includes('玩家可以在食人族大巫的小屋内找到俘虏日记'), 'capital note records the 俘虏日记 clue');
+assert.deepStrictEqual(capTownRecRef.landmarks, ['食人族大巫的小屋']);
 assert.strictEqual((C.TOWNS.find(t => t.name === '食人族之村') || {}).worldCount, 5);
+
+// v0.120: 食人族之都 page line — 食人族大巫的小屋 / 俘虏日记 (read-only reference data).
+assert.strictEqual(C.CAPITAL_LANDMARKS.length, 1);
+const capHut = C.CAPITAL_LANDMARKS[0];
+assert.strictEqual(capHut.name, '食人族大巫的小屋');
+assert.strictEqual(capHut.place, '食人族之都');
+assert.strictEqual(capHut.enterable, false, 'landmark stays read-only, not an enterable building');
+assert.deepStrictEqual(capHut.items, ['俘虏日记']);
+assert.strictEqual(C.SPECIAL_ITEMS['俘虏日记'].place, '食人族之都');
+assert.strictEqual(C.SPECIAL_ITEMS['俘虏日记'].landmark, '食人族大巫的小屋');
+assert.ok(C.SPECIAL_ITEMS['俘虏日记'].note.includes('未给数量、内容、可读文本或拾取规则'), 'item clue does not invent mechanics');
+assert.deepStrictEqual(C.capitalLandmarks('食人族之都').map(l => l.name), ['食人族大巫的小屋']);
+assert.deepStrictEqual(C.capitalLandmarks('枢纽城'), []);
+assert.ok(C.ROLES.cannibal_grand_wizard.locationNote.includes('俘虏日记'), 'grand wizard location note mentions the diaries');
+assert.ok(C.ROLES.cannibal_grand_wizard.notes.some(n => n.includes('俘虏日记')), 'grand wizard notes mention the diaries');
 
 // Village buildings with reference counts (unstated counts stay null).
 const vb = id => C.VILLAGE_BUILDINGS.find(b => b.id === id) || {};
@@ -385,7 +403,7 @@ const hubProfile = TP.resolve({ 角色信息: { 位置: '边境之地 - 枢纽�
 assert.ok(hubProfile.buildings.some(b => b.id === 'bar') && hubProfile.buildings.some(b => b.id === 'thieves-tower'), 'non-cannibal town profiles are unchanged');
 
 // ---- 6. Town dynamics: 食人族之都 stronghold (KenshiTownDynamics) ----------------------------
-assert.strictEqual(T.VERSION, 'town-dynamics-0.7');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.8');
 assert.strictEqual(T.isSupportedTown(T.currentPlace({ 角色信息: { 位置: '食人族平原 - 食人族之都' } })), true);
 for (const loc of ['食人族平原 - 食人族之村', '黑暗之指 - 第一村庄', '洪泛地 - 疑惧实验室']) {
   const place = T.currentPlace({ 角色信息: { 位置: loc } });
@@ -461,6 +479,9 @@ assert.strictEqual(capSummary.ok, true);
 assert.strictEqual(capSummary.isCannibalPlace, true);
 assert.strictEqual(capSummary.cannibalStronghold.members.length, 15);
 assert.strictEqual(capSummary.cannibalStronghold.localPrototype, true);
+assert.deepStrictEqual(capSummary.cannibalStronghold.landmarks.map(l => l.name), ['食人族大巫的小屋'], 'stronghold summary passes through the read-only landmark');
+assert.deepStrictEqual(capSummary.cannibalStronghold.landmarks[0].items, ['俘虏日记']);
+assert.strictEqual(capSummary.cannibalStronghold.landmarks[0].enterable, false);
 assert.strictEqual(capSummary.merchants.length, 0);
 assert.strictEqual(capSummary.guards.length, 0);
 assert.strictEqual(capSummary.residents.length, 0);
@@ -505,4 +526,4 @@ const capPlace = WD.findPlaceForLocation('食人族之都').place;
 assert.strictEqual(C.isCannibalPlace(capPlace), true);
 assert.strictEqual(capTownRec['名称'], '食人族之都');
 
-console.log('CANNIBALS TESTS PASSED! - 食人族 faction/race/6 roles data, 2 combat races (食人族 100 HP body; 食人族斯卡夫 / Cannibal Skav standalone race: head 100 / others 80 HP, hunger 0.6x, acid immunity, speed formula), user-data combat profiles (ranges, 古人 weapon grades, 锡罐/神圣胸甲 5% upgrades, 50%/100% bounties), role inference vs 食人族猎手, no-building faction profile, and the 食人族之都 stronghold roster (15 local-prototype members, no bar/generic NPCs, explicit-only other cannibal places)');
+console.log('CANNIBALS TESTS PASSED! - 食人族 faction/race/6 roles data, 2 combat races (食人族 100 HP body; 食人族斯卡夫 / Cannibal Skav standalone race: head 100 / others 80 HP, hunger 0.6x, acid immunity, speed formula), user-data combat profiles (ranges, 古人 weapon grades, 锡罐/神圣胸甲 5% upgrades, 50%/100% bounties), role inference vs 食人族猎手, no-building faction profile, the 食人族之都 stronghold roster (15 local-prototype members, no bar/generic NPCs, explicit-only other cannibal places), and the read-only 食人族大巫的小屋 / 俘虏日记 landmark clue');

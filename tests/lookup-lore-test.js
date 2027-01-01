@@ -50,7 +50,7 @@ const RB = W.window.KENSHI_LOREBOOK_ROLEBOOK;
 assert.strictEqual(RB.length, 166);
 assert.strictEqual(RB.filter(e => e.enabled).length, 145);
 assert.strictEqual(RB.filter(e => e.isHeavyRef).length, 1);
-assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v22-major-town-services');
+assert.strictEqual(W.window.KENSHI_LOREBOOK_ROLEBOOK_VERSION, 'user-detailed-v23-cannibal-capital-hut');
 // v0.30: the obsolete Python armor-code draft is not lore or runtime data. Remove it
 // permanently from the bundled book and let default-book version refresh delete the stored copy.
 assert.strictEqual(RB.some(e => e.id === 1125 || e.comment === '世界细节-装备'), false, 'obsolete armor-code worldbook entry removed');
@@ -63,7 +63,7 @@ assert.strictEqual(RB.filter(e => e.delayUntilRecursion).length, 0);
 assert.strictEqual(RB.find(e => e.comment === '物品-假肢').excludeRecursion, true);
 assert.strictEqual(RB.find(e => e.comment === 'kenshi武器和装备的数据').preventRecursion, true);
 assert.strictEqual(RB.length, new Set(RB.map(e => e.comment)).size, 'no duplicate entry titles in the default detailed worldbook');
-assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 178035, 'detailed rolebook text length after the v0.118 major town services update');
+assert.strictEqual(RB.reduce((s, e) => s + e.content.length, 0), 178140, 'detailed rolebook text length after the v0.118 major town services update');
 const byName = c => RB.find(e => e.comment === c);
 // v0.22: the 建筑-酒吧 entry now describes the actual local merchant rules and marks
 // unsupported tavern services as narrative-only instead of promising fake mechanics.
@@ -124,6 +124,8 @@ assert.ok(cannibalFaction.content.includes('未接入：食人族野外小队') 
 const cannibalPlain = byName('食人族平原');
 assert.ok(cannibalPlain.content.includes('本地程序接入（v0.112）：食人族之都按敌对派系据点生成本地原型驻留成员') && cannibalPlain.content.includes('食人族之村、第一村庄、疑惧实验室默认不自动生成'), 'cannibal plains entry documents the stronghold-only generation');
 assert.ok(cannibalPlain.content.includes('尖顶笼子×26~30、食人族储具、临时墙') && cannibalPlain.content.includes('绑架/囚笼/烹饪坑处决与大力士罐头人事件尚未接入'), 'cannibal plains entry records village buildings as data only');
+assert.ok(cannibalPlain.content.includes('玩家可以在食人族大巫的小屋内找到俘虏日记'), 'cannibal plains entry records the 俘虏日记 clue');
+assert.ok(cannibalPlain.content.includes('本地程序接入（v0.120）：食人族大巫的小屋与其中的俘虏日记仅作为百科资料记录') && cannibalPlain.content.includes('不开放为可进入建筑，也未接入物品拾取、物品栏或日志阅读'), 'cannibal plains entry marks the hut / diaries as read-only data');
 const botShop = byName('建筑-机器人技术车间');
 assert.ok(botShop.content.includes('骨人修理包、高级急救包、钢锯、铁板、高级夹板套件') && botShop.content.includes('偷窃所得物品会写入赃物标记，普通科技商人拒收带标记的物品') && !botShop.content.includes('没有赃物标记或来源检查'));
 assert.ok(!botShop.content.includes('通常为 25,000左右') && !botShop.content.includes('他会收购任何来源的赃物'));

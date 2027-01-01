@@ -385,9 +385,9 @@
       factionEnglish: 'Cannibals',
       region: '食人族平原',
       regionEnglish: 'Cannibal Plains',
-      description: '食人族最大的据点，原为死猫村，现被食人族占据。区域内有大量食人族与干瘦食人族，以及至少四名食人族领袖与食人族大巫。',
+      description: '食人族最大的据点，原为死猫村，现被食人族占据。区域内有大量食人族与干瘦食人族，以及至少四名食人族领袖（其中两名护卫食人族大巫）与食人族大巫；玩家可以在食人族大巫的小屋内找到俘虏日记。',
       buildings: [],
-      buildingsNote: '百科页面未列出商店或可进入建筑；本地按食人族据点处理（不开放通用建筑）。',
+      buildingsNote: '百科页面未列出商店或可进入建筑；本地按食人族据点处理（不开放通用建筑）。食人族大巫的小屋（内有俘虏日记线索）仅作资料记录，不开放为可进入建筑或拾取物品。',
       source: 'https://kenshi.fandom.com/wiki/Cannibal_Capital'
     },
     '卡特龙流亡者': {

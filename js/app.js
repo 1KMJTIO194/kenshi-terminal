@@ -2757,6 +2757,10 @@ function syncLastAssistantSnapshot(state) {
     html += '<div class="battle-stat-line">城镇 <b>' + esc(view.townName) + '</b> · 控制派系 <b>' + esc(view.controlFaction) + '</b> · 酒馆小队 <b>' + esc(bar ? bar.members.length + ' 人' : '未生成') + '</b> · 店铺 <b>' + esc(view.merchants.length) + '</b> · 本地守卫 <b>' + esc(view.guards.length) + '</b> · 本地居民 <b>' + esc(view.residents.length) + '</b>' + (view.cannibalStronghold ? ' · 食人族据点 <b>' + esc(view.cannibalStronghold.members.length) + ' 人</b>' : '') + '</div>';
     if (view.cannibalStronghold) {
       html += '<div class="form-hint">食人族据点驻留成员（本地原型编制，资料未给逐城人数）：' + (view.cannibalStronghold.members.length ? view.cannibalStronghold.members.map(function(m) { return esc(m.name) + '（' + esc(m.roleLabel) + '）'; }).join('、') : '尚未生成') + '。</div>';
+      var cannibalLandmarks = view.cannibalStronghold.landmarks || [];
+      if (cannibalLandmarks.length) {
+        html += '<div class="form-hint">百科资料地点：' + cannibalLandmarks.map(function(l) { return esc(l.name) + (l.items && l.items.length ? '（可找到：' + esc(l.items.join('、')) + '）' : ''); }).join('；') + '。仅作资料记录，不开放为可进入建筑，也未接入物品拾取或日志系统。</div>';
+      }
       html += '<div class="form-hint">食人族之都为敌对派系据点：不生成酒保、杂货店主、守卫、居民与酒馆小队；驻留成员按本地原型编制生成（食人族大巫×1、食人族领袖×4、食人族×6、干瘦食人族×4，其中食人族大巫固定位于食人族之都）。食人族攻击所有遇到的人、绑架无意识的可食用角色、杀死俘虏并投入烹饪坑等行为与野外小队截至 v0.112 未接入。</div>';
     }
     if (view.classification) {

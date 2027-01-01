@@ -48,6 +48,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   let t = text();
   assert.ok(t.includes('本地城镇动态 · 自动生成'), 'town dynamics panel still renders for the cannibal capital');
   assert.ok(t.includes('食人族据点驻留成员（本地原型编制，资料未给逐城人数）'), 'panel labels the roster as a local prototype');
+  assert.ok(t.includes('百科资料地点：食人族大巫的小屋（可找到：俘虏日记）') && t.includes('仅作资料记录，不开放为可进入建筑，也未接入物品拾取或日志系统'), 'panel shows the read-only 食人族大巫的小屋 / 俘虏日记 clue');
   assert.ok(t.includes('食人族大巫（食人族大巫）') && t.includes('食人族领袖') && t.includes('干瘦食人族'), 'panel lists generated cannibal members with their role labels');
   assert.ok(t.includes('不生成酒保、杂货店主、守卫、居民与酒馆小队'), 'panel explains that generic town services are not generated');
   assert.ok(t.includes('食人族据点 15 人'), 'stat line includes the cannibal stronghold headcount');
@@ -75,5 +76,5 @@ const clone = x => JSON.parse(JSON.stringify(x));
 
   assert.deepStrictEqual(errs, [], 'no uncaught UI errors');
   dom.window.close();
-  console.log('CANNIBALS UI TESTS PASSED! - 食人族之都 auto-generates the 15-member local-prototype stronghold (no bartender/bar/generic buildings), the town panel + NPC cards show role labels and multi-faction bounties, and 食人族之村 stays data-only');
+  console.log('CANNIBALS UI TESTS PASSED! - 食人族之都 auto-generates the 15-member local-prototype stronghold (no bartender/bar/generic buildings), shows the read-only 食人族大巫的小屋 / 俘虏日记 landmark clue, the town panel + NPC cards show role labels and multi-faction bounties, and 食人族之村 stays data-only');
 })().catch(e => { console.error(e); process.exit(1); });

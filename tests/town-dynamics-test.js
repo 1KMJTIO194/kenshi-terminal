@@ -8,7 +8,7 @@ const D = require(path.join(root, 'js', 'kenshi-combat-data.js'));
 const clone = x => JSON.parse(JSON.stringify(x));
 const ALL_RACES = D.RACES;
 
-assert.strictEqual(T.VERSION, 'town-dynamics-0.7');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.8');
 assert.strictEqual(T.SCHEMA_VERSION, 2);
 assert.deepStrictEqual(Array.from(T.SPECIAL_BAR_TOWNS), ['枢纽城', '叛军基地', '中继站']);
 assert.ok(T.SHOPPER_RULES.drifter.categories.includes('splint') && T.SHOPPER_RULES.tavern_patron.categories.includes('food'));

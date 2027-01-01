@@ -24,7 +24,7 @@ const ids = ctx => ctx.buildings.map(b => b.id);
 // ---- 1. Module versions & building templates ---------------------------------------------------
 assert.strictEqual(TP.VERSION, 'town-profiles-0.4');
 assert.strictEqual(H.VERSION, 'hub-services-0.4');
-assert.strictEqual(T.VERSION, 'town-dynamics-0.7');
+assert.strictEqual(T.VERSION, 'town-dynamics-0.8');
 assert.strictEqual(TD.VERSION, 'town-data-0.1', 'the wiki archive stays a read-only reference');
 
 const shopTemplates = {
