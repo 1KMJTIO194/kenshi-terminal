@@ -23,7 +23,7 @@ function timedState(race, running, load) {
 }
 
 // ---- 1. Original time-XP constants and per-minute athletics gain ----------------------------
-assert.strictEqual(P.VERSION, 'progression-source-0.4');
+assert.strictEqual(P.VERSION, 'progression-source-0.5');
 assert.strictEqual(T.VERSION, 'travel-run-link-0.2');
 assert.strictEqual(P.TUNING.timeXpConstant, 0.02);
 assert.strictEqual(P.TUNING.timeXpGainMultiplier, 0.75);
@@ -33,8 +33,9 @@ assert.strictEqual(P.TUNING.athleticsFullSpeedMultiplier, 1.5);
 assert.strictEqual(typeof P.applyTimedXp, 'function');
 
 const level1Decay = Math.pow((101 - 1) / 101, 2);
-const perMinuteFullSpeed = 0.02 * (20 / 11) * 0.75 * 0.5 * 1.5 * level1Decay;
-near(perMinuteFullSpeed, 0.0200515, 0.000001);
+// 0.02 is in level units; xpScale=100 converts it to the local 100-point bar.
+const perMinuteFullSpeed = 0.02 * (20 / 11) * 0.75 * 100 * 0.5 * 1.5 * level1Decay;
+near(perMinuteFullSpeed, 2.005151, 0.00001);
 
 const input = timedState('绿原之子', 1);
 const inputBefore = clone(input);
@@ -42,21 +43,24 @@ const oneMinute = P.applyTimedXp(input, '奔跑', 1, 0.5 * 1.5, {});
 assert.deepStrictEqual(input, inputBefore, 'applyTimedXp must not mutate its input');
 assert.strictEqual(oneMinute.ok, true);
 assert.strictEqual(oneMinute.levelUps.length, 0);
-near(oneMinute.awards[0].amount, perMinuteFullSpeed, 0.000001);
-near(oneMinute.state['属性与技能']['运动技能']['奔跑'].xp, perMinuteFullSpeed, 0.000001);
+near(oneMinute.awards[0].amount, perMinuteFullSpeed, 0.00001);
+near(oneMinute.state['属性与技能']['运动技能']['奔跑'].xp, perMinuteFullSpeed, 0.00001);
 assert.strictEqual(oneMinute.state['属性与技能']['运动技能']['奔跑'].value, 1);
 
-// No old 0.05 coefficient floor: one minute is ~0.02005, not ~0.3676.
-assert.ok(oneMinute.awards[0].amount < 0.03, 'short trips are strictly time-proportional (no 0.05 event-coefficient floor)');
+// Level 1 full-speed running: about +2% (2 points on the 100-point bar) per game minute.
+assert.ok(oneMinute.awards[0].amount > 2.0 && oneMinute.awards[0].amount < 2.01, 'level 1 full-speed running gains about 2% per game minute');
+assert.ok(oneMinute.awards[0].amount > 2, 'the old v0.126 value (~0.02 points/min) is fixed by applying xpScale');
 const threeMinutes = P.applyTimedXp(input, '奔跑', 3, 0.75, {});
-near(threeMinutes.awards[0].amount, perMinuteFullSpeed * 3, 0.00001);
+near(threeMinutes.awards[0].amount, 6.013041, 0.00001);
 const sixtyMinutes = P.applyTimedXp(input, '奔跑', 60, 0.75, {});
 const oneSixtySix = P.applyTimedXp(input, '奔跑', 166, 0.75, {});
 const threeNinetyFour = P.applyTimedXp(input, '奔跑', 394, 0.75, {});
-near(sixtyMinutes.awards[0].amount, 1.202947, 0.00001);
-near(oneSixtySix.awards[0].amount, 3.327448, 0.00001);
-near(threeNinetyFour.awards[0].amount, 7.894073, 0.00001);
-assert.ok(oneSixtySix.awards[0].amount < 4 && threeNinetyFour.awards[0].amount < 9, 'long trips use the original time rate, not the old inflated event rate');
+near(sixtyMinutes.awards[0].amount, 118.90226, 0.00001);
+near(oneSixtySix.awards[0].amount, 322.194224, 0.00001);
+near(threeNinetyFour.awards[0].amount, 732.315727, 0.00001);
+assert.strictEqual(sixtyMinutes.state['属性与技能']['运动技能']['奔跑'].value, 2);
+near(sixtyMinutes.state['属性与技能']['运动技能']['奔跑'].xp, 18.90226, 0.00001);
+near(oneSixtySix.state['属性与技能']['运动技能']['奔跑'].xp, 22.194224, 0.00001);
 
 // One 60-minute call must equal sixty one-minute calls (same per-minute decay / rounding).
 let looped = timedState('绿原之子', 1), loopedTotal = 0;
@@ -67,13 +71,11 @@ for (let i = 0; i < 60; i++) {
 assert.deepStrictEqual(looped['属性与技能']['运动技能']['奔跑'], sixtyMinutes.state['属性与技能']['运动技能']['奔跑']);
 near(loopedTotal, sixtyMinutes.awards[0].amount, 0.000001);
 
-// Long trip: decay is recalculated after each minute, including after a mid-trip level-up.
-const levelUpTrip = P.applyTimedXp(input, '奔跑', 6000, 0.75, {});
-assert.strictEqual(levelUpTrip.levelUps.length, 1);
-assert.deepStrictEqual(levelUpTrip.levelUps[0], { skill: '奔跑', from: 1, to: 2 });
-assert.strictEqual(levelUpTrip.state['属性与技能']['运动技能']['奔跑'].value, 2);
-near(levelUpTrip.state['属性与技能']['运动技能']['奔跑'].xp, 18.879072, 0.001);
-near(levelUpTrip.awards[0].amount, 118.879072, 0.001);
+// Long trip: decay is recalculated after each minute, including after mid-trip level-ups.
+assert.strictEqual(sixtyMinutes.levelUps.length, 1);
+assert.deepStrictEqual(sixtyMinutes.levelUps[0], { skill: '奔跑', from: 1, to: 2 });
+assert.strictEqual(oneSixtySix.levelUps.length, 3, '166 minutes levels up three times while decay keeps changing');
+assert.strictEqual(oneSixtySix.state['属性与技能']['运动技能']['奔跑'].value, 4);
 
 // Fractional minutes work without changing the integral-minute result.
 const twoMinutes = P.applyTimedXp(input, '奔跑', 2, 0.75, {});
@@ -90,8 +92,11 @@ assert.strictEqual(T.loadFreedom(timedState('绿原之子', 1, '70.0/35.0 kg')),
 assert.strictEqual(T.loadFreedom(timedState('绿原之子', 1, '35.0/35.0 kg')), 1);
 
 const freedom = P.parseLoadFreedom('70.0/35.0 kg');
-const overloaded = P.applyTimedXp(timedState('绿原之子', 1, '70.0/35.0 kg'), '奔跑', 60, 0.75 * freedom, {});
-near(overloaded.awards[0].amount, sixtyMinutes.awards[0].amount * freedom, 0.0001);
+const overloaded = P.applyTimedXp(timedState('绿原之子', 1, '70.0/35.0 kg'), '奔跑', 1, 0.75 * freedom, {});
+near(overloaded.awards[0].amount, oneMinute.awards[0].amount * freedom, 0.0001);
+const overloadedSixty = P.applyTimedXp(timedState('绿原之子', 1, '70.0/35.0 kg'), '奔跑', 60, 0.75 * freedom, {});
+near(overloadedSixty.awards[0].amount, 56.67091, 0.00001);
+assert.strictEqual(overloadedSixty.state['属性与技能']['运动技能']['奔跑'].value, 1, 'overloaded 60 minutes does not level up yet');
 
 const races = [
   ['绿原之子', 1], ['焦土之子', 1.2], ['沙克族', 0.8], ['蜂巢族王子', 1.2],
@@ -99,8 +104,8 @@ const races = [
 ];
 for (const [race, mult] of races) {
   assert.strictEqual(S.getRaceXpMultiplier(race, '奔跑'), mult, race + ' athletics race multiplier');
-  const result = P.applyTimedXp(timedState(race, 1), '奔跑', 60, 0.75, {});
-  near(result.awards[0].amount, sixtyMinutes.awards[0].amount * mult, 0.0001, race + ' timed award');
+  const result = P.applyTimedXp(timedState(race, 1), '奔跑', 1, 0.75, {});
+  near(result.awards[0].amount, oneMinute.awards[0].amount * mult, 0.00001, race + ' timed award');
 }
 assert.strictEqual(S.getRaceXpMultiplier('沙克族', '奔跑'), 0.8);
 assert.strictEqual(S.getRaceXpMultiplier('焦土之子', '力量'), 0.9, 'existing strength multiplier is unchanged');
@@ -180,8 +185,9 @@ assert.ok(!app.includes("applyEventXp(next,'奔跑'"), 'old running event XP cal
   assert.strictEqual(after['角色信息']['位置'], '石头营地');
   assert.strictEqual(after['角色信息']['时间'], expLoaded.time, 'unloaded arrival advances the expected time');
   near(after['属性与技能']['运动技能']['奔跑'].xp, expLoaded.xp.state['属性与技能']['运动技能']['奔跑'].xp, 1e-6, 'unloaded arrival running xp');
-  assert.strictEqual(after['属性与技能']['运动技能']['奔跑'].value, 1);
-  assert.ok(expLoaded.xp.awards[0].amount < 5, 'UI arrival no longer awards the old inflated running XP');
+  assert.strictEqual(after['属性与技能']['运动技能']['奔跑'].value, expLoaded.xp.state['属性与技能']['运动技能']['奔跑'].value);
+  assert.ok(after['属性与技能']['运动技能']['奔跑'].value > 1, 'the unloaded long trip levels up under the corrected rate');
+  assert.ok(expLoaded.xp.awards[0].amount > 100 && expLoaded.xp.levelUps.length >= 1, 'a 165-minute trip levels up under the corrected ~2%/minute rate');
 
   const beforeLoadedHeavy = prepare('70.0/35.0 kg');
   const expHeavy = expected(beforeLoadedHeavy);
@@ -197,5 +203,5 @@ assert.ok(!app.includes("applyEventXp(next,'奔跑'"), 'old running event XP cal
   assert.ok(expHeavy.est.gameMinutes > expLoaded.est.gameMinutes, 'overloaded arrival takes more game minutes');
   assert.deepStrictEqual(errs, [], 'no uncaught UI errors');
   dom.window.close();
-  console.log('RUNNING XP TESTS PASSED! - original per-minute time formula, no 0.05 floor, 1.5 full-speed sprint, encumbrance freedom, race multipliers, level decay per minute, load-adjusted travel time, and real localArrive UI settlement');
+  console.log('RUNNING XP TESTS PASSED! - original per-minute time formula with xpScale 100 (~2% per game minute at level 1), no 0.05 floor, 1.5 full-speed sprint, encumbrance freedom, race multipliers, level decay per minute, load-adjusted travel time, and real localArrive UI settlement');
 })().catch(err => { console.error(err); process.exit(1); });

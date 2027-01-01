@@ -1,5 +1,7 @@
 # v0.126：按原版时间公式修正奔跑经验并适配负重
 
+> **v0.128 更正**：本文记载的 v0.126 数值漏乘了 `xpScale = 100`，把等级单位直接当成百分比点，导致每分钟经验少算 100 倍（1 分钟写成 +0.02005，正确约 +2.005%）。公式的时钟换算、逐分钟累计、固定快跑倍率、种族倍率与负重适配保留；最新正确数值、测试与实现以 [running-xp-v0.128.md](running-xp-v0.128.md) 为准。本文以下内容保留作历史记录。
+
 > 应用版本：v0.126
 > 关联：[skills-xp.md](skills-xp.md)、[xp-curve-v3.md](xp-curve-v3.md)、[skill-formulas-v0.40.md](skill-formulas-v0.40.md)
 > 资料来源：[kenshi.zone《技能与属性》](https://kenshi.zone/zh-CN/skills-stats)、[kenshi.zone《定位与导航指南》](https://kenshi.zone/zh-CN/navigation-guide)、[Meitou 反编译资料 character-stats](https://github.com/vlcekm/meitouclient/blob/259b8858979c7be31b5f1b6938e123fac01aac31/docs/game/character-stats.md)

@@ -24,12 +24,15 @@
      11,018 to Lv90 (our rounded simulation: 148 / 1,320 / 11,016).
    - The guide's coefficients are data-mined community findings, not an official
      balance statement. Unknown interactions are not invented.
-   - v0.126: continuous/time-based XP follows the guide's separate time formula
-     gain = 0.02 × dt × 0.75 × rate × race × decay. The original clock runs
-     1200/11 real seconds per game hour at 1x, so one game minute is 20/11
-     dt-seconds. Athletics rate = encumbrance freedom × 0.5 × (1.5 above 80%
-     of run speed); local map arrival is fixed as full-speed sprint in app.js
-     and still multiplied by encumbrance freedom.
+   - v0.128: continuous/time-based XP follows the guide's separate time formula
+     gain = 0.02 × dt × 0.75 × rate × race × decay, where 0.02 is in LEVEL
+     units; the local schema stores one level as 100 percentage points, so
+     the raw value must also be multiplied by xpScale (100). The original clock
+     runs 1200/11 real seconds per game hour at 1x (one game minute = 20/11
+     dt-seconds), so at level 1 a full-speed unencumbered runner gains about
+     2.0% of a level per game minute. Athletics rate = encumbrance freedom ×
+     0.5 × (1.5 above 80% of run speed); local map arrival is fixed as
+     full-speed sprint in app.js and still multiplied by encumbrance freedom.
    ================================================================================= */
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-skills.js'), require('./kenshi-combat-data.js'));
@@ -38,7 +41,7 @@
   'use strict';
   if (!Skills || !Data) throw new Error('KenshiProgression requires KenshiSkills and KenshiCombatData');
 
-  var VERSION = 'progression-source-0.4';
+  var VERSION = 'progression-source-0.5';
   var TUNING = {
     xpBase: 0.075,
     xpScale: 100, // xp stores percentage points of one level (skill value = value + xp/100)
@@ -227,7 +230,10 @@
 
   /**
    * Apply continuous/time-based XP in whole game-minute steps. Per minute:
-   *   raw = 0.02 × (20/11) × 0.75 × rate × race × decay
+   *   raw = 0.02 × (20/11) × 0.75 × xpScale × rate × race × decay
+   * The 0.02 constant is in level units; xpScale=100 converts it to the local
+   * 100-points-per-level bar. At level 1, full-speed unencumbered running
+   * gains about 2.0 percentage points (2%) per game minute.
    * Level decay is recalculated after every minute, so long journeys that level
    * up mid-way use the lower decay for later minutes. `rate` is the original
    * per-skill rate (for Athletics: freedom × 0.5 × 1.5 at full speed).
@@ -239,7 +245,7 @@
     var totals = {}, levelUps = [];
     var totalMinutes = Math.max(0, num(minutes, 0));
     var rawPerMinute = TUNING.timeXpConstant * TUNING.gameDtSecondsPerMinute *
-      TUNING.timeXpGainMultiplier * num(rate, 0) * num(options.multiplier, 1);
+      TUNING.timeXpGainMultiplier * TUNING.xpScale * num(rate, 0) * num(options.multiplier, 1);
     if (rawPerMinute > 0 && totalMinutes > 0) {
       var whole = Math.floor(totalMinutes + 1e-9);
       for (var i = 0; i < whole; i++) addXp(next, skillName, rawPerMinute, race, totals, levelUps);
