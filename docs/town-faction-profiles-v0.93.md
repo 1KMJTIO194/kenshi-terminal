@@ -7,6 +7,8 @@
 > v0.116 后续：Kenshi Wiki 的 27 座主要城镇资料已录入 `KenshiTownData`（英文名/派系/区域/简介/百科建筑商店清单），`KenshiTownProfiles` 解析时附加 `townReference`/`profile.reference` 并在建筑面板展示；`卡特龙流亡者`/`鱼岛`/`南部蜂巢族` 改为无本地可进入建筑。本文“没有配置专属资料的地点继续使用通用默认”等句子保留 v0.93 当时口径；当前状态见 [town-data-v0.116.md](town-data-v0.116.md)。
 >
 > v0.118 后续：27 座主要城镇已按 Wiki 建筑清单派生可进入的服务型建筑（`town-profiles-0.4`，服务建筑模板与 `WIKI_BUILDING_MAP`、编号实例、`shopRolesForTown`），城镇动态按建筑生成店主；默认的 `bar`/`small-residence` 仅用于没有城镇档案的地点（如叛军基地、中继站、显式开启的次要地点）。详见 [town-services-v0.118.md](town-services-v0.118.md)。
+>
+> v0.124 后续：`town-profiles-0.6` 起默认 `bar`/`small-residence` 不再用于所有无档案地点——仅 `GENERIC_FALLBACK_PLACES` 中的 `叛军基地`（仅 `bar`）与 `中继站`（`bar` + `small-residence`）保留通用建筑，其余 210 个无建筑档案地点改为仅资料（空建筑、`layers: data-only`），`HubServices.enter`/`rentBed` 自动拦截。详见 [data-only-places-v0.124.md](data-only-places-v0.124.md)。
 
 ## 目标
 

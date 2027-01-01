@@ -3,6 +3,7 @@
 > 应用版本：v0.118
 > 关联资料：[town-data-v0.116.md](town-data-v0.116.md)、[town-binding-v0.102.md](town-binding-v0.102.md)、[town-faction-profiles-v0.93.md](town-faction-profiles-v0.93.md)、[thieves-guild-v0.100.md](thieves-guild-v0.100.md)、[thieves-npcs-v0.104.md](thieves-npcs-v0.104.md)
 > 资料来源：v0.116 已录入的 Kenshi Wiki 27 座主要城镇建筑清单（KenshiTownData），以及 2027-01-01 用户对建筑范围、服务承载、城镇动态与数量的四项拍板
+> **v0.124 后续**：默认通用建筑已收紧——只有 `叛军基地`（仅酒吧）与 4 处 `中继站`（酒吧 + 小型住宅）保留通用建筑，其余 210 个无建筑档案地点（侦查岗、古代实验室等）改为仅资料，不再显示/进入通用酒吧与小型住宅；本文中“没有城镇档案的地点仍沿用旧版 1 酒保 + 1 杂货店主”现只适用于这些受支持地点。详见 [data-only-places-v0.124.md](data-only-places-v0.124.md)。
 
 ## 背景与拍板
 

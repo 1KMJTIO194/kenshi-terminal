@@ -1,9 +1,9 @@
 # AI 交接文档 · Kenshi 大陆 · 废土终端
 
 > 编写日期：2026-12-31；最后更新：2027-01-01
-> 应用版本：**v0.122**（tag `v0.122`，蜂巢族之村生成、蜂巢族商店/机器人商店/蜂巢族工厂与库存）
-> 交接文档：**v0.123**（随 v0.122 一并更新）
-> 本次交接文档与 v0.122 应用代码为**本地状态，尚未上传**；远程 `main` 现为 **`f81394c`（v0.117）**（用户 2027-01-01 明确要求“推送吧，先跑一遍再推”后，已跑全量 87 套通过并用 `--no-verify` 快进推送 v0.98–v0.117；pre-push 钩子文件未改；v0.118–v0.122 本地累积未推）。
+> 应用版本：**v0.124**（tag `v0.124`，仅资料地点不再开放通用酒吧/小型住宅；叛军基地仅保留酒吧）
+> 交接文档：**v0.125**（随 v0.124 一并更新）
+> 本次交接文档与 v0.124 应用代码为**本地状态，尚未上传**；远程 `main` 现为 **`f81394c`（v0.117）**（用户 2027-01-01 明确要求“推送吧，先跑一遍再推”后，已跑全量 87 套通过并用 `--no-verify` 快进推送 v0.98–v0.117；pre-push 钩子文件未改；v0.118–v0.124 本地累积未推）。
 > 接手前请先读本文档，再读同目录的 [REMAINING_WORK.md](REMAINING_WORK.md)。
 
 ## 1. 给接手 AI 的优先事项
@@ -12,7 +12,7 @@
 2. **不要自行编造游戏数据。** 这个项目的用户会持续提供 Kenshi Wiki / 世界书资料。没有来源的数值只能标注为“本地原型/暂定规则/未知”，或先向用户确认。已有数据见 [kenshi-shinobi-thieves.js](js/kenshi-shinobi-thieves.js)、[kenshi-town-taxonomy.js](js/kenshi-town-taxonomy.js)、[kenshi-trade-cultures.js](js/kenshi-trade-cultures.js)。
 3. **不要把“数据已录入”说成“机制已实现”。** 当前最容易误解的两块：
    - 忍者小偷/盗贼塔：v0.100 已接入会员、塔内免费床、本地简化训练设施、塔内忍者商人 50% 商店（12h 补货、收违禁品与赃物）与赃物标记；v0.104 已接入塔内常驻 NPC（进入盗贼塔时生成、绑定 `thieves-tower`）、控制派系城镇额外并存的「忍者小偷酒吧小队」（绑定城镇整体、每日刷新）与 7 区域每日每区域 35% 概率的野外流浪刺客（`wilderness` 绑定）；v0.106 已接入行会整形师（整形外科医生行会 / Guild Plastic Surgeon）——会员在盗贼塔内可与他免费整形、改变性别与改名（改造范围仅外貌与性别，另可改名；本地原型不扣费不推进时间，不改种族/年龄/属性/物品），并录入用户提供的角色资料与专属 `战斗档案` 模板；v0.108 已接入塔内 4 层楼层切换、结构化家具、驻塔人物楼层/家具本地原型绑定（关系 `楼层`/`家具`、`本地生成.楼层/楼层名称/家具/家具名称/站位/楼层分配`、小队 `楼层分布`）、旧档回填与各服务楼层门槛（入会/商店一层、训练/整形二层、床三层、露营床顶楼；`reason:'floor'`）；v0.110 把同一套绑定延伸到地点页通用人物列表与 NPC 互动——新增 `KenshiThievesGuild.residentAccess(state, relation)`（塔外 `not-tower`、跨层 `floor`、同层才 `ok`），「当前位置 NPC」只列当前楼层塔内人物并显示 `楼层 / 家具`（标注本地原型），其他楼层人物归入「已知行踪」并标注楼层，交谈/观察/询问/偷窃/暗杀/攻击在塔外或隔层被本地拦截。**仍未接入**：原版训练速率/人数概率、`RELATIONS` 消费、原版楼层/楼梯脚本与 NPC 逐层巡逻、原版精确楼层分布/耗时、按楼层变化的对话或战斗；忍者商人与行会整形师仍不建通用 `交易档案`（忍者商人交易仍只走塔内 50% 商店）。详见第 7.1/7.6/7.7 节与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)、[docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)、[docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)。
-   - 城镇分类/小队模型：v0.102 已把 `KenshiTownDynamics` 迁到 schema v2——居民小队按建筑绑定（酒保→酒吧、杂货店主→杂货店、警卫→城镇守备、居民→小型住宅，后两者中的建筑为逻辑建筑）、酒吧小队绑定城镇整体（保留每日刷新原型）、旧档自动迁移、`isSupportedTown` 按分类判定（默认仍只生成 `major-town` 与特殊三城）；v0.104 在其上新增 `tower`/`thieves-bar`/`wild` 三类小队与 `城镇动态.野外[regionId]` 记录；v0.108 塔内小队增 `楼层分布`、塔内人物关系增楼层/家具字段（`town-dynamics-0.5`）；v0.112 升 `town-dynamics-0.6`：食人族控制地点改用食人族据点生成（`FACTIONS['食人族']` 建筑为空；食人族之都按本地原型编制生成 15 名食人族，不生成酒保/杂货店/守卫/居民/酒馆小队；其他食人族地点仅 `explicitPlaces` 显式开启时生成，`summary.cannibalStronghold`）；v0.118 再升 `town-dynamics-0.7` 并配合 `town-profiles-0.4` / `hub-services-0.4`：27 座主要城镇按 Wiki 建筑清单派生可进入服务型建筑（数量按资料展开为编号建筑，如 酒吧1/酒吧2），城镇动态按建筑类别生成店主（每类商店每城 1 名本地原型店主，绑定该类第一间建筑；恒城酒保→酒吧1、蒙格勒科技商人→机器人工作坊、鲨鱼村鱼与毒品贩子→黑市商人），无城镇档案地点仍用旧 1 酒保 + 1 杂货店主；进入商店建筑面板显示店主与「与店主交易」按钮；守卫 2–4、居民 1–3 不变。**仍没有**：逐城镇覆盖数据（`覆盖: null`/`not-captured`）、次要前哨/巢穴自动生成、奴隶商店/非服务建筑进入、食人族野外小队与攻击/绑架/囚笼/烹饪坑行为；v0.116 补入 Kenshi Wiki 27 座主要城镇资料（`KenshiTownData` 只读档案 + `TownProfiles.townReference`，建筑面板展示百科建筑/商店清单；卡特龙流亡者/鱼岛/南部蜂巢族无可进入建筑）。详见第 7.3/7.4/7.5/7.7/7.9 节与 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)、[docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)、[docs/town-data-v0.116.md](docs/town-data-v0.116.md)、[docs/town-services-v0.118.md](docs/town-services-v0.118.md)。
+   - 城镇分类/小队模型：v0.102 已把 `KenshiTownDynamics` 迁到 schema v2——居民小队按建筑绑定（酒保→酒吧、杂货店主→杂货店、警卫→城镇守备、居民→小型住宅，后两者中的建筑为逻辑建筑）、酒吧小队绑定城镇整体（保留每日刷新原型）、旧档自动迁移、`isSupportedTown` 按分类判定（默认仍只生成 `major-town` 与特殊三城）；v0.104 在其上新增 `tower`/`thieves-bar`/`wild` 三类小队与 `城镇动态.野外[regionId]` 记录；v0.108 塔内小队增 `楼层分布`、塔内人物关系增楼层/家具字段（`town-dynamics-0.5`）；v0.112 升 `town-dynamics-0.6`：食人族控制地点改用食人族据点生成（`FACTIONS['食人族']` 建筑为空；食人族之都按本地原型编制生成 15 名食人族，不生成酒保/杂货店/守卫/居民/酒馆小队；其他食人族地点仅 `explicitPlaces` 显式开启时生成，`summary.cannibalStronghold`）；v0.118 再升 `town-dynamics-0.7` 并配合 `town-profiles-0.4` / `hub-services-0.4`：27 座主要城镇按 Wiki 建筑清单派生可进入服务型建筑（数量按资料展开为编号建筑，如 酒吧1/酒吧2），城镇动态按建筑类别生成店主（每类商店每城 1 名本地原型店主，绑定该类第一间建筑；恒城酒保→酒吧1、蒙格勒科技商人→机器人工作坊、鲨鱼村鱼与毒品贩子→黑市商人），无城镇档案地点仍用旧 1 酒保 + 1 杂货店主；进入商店建筑面板显示店主与「与店主交易」按钮；守卫 2–4、居民 1–3 不变；v0.124 升 `town-profiles-0.6`：默认通用建筑只保留给 `叛军基地`（仅酒吧）与 4 处 `中继站`（酒吧 + 小型住宅），其余 210 个无档案地点（侦查岗、古代实验室等）改为仅资料、不再显示/进入通用酒吧或小型住宅，也不能在空酒吧租床；`叛军基地` 动态仍为旧 1 酒保 + 1 杂货店主。**仍没有**：逐城镇覆盖数据（`覆盖: null`/`not-captured`）、次要前哨/巢穴自动生成、奴隶商店/非服务建筑进入、食人族野外小队与攻击/绑架/囚笼/烹饪坑行为；v0.116 补入 Kenshi Wiki 27 座主要城镇资料（`KenshiTownData` 只读档案 + `TownProfiles.townReference`，建筑面板展示百科建筑/商店清单；卡特龙流亡者/鱼岛/南部蜂巢族无可进入建筑）。详见第 7.3/7.4/7.5/7.7/7.9 节与 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)、[docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)、[docs/town-data-v0.116.md](docs/town-data-v0.116.md)、[docs/town-services-v0.118.md](docs/town-services-v0.118.md)。
    - 食人族（Cannibals，v0.112；v0.114 补全斯卡夫种族）：新建 `js/kenshi-cannibals.js`（v0.114 升 `cannibals-data-0.2`，只读数据）录入派系关系/行为/区域/城镇/村庄建筑、两个种族（`食人族` 与 `食人族斯卡夫`；v0.114 起斯卡夫为独立完整资料，不再沿用食人族身体）、6 个角色（食人族/干瘦食人族/食人族领袖/大力士罐头人/肉大人/食人族大巫）的属性技能范围、武器（古人三档/未知低档）、护甲（锡罐/神圣胸甲 [标准] 5% [高]）与悬赏（10,000/20,000/30,000/40,000，`通缉派系` 多派系记录），以及 `TOWN_ROSTERS` 本地原型编制。`KenshiCombatData` 升 `combat-prototype-0.5-cannibal-skav-race`（新增两种族，不可选开局；斯卡夫部位生命 头部 100、其余 80）；`KenshiNpcRoles` 升 `npc-roles-0.5`（41 个类型）；`KenshiCombatNpc` 新增 `profileFromCannibal`（`profileSource:'user-cannibal-data'`）；`KenshiTownProfiles` 升 `town-profiles-0.2`。**仍未接入**：食人族攻击路人、绑架昏迷可食用角色、囚笼、烹饪坑处决、干瘦食人族就近囚禁、野外小队（6~25 人/3 区域）、大力士罐头人事件、食人族之村等次要地点自动生成、种族速度/天气/经验倍率/分种族断肢。详见第 7.8 节与 [docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)、[docs/cannibal-skav-race-v0.114.md](docs/cannibal-skav-race-v0.114.md)。v0.120 按用户提供的食人族之都页面补入 `CAPITAL_LANDMARKS`（食人族大巫的小屋）与 `SPECIAL_ITEMS['俘虏日记']`（只读资料：小屋不开放进入、不生成物品/拾取/日志界面），详见 [docs/cannibal-capital-v0.120.md](docs/cannibal-capital-v0.120.md)。
 4. **每次改动运行全量测试。** 当前 91 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
 5. **上传需要用户明确说“上传”。** 仓库带有阻止所有推送的本地 `pre-push` 钩子；只在用户明确授权后推送，不要删除/修改钩子，不要擅自用 `--no-verify`。2027-01-01 用户明确说“推送吧，先跑一遍再推”后，已先跑全量测试（87 套通过）再用 `git push --no-verify origin HEAD:refs/heads/main` 快进推送 v0.98–v0.117（钩子文件未改）；之后仍需新的明确授权才能再次推送。详见第 11 节。
@@ -25,13 +25,13 @@
 | GitHub 仓库 | <https://github.com/1KMJTIO194/kenshi-terminal> |
 | 线上（GitHub Pages） | <https://1kmjtio194.github.io/kenshi-terminal/> |
 | 当前分支 | `feature/world-map-xp` |
-| 应用 HEAD | tag `v0.122`（蜂巢族之村生成、蜂巢族商店/机器人商店/蜂巢族工厂与库存，本地未上传） |
-| 文档 HEAD | tag `v0.123`（交接/存留文档同步，本地未上传） |
+| 应用 HEAD | tag `v0.124`（仅资料地点不再开放通用建筑、叛军基地仅酒吧，本地未上传） |
+| 文档 HEAD | tag `v0.125`（交接/存留文档同步，本地未上传） |
 | 本地 `main` | `f9709c9`（v0.97；本地分支未移动，远端已被快进推送） |
 | `origin/main` | `f81394c`（v0.117，2027-01-01 快进推送） |
 | 工作区 | 交接文档提交后应为干净状态（`.workbuddy/` 为未跟踪项目日志目录） |
 
-分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。之后 v0.98–v0.117 先以本地提交累积；2027-01-01 用户明确说“推送吧，先跑一遍再推”后，跑完全量 87 套测试并用 `--no-verify` 把 `feature/world-map-xp` 的 `f81394c` 快进推送到 `origin/main`（未推送标签，pre-push 钩子未改）。v0.118 应用 / v0.119 交接文档 / v0.120 应用 / v0.121 交接文档 / v0.122 应用 / v0.123 交接文档尚未上传。不要 force-push，不要覆盖远程历史。
+分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。之后 v0.98–v0.117 先以本地提交累积；2027-01-01 用户明确说“推送吧，先跑一遍再推”后，跑完全量 87 套测试并用 `--no-verify` 把 `feature/world-map-xp` 的 `f81394c` 快进推送到 `origin/main`（未推送标签，pre-push 钩子未改）。v0.118 应用 / v0.119 交接文档 / v0.120 应用 / v0.121 交接文档 / v0.122 应用 / v0.123 交接文档 / v0.124 应用 / v0.125 交接文档尚未上传。不要 force-push，不要覆盖远程历史。
 
 ## 3. 项目定位与工作方式
 
@@ -150,7 +150,7 @@ js/app.js
 
 AI 负责叙事和允许的 MVU 更新；本地模块负责战斗、交互、交易、医疗、建筑等。不要用 AI 提示词替代本地结算，也不要在本地函数里偷偷调用 API。用户对“AI 重复发经验/编数值”很敏感。
 
-## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.118）
+## 7. 最近建立的城镇/派系/建筑数据链（v0.93–v0.124）
 
 这是当前项目最需要小心接续的部分。链路：
 
@@ -199,14 +199,16 @@ WorldData (261 地点, 70 区域)
 - 当前 261 地点全部 `town: true`；暂定地图类型映射：type 2 → 主要城镇（27 个），type 0 → 巢穴（当前快照 0 个），其他已知类型 → 次要前哨（234 个）。映射带 `provisional: true`，不要把它说成原版逐地点分类。
 - 详见 [docs/town-taxonomy-model-v0.98.md](docs/town-taxonomy-model-v0.98.md)。
 
-### 7.3 `js/kenshi-town-profiles.js`（v0.93，当前 `0.4` 版，v0.112 注册食人族派系，v0.116 接入 Wiki 城镇资料，v0.118 派生 27 城服务建筑与店主角色）
+### 7.3 `js/kenshi-town-profiles.js`（v0.93，当前 `0.6` 版，v0.112 注册食人族派系，v0.116 接入 Wiki 城镇资料，v0.118 派生 27 城服务建筑与店主角色，v0.122 蜂巢族之村，v0.124 收紧通用默认建筑）
 
 全局 `window.KenshiTownProfiles`。结构：
 
 - `BUILDINGS` 注册表：`bar` 酒吧（kind `bar`，`shopType:'bar'`，`roleId:'bartender'`）、`thieves-tower` 盗贼塔（kind `thieves-guild`）、`small-residence`、`small-shack`（kind `shack`）；v0.118 新增 16 个 `kind:'shop'` 模板（`general-shop`/`weapon-shop`/`ranger-shop`/`armour-shop`/`clothing-shop`/`headgear-shop`/`boot-shop`/`mechanical-shop`/`robotics-shop`/`robotics-workshop`/`tech-workshop`/`tech-hunter-shop`/`travel-shop`/`farm-shop`/`bakery`/`fish-drug-shop`），各带 `shopType` 与 `roleId`（商人角色）。
 - `WIKI_BUILDING_MAP`（v0.118 导出）：Wiki 英文建筑名小写归一化 → 本地模板 id（9 种酒吧变体→`bar`、盗贼塔两种→`thieves-tower`、小棚屋两种→`small-shack`、各商店变体、游侠/铁匠→武器类、科技类→tech 类、`fish and drugs seller`→`fish-drug-shop`）；警察局/发电站/兵营/贵族宅邸/神殿/王座/仓库/农场/矿机/奴隶商店/派系总部/囚笼与废墟等不在表中（仅资料）。
 - `building(id)` / `buildingByName(name)`（v0.118）：支持实例 id `模板#n`（`bar#2` → 名称 `酒吧2`，带 `baseId`/`instanceIndex`）与编号名称；`buildingByName('酒吧2')` 返回实例副本；未知返回 `null`。
-- `DEFAULT_PROFILE`：通用建筑 `['bar','small-residence']`（只用于没有城镇档案的地点）；默认酒吧床位（露营床 25×4、床 50×8、骨人修理床 200×8）；默认小棚屋倍率 8；默认说明文案。
+- `DEFAULT_PROFILE`：通用建筑 `['bar','small-residence']`（v0.124 起仅用于无档案建筑但受支持的地点 / 未匹配区域回退）；默认酒吧床位（露营床 25×4、床 50×8、骨人修理床 200×8）；默认小棚屋倍率 8；默认说明文案。
+- `GENERIC_FALLBACK_PLACES`（v0.124 新增并导出）：`叛军基地: ['bar']`（用户确认只有一个酒吧）、`中继站: ['bar','small-residence']`。
+- **v0.124 通用建筑收紧**：`resolve()` 在合并后判断 `place && !hasProfileBuildings`：命中 `GENERIC_FALLBACK_PLACES` 用其建筑列表；否则 `profile.buildings=[]`、备注「该地点暂无本地建筑资料，不开放通用酒吧/商店/小型住宅（仅资料记录）。」、`layers=[{type:'data-only',...}]`。无匹配地点（`place===null`）保留旧默认；`hasProfileBuildings` 看 `townData.buildings` 或 `factionData.buildings` 是否为数组。全图 210 个地点因此变为仅资料。
 - `FACTIONS`：`忍者商人`（酒吧结盟免费规则，reputation 75）、`忍者小偷`（由 `ShinobiThieves.factionProfile()` 注入，只是数据，不是控制任何地图地点的派系）、`食人族`（v0.112 由 `Cannibals.factionProfile()` 注入：`buildings: []`，食人族控制地点不开放通用酒吧/商店/住宅建筑；食人族之都由 `KenshiTownDynamics` 生成据点成员）。
 - `TOWNS`：`枢纽城`（`bar`,`thieves-tower`,`small-shack`；酒吧 owner `忍者商人`）；v0.116 新增 `卡特龙流亡者`、`鱼岛`、`南部蜂巢族` 空建筑档案（`buildings: []`）；v0.118 由 `TownData` 自动派生其余 27 座主要城镇的 `{buildings:[实例 id...], derivedFromWiki:true, notes}`（`buildings` 按 Wiki 顺序、数量 >1 时编号如 `bar#1`/`bar#2`，店主类别绑定该类第一间；`食人族之都` buildings 为空且沿用食人族派系 notes；`南部蜂巢族` 无服务建筑为空）；`Shinobi.TOWER_TOWNS` 仅作兜底（若派生列表缺 `thieves-tower` 则补上）。
 - **v0.116 Wiki 城镇资料接入**：依赖 `KenshiTownData`；新增只读 `townReference(name)` 并导出；`resolve()` 额外返回 `townReference`（副本）与 `townReferenceConfigured`，并在 `profile.reference` 写入同一资料副本；不改 `layers`、不改既有建筑/床位/免费规则；非 27 座主要城镇 `townReference: null`。
@@ -220,7 +222,7 @@ WorldData (261 地点, 70 区域)
   - `layers` 顺序：`default` → `faction` → `town` → `bar-owner-faction`（若适用）。
 - `BUILDINGS` 与 `TOWNS`、`FACTIONS`、`WIKI_BUILDING_MAP` 导出的是副本；修改返回值不应污染源数据。
 - 城镇/派系档案目前驱动建筑面板、HubServices 的床位/棚屋规则、`KenshiThievesGuild` 的塔判定，以及 `KenshiTownDynamics` 的分类（经 `settlement`/Taxonomy）、`BUILDINGS`/`building` 名称与 v0.118 的店主生成（`shopRolesForTown`）；**没有迁移**：逐店库存/价格/补货、人口/守卫数、显式城镇档案对生成编制的完全覆盖。
-- 详细字段见 [docs/town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[docs/hub-remove-residence-v0.94.md](docs/hub-remove-residence-v0.94.md)、[docs/town-services-v0.118.md](docs/town-services-v0.118.md)。
+- 详细字段见 [docs/town-faction-profiles-v0.93.md](docs/town-faction-profiles-v0.93.md)、[docs/hub-remove-residence-v0.94.md](docs/hub-remove-residence-v0.94.md)、[docs/town-services-v0.118.md](docs/town-services-v0.118.md)、[docs/data-only-places-v0.124.md](docs/data-only-places-v0.124.md)。
 
 ### 7.4 `js/kenshi-hub-services.js`（`hub-services-0.4`，v0.118 支持编号建筑名）
 
@@ -354,11 +356,11 @@ WorldData (261 地点, 70 区域)
   - 用 `w.ST.ui.*` 调真实 handler，断言状态/DOM/无错误。
 - UI 测试的 JSDOM 依赖是绝对路径 `D:/角色卡生成器/node_modules/jsdom`；新增 UI 测试请沿用当前入口模式。
 - 重要测试：
-  - `tests/town-profiles-test.js`：档案优先级、数组替换、Hub/塔城镇、兼容回退；v0.118 起覆盖赫夫特城/巴克镇 Wiki 派生建筑、`ctx.shopRoles`、实例化编号与内联 `townProfile` 覆盖；
+  - `tests/town-profiles-test.js`：档案优先级、数组替换、Hub/塔城镇、兼容回退；v0.118 起覆盖赫夫特城/巴克镇 Wiki 派生建筑、`ctx.shopRoles`、实例化编号与内联 `townProfile` 覆盖；v0.124 起第 10 节覆盖 `GENERIC_FALLBACK_PLACES`、侦查岗/古代实验室仅资料且不可进入/租床、叛军基地仅酒吧、中继站保留默认、区域未匹配回退及 27 城/蜂巢未受影响；
   - `tests/town-data-test.js`（v0.116 新增）：`KenshiTownData` 27 座主要城镇资料（与 WorldData 主要城镇集合一致、字段/来源校验、建筑清单数量抽查、空建筑城镇、克隆安全）与 `TownProfiles` 集成（`townReference`/`profile.reference`、层级不变、三座敌对废墟空建筑、克隆隔离；v0.118 起 27 城均有派生的 town 层建筑）；
   - `tests/hub-services-test.js`、`hub-shack-test.js`、`hub-shack-ui-test.js`：建筑/床位/棚屋/面板（v0.118 起用巴克镇/编号建筑验证派生建筑进入与面板文案）；
   - `tests/town-services-test.js`（v0.118 新增）：16 个 shop 模板与 `WIKI_BUILDING_MAP`、`deriveTownBuildings` 编号规则与非服务建筑过滤、27 城派生表与逐城生成/幂等、`shopRolesForTown`、编号建筑 `HubServices.enter`、各城店主生成与绑定（恒城/蒙格勒/鲨鱼村/阿德马克）、无档案地点旧店主对回退、敌对废墟无店主、新店主真实买卖；
-  - `tests/town-services-ui-test.js`（v0.118 新增）：巴克镇建筑按钮与游侠商店店主、点击建筑面板交易按钮打开交易弹窗并买入、恒城 `酒吧1`/`酒吧2` 编号按钮、酒吧2 共享酒保提示、武器商店店主、城镇动态面板店主小队与 v0.118 页脚；
+  - `tests/town-services-ui-test.js`（v0.118 新增）：巴克镇建筑按钮与游侠商店店主、点击建筑面板交易按钮打开交易弹窗并买入、恒城 `酒吧1`/`酒吧2` 编号按钮、酒吧2 共享酒保提示、武器商店店主、城镇动态面板店主小队与 v0.118 页脚；v0.124 起第 3 节验证侦查岗面板无进入按钮/仅资料提示/拒绝进入酒吧、叛军基地只渲染「进入酒吧」；
   - `tests/town-taxonomy-test.js`：城镇分类与小队模型；
   - `tests/shinobi-thieves-data-test.js`：盗贼塔数据档案；
   - `tests/thieves-guild-test.js` / `thieves-guild-ui-test.js`：盗贼塔入会/床/训练/忍者商人 50% 商店/12h 补货/赃物标记与面板 handler；v0.106 起 `thieves-guild-ui-test.js` 还覆盖会员整形表单、`ST.ui.thievesGuild('reshape')` 真实 DOM 交互与回填；v0.108 起两者都按楼层适配（会员床/训练/整形先 `goFloor` 到对应层，UI 覆盖楼层按钮/上楼/下楼、按层人物列表、二层训练与整形、三层床、顶楼露营床、回一层商店与买卖/补货）；v0.110 起 `thieves-guild-ui-test.js` 还覆盖地点页人物列表按层过滤、人物卡 `楼层 / 家具` 标注、已知行踪楼层与同层/跨层交谈/攻击拦截；
@@ -388,7 +390,7 @@ WorldData (261 地点, 70 区域)
 - **脚本顺序与测试**：新增模块先写 UMD，更新 `index.html`，更新或新增测试；所有脚本按 HTML 顺序加载。
 - **README**：保持压缩；功能详细记录放 `docs/development-stages.md` 或具体 `docs/*.md`，README 加链接，不重新塞回长段落。
 - **历史文档**：旧阶段文档保留历史口径，不批量改写；新版本用新 doc 说明当前状态。必要时在旧 doc 顶部加“vX 后续”注记（已有先例）。
-- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.122、handoff v0.123。建议继续 v0.124+ 递增（文档已占 v0.123，下一应用版本建议 v0.124），不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
+- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.124、handoff v0.125。建议继续 v0.126+ 递增（文档已占 v0.125，下一应用版本建议 v0.126），不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
 - **上传**：仅用户明确“上传”时。
 
 ## 11. 上传规则（GitHub Pages）
