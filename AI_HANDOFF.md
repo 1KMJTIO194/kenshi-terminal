@@ -1,9 +1,9 @@
 # AI 交接文档 · Kenshi 大陆 · 废土终端
 
 > 编写日期：2026-12-31；最后更新：2027-01-01
-> 应用版本：**v0.124**（tag `v0.124`，仅资料地点不再开放通用酒吧/小型住宅；叛军基地仅保留酒吧）
-> 交接文档：**v0.125**（随 v0.124 一并更新）
-> 本次交接文档与 v0.124 应用代码为**本地状态，尚未上传**；远程 `main` 现为 **`f81394c`（v0.117）**（用户 2027-01-01 明确要求“推送吧，先跑一遍再推”后，已跑全量 87 套通过并用 `--no-verify` 快进推送 v0.98–v0.117；pre-push 钩子文件未改；v0.118–v0.124 本地累积未推）。
+> 应用版本：**v0.126**（tag `v0.126`，按原版时间型公式修正奔跑经验、负重经验与到达速度适配；v0.124 的仅资料地点建筑收紧仍在）
+> 交接文档：**v0.127**（随 v0.126 一并更新）
+> 本次交接文档与 v0.126 应用代码为**本地状态，尚未上传**；远程 `main` 现为 **`cbc8005`（v0.125）**（2027-01-01 16:41 的 push 已更新，GitHub Pages 已核验；此前 v0.98–v0.117 由用户明确授权后以 `--no-verify` 快进推送，pre-push 钩子文件未改；v0.126/v0.127 未上传）。
 > 接手前请先读本文档，再读同目录的 [REMAINING_WORK.md](REMAINING_WORK.md)。
 
 ## 1. 给接手 AI 的优先事项
@@ -14,7 +14,7 @@
    - 忍者小偷/盗贼塔：v0.100 已接入会员、塔内免费床、本地简化训练设施、塔内忍者商人 50% 商店（12h 补货、收违禁品与赃物）与赃物标记；v0.104 已接入塔内常驻 NPC（进入盗贼塔时生成、绑定 `thieves-tower`）、控制派系城镇额外并存的「忍者小偷酒吧小队」（绑定城镇整体、每日刷新）与 7 区域每日每区域 35% 概率的野外流浪刺客（`wilderness` 绑定）；v0.106 已接入行会整形师（整形外科医生行会 / Guild Plastic Surgeon）——会员在盗贼塔内可与他免费整形、改变性别与改名（改造范围仅外貌与性别，另可改名；本地原型不扣费不推进时间，不改种族/年龄/属性/物品），并录入用户提供的角色资料与专属 `战斗档案` 模板；v0.108 已接入塔内 4 层楼层切换、结构化家具、驻塔人物楼层/家具本地原型绑定（关系 `楼层`/`家具`、`本地生成.楼层/楼层名称/家具/家具名称/站位/楼层分配`、小队 `楼层分布`）、旧档回填与各服务楼层门槛（入会/商店一层、训练/整形二层、床三层、露营床顶楼；`reason:'floor'`）；v0.110 把同一套绑定延伸到地点页通用人物列表与 NPC 互动——新增 `KenshiThievesGuild.residentAccess(state, relation)`（塔外 `not-tower`、跨层 `floor`、同层才 `ok`），「当前位置 NPC」只列当前楼层塔内人物并显示 `楼层 / 家具`（标注本地原型），其他楼层人物归入「已知行踪」并标注楼层，交谈/观察/询问/偷窃/暗杀/攻击在塔外或隔层被本地拦截。**仍未接入**：原版训练速率/人数概率、`RELATIONS` 消费、原版楼层/楼梯脚本与 NPC 逐层巡逻、原版精确楼层分布/耗时、按楼层变化的对话或战斗；忍者商人与行会整形师仍不建通用 `交易档案`（忍者商人交易仍只走塔内 50% 商店）。详见第 7.1/7.6/7.7 节与 [docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/surgeon-service-v0.106.md](docs/surgeon-service-v0.106.md)、[docs/tower-floors-v0.108.md](docs/tower-floors-v0.108.md)、[docs/tower-floor-access-v0.110.md](docs/tower-floor-access-v0.110.md)。
    - 城镇分类/小队模型：v0.102 已把 `KenshiTownDynamics` 迁到 schema v2——居民小队按建筑绑定（酒保→酒吧、杂货店主→杂货店、警卫→城镇守备、居民→小型住宅，后两者中的建筑为逻辑建筑）、酒吧小队绑定城镇整体（保留每日刷新原型）、旧档自动迁移、`isSupportedTown` 按分类判定（默认仍只生成 `major-town` 与特殊三城）；v0.104 在其上新增 `tower`/`thieves-bar`/`wild` 三类小队与 `城镇动态.野外[regionId]` 记录；v0.108 塔内小队增 `楼层分布`、塔内人物关系增楼层/家具字段（`town-dynamics-0.5`）；v0.112 升 `town-dynamics-0.6`：食人族控制地点改用食人族据点生成（`FACTIONS['食人族']` 建筑为空；食人族之都按本地原型编制生成 15 名食人族，不生成酒保/杂货店/守卫/居民/酒馆小队；其他食人族地点仅 `explicitPlaces` 显式开启时生成，`summary.cannibalStronghold`）；v0.118 再升 `town-dynamics-0.7` 并配合 `town-profiles-0.4` / `hub-services-0.4`：27 座主要城镇按 Wiki 建筑清单派生可进入服务型建筑（数量按资料展开为编号建筑，如 酒吧1/酒吧2），城镇动态按建筑类别生成店主（每类商店每城 1 名本地原型店主，绑定该类第一间建筑；恒城酒保→酒吧1、蒙格勒科技商人→机器人工作坊、鲨鱼村鱼与毒品贩子→黑市商人），无城镇档案地点仍用旧 1 酒保 + 1 杂货店主；进入商店建筑面板显示店主与「与店主交易」按钮；守卫 2–4、居民 1–3 不变；v0.124 升 `town-profiles-0.6`：默认通用建筑只保留给 `叛军基地`（仅酒吧）与 4 处 `中继站`（酒吧 + 小型住宅），其余 210 个无档案地点（侦查岗、古代实验室等）改为仅资料、不再显示/进入通用酒吧或小型住宅，也不能在空酒吧租床；`叛军基地` 动态仍为旧 1 酒保 + 1 杂货店主。**仍没有**：逐城镇覆盖数据（`覆盖: null`/`not-captured`）、次要前哨/巢穴自动生成、奴隶商店/非服务建筑进入、食人族野外小队与攻击/绑架/囚笼/烹饪坑行为；v0.116 补入 Kenshi Wiki 27 座主要城镇资料（`KenshiTownData` 只读档案 + `TownProfiles.townReference`，建筑面板展示百科建筑/商店清单；卡特龙流亡者/鱼岛/南部蜂巢族无可进入建筑）。详见第 7.3/7.4/7.5/7.7/7.9 节与 [docs/town-binding-v0.102.md](docs/town-binding-v0.102.md)、[docs/thieves-npcs-v0.104.md](docs/thieves-npcs-v0.104.md)、[docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)、[docs/town-data-v0.116.md](docs/town-data-v0.116.md)、[docs/town-services-v0.118.md](docs/town-services-v0.118.md)。
    - 食人族（Cannibals，v0.112；v0.114 补全斯卡夫种族）：新建 `js/kenshi-cannibals.js`（v0.114 升 `cannibals-data-0.2`，只读数据）录入派系关系/行为/区域/城镇/村庄建筑、两个种族（`食人族` 与 `食人族斯卡夫`；v0.114 起斯卡夫为独立完整资料，不再沿用食人族身体）、6 个角色（食人族/干瘦食人族/食人族领袖/大力士罐头人/肉大人/食人族大巫）的属性技能范围、武器（古人三档/未知低档）、护甲（锡罐/神圣胸甲 [标准] 5% [高]）与悬赏（10,000/20,000/30,000/40,000，`通缉派系` 多派系记录），以及 `TOWN_ROSTERS` 本地原型编制。`KenshiCombatData` 升 `combat-prototype-0.5-cannibal-skav-race`（新增两种族，不可选开局；斯卡夫部位生命 头部 100、其余 80）；`KenshiNpcRoles` 升 `npc-roles-0.5`（41 个类型）；`KenshiCombatNpc` 新增 `profileFromCannibal`（`profileSource:'user-cannibal-data'`）；`KenshiTownProfiles` 升 `town-profiles-0.2`。**仍未接入**：食人族攻击路人、绑架昏迷可食用角色、囚笼、烹饪坑处决、干瘦食人族就近囚禁、野外小队（6~25 人/3 区域）、大力士罐头人事件、食人族之村等次要地点自动生成、种族速度/天气/经验倍率/分种族断肢。详见第 7.8 节与 [docs/cannibals-v0.112.md](docs/cannibals-v0.112.md)、[docs/cannibal-skav-race-v0.114.md](docs/cannibal-skav-race-v0.114.md)。v0.120 按用户提供的食人族之都页面补入 `CAPITAL_LANDMARKS`（食人族大巫的小屋）与 `SPECIAL_ITEMS['俘虏日记']`（只读资料：小屋不开放进入、不生成物品/拾取/日志界面），详见 [docs/cannibal-capital-v0.120.md](docs/cannibal-capital-v0.120.md)。
-4. **每次改动运行全量测试。** 当前 91 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
+4. **每次改动运行全量测试。** 当前 92 套测试全部通过；新增测试文件后更新 README 的测试数量与阶段文档。
 5. **上传需要用户明确说“上传”。** 仓库带有阻止所有推送的本地 `pre-push` 钩子；只在用户明确授权后推送，不要删除/修改钩子，不要擅自用 `--no-verify`。2027-01-01 用户明确说“推送吧，先跑一遍再推”后，已先跑全量测试（87 套通过）再用 `git push --no-verify origin HEAD:refs/heads/main` 快进推送 v0.98–v0.117（钩子文件未改）；之后仍需新的明确授权才能再次推送。详见第 11 节。
 
 ## 2. 仓库、线上地址与当前 Git 状态
@@ -25,13 +25,13 @@
 | GitHub 仓库 | <https://github.com/1KMJTIO194/kenshi-terminal> |
 | 线上（GitHub Pages） | <https://1kmjtio194.github.io/kenshi-terminal/> |
 | 当前分支 | `feature/world-map-xp` |
-| 应用 HEAD | tag `v0.124`（仅资料地点不再开放通用建筑、叛军基地仅酒吧，本地未上传） |
-| 文档 HEAD | tag `v0.125`（交接/存留文档同步，本地未上传） |
-| 本地 `main` | `f9709c9`（v0.97；本地分支未移动，远端已被快进推送） |
-| `origin/main` | `f81394c`（v0.117，2027-01-01 快进推送） |
+| 应用 HEAD | tag `v0.126`（原版时间型奔跑经验、负重适配，本地未上传） |
+| 文档 HEAD | tag `v0.127`（交接/存留文档同步，本地未上传） |
+| 本地 `main` | `cbc8005`（v0.125；已与已验证的远端同步） |
+| `origin/main` | `cbc8005`（v0.125，2027-01-01 16:41 推送并经 Pages 核验） |
 | 工作区 | 交接文档提交后应为干净状态（`.workbuddy/` 为未跟踪项目日志目录） |
 
-分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。之后 v0.98–v0.117 先以本地提交累积；2027-01-01 用户明确说“推送吧，先跑一遍再推”后，跑完全量 87 套测试并用 `--no-verify` 把 `feature/world-map-xp` 的 `f81394c` 快进推送到 `origin/main`（未推送标签，pre-push 钩子未改）。v0.118 应用 / v0.119 交接文档 / v0.120 应用 / v0.121 交接文档 / v0.122 应用 / v0.123 交接文档 / v0.124 应用 / v0.125 交接文档尚未上传。不要 force-push，不要覆盖远程历史。
+分支历史说明：远程 `main` 在 2026-12-31 曾被改为从 v0.76 快进上传；v0.96、v0.97 均通过 `HEAD:refs/heads/main` 快进推送。之后 v0.98–v0.117 先以本地提交累积；2027-01-01 用户明确说“推送吧，先跑一遍再推”后，跑完全量 87 套测试并用 `--no-verify` 把 `feature/world-map-xp` 的 `f81394c` 快进推送到 `origin/main`（未推送标签，pre-push 钩子未改）。随后 2027-01-01 16:41 的 push 将远程 `main` 更新为 `cbc8005`（v0.125），已由 GitHub Pages 核验；本地 v0.126 应用 / v0.127 交接文档尚未上传。不要 force-push，不要覆盖远程历史。
 
 ## 3. 项目定位与工作方式
 
@@ -70,7 +70,7 @@ foreach ($f in $tests) {
 $bad -join ', '
 ```
 
-截至交接：**91 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
+截至交接：**92 套全部通过**。检查语法可对修改文件单独运行 `node --check <file>`。
 
 ### 本地运行
 
@@ -332,7 +332,7 @@ WorldData (261 地点, 70 区域)
 | `js/kenshi-world-data.js` / `kenshi-atlas.js` / `kenshi-world-context.js` | 261 地点/70 区域只读快照、地图、场景 Prompt 短卡。地图来源许可见 docs。 |
 | `js/kenshi-combat.js` / `kenshi-combat-data.js` / `kenshi-weapon-moves.js` / `kenshi-animal-combat.js` | 回合制 1v1 引擎、武器/护甲快照、招式、动物本地战斗。 |
 | `js/kenshi-combat-npc.js` / `kenshi-npc-roles.js` / `kenshi-npc-templates.js` / `kenshi-npc-progression.js` | NPC 档案、角色、模板、成长；含 Hub 酒保专属模板。 |
-| `js/kenshi-progression.js` / `kenshi-skills.js` | 战斗/事件 XP、技能 schema 与经验曲线。 |
+| `js/kenshi-progression.js` / `kenshi-skills.js` / `kenshi-travel.js` | 战斗/事件 XP、原版时间型 XP（v0.126 `applyTimedXp`）、技能 schema 与种族经验倍率；地图坐标与负重修正的到达速度/时间。 |
 | `js/kenshi-injury.js` / `kenshi-nutrition.js` / `kenshi-limbs.js` / `kenshi-backpacks.js` / `kenshi-bleeding.js` | 伤势有效属性、营养、假肢、背包、流血。 |
 | `js/kenshi-medical.js` | 包扎、夹板、修理包、时间医疗、恶化/自愈、床位恢复。导出 `bandage`、`applySplint`、`repairWithKit`、`bandageAndAdvance`、`applyTimePassage`、`sleepHours` 等。 |
 | `js/kenshi-merchants.js` / `kenshi-vendor-economy.js` / `kenshi-trade-cultures.js` | 本地商人、交易档案、贸易文化、库存/现金/价格。 |
@@ -341,6 +341,7 @@ WorldData (261 地点, 70 区域)
 
 ### 战斗/医疗/经济当前注意点
 
+- **奔跑经验（v0.126）**：只有 `ST.ui.localArrive` 自动结算；固定按满速快跑 `0.5×1.5=0.75` 的奔跑率，按 `20/11` dt 秒/游戏分钟逐分钟累计，负重自由度同时乘经验率和实际跑速（`11+(最高跑速−11)×负重自由度`，到达时间随之增加）。`applyEventXp` 仍用于战斗/事件类技能，不再用于奔跑。AI 叙事移动、普通时间推进不自动发放奔跑经验；负重只读 `生命状态.负重状态` 文本，到达速度暂未接入腿伤/饥饿/义肢/装备倍率。详见 [docs/running-xp-v0.126.md](docs/running-xp-v0.126.md)。
 - 战斗原型不是原版逐帧复刻；十字弩/远程战斗、1v1 多目标/射程、原版动作时序等仍是缺口（见未完成清单）。
 - 医疗：角色状态页伤口文字行会计算 `splintBtn`，但当前 `woundLine` 只拼接 `bandageBtn`，**`上夹板`按钮在部位行未渲染**；夹板实际操作可从背包医疗物品的 `useMedicalItem` 入口进行。见 `app.js` `limbOrder` 伤口行。
 - 商人：`KenshiMerchants` 有 10 类、本地库存/现金/交易；Hub 黑市酒保有 `refreshHubBar` 24 小时刷新；普通商店补货、城镇±30%、交易技能/声望折扣、偷盗物品标记与销赃、完整原版品类尚未实现。贸易文化卡为只读提示。
@@ -361,6 +362,7 @@ WorldData (261 地点, 70 区域)
   - `tests/hub-services-test.js`、`hub-shack-test.js`、`hub-shack-ui-test.js`：建筑/床位/棚屋/面板（v0.118 起用巴克镇/编号建筑验证派生建筑进入与面板文案）；
   - `tests/town-services-test.js`（v0.118 新增）：16 个 shop 模板与 `WIKI_BUILDING_MAP`、`deriveTownBuildings` 编号规则与非服务建筑过滤、27 城派生表与逐城生成/幂等、`shopRolesForTown`、编号建筑 `HubServices.enter`、各城店主生成与绑定（恒城/蒙格勒/鲨鱼村/阿德马克）、无档案地点旧店主对回退、敌对废墟无店主、新店主真实买卖；
   - `tests/town-services-ui-test.js`（v0.118 新增）：巴克镇建筑按钮与游侠商店店主、点击建筑面板交易按钮打开交易弹窗并买入、恒城 `酒吧1`/`酒吧2` 编号按钮、酒吧2 共享酒保提示、武器商店店主、城镇动态面板店主小队与 v0.118 页脚；v0.124 起第 3 节验证侦查岗面板无进入按钮/仅资料提示/拒绝进入酒吧、叛军基地只渲染「进入酒吧」；
+  - `tests/running-xp-test.js`（v0.126 新增）：原版时间型常量与逐分钟经验、无 0.05 保底、60 分钟与 60 次 1 分钟一致、6000 分钟中途升级后的衰减、负重自由度与超重经验/到达速度、7 个可玩种族的奔跑倍率、`app.js` 调用接线，以及 JSDOM 中真实 `ST.ui.localArrive` 的未超重/超重位置、时间、奔跑 xp 与模块预期一致；
   - `tests/town-taxonomy-test.js`：城镇分类与小队模型；
   - `tests/shinobi-thieves-data-test.js`：盗贼塔数据档案；
   - `tests/thieves-guild-test.js` / `thieves-guild-ui-test.js`：盗贼塔入会/床/训练/忍者商人 50% 商店/12h 补货/赃物标记与面板 handler；v0.106 起 `thieves-guild-ui-test.js` 还覆盖会员整形表单、`ST.ui.thievesGuild('reshape')` 真实 DOM 交互与回填；v0.108 起两者都按楼层适配（会员床/训练/整形先 `goFloor` 到对应层，UI 覆盖楼层按钮/上楼/下楼、按层人物列表、二层训练与整形、三层床、顶楼露营床、回一层商店与买卖/补货）；v0.110 起 `thieves-guild-ui-test.js` 还覆盖地点页人物列表按层过滤、人物卡 `楼层 / 家具` 标注、已知行踪楼层与同层/跨层交谈/攻击拦截；
@@ -378,7 +380,7 @@ WorldData (261 地点, 70 区域)
   - `tests/merchant-trade-test.js` / `vendor-restock-test.js`：商人交易与 Hub 酒吧刷新；
   - `tests/medical-*`、`tests/combat-*` 等。
 - 修改共享函数、数据字段或 UI 文案后，除新测试外要检查既有测试的静态字符串断言；测试有源码断言时更新它们不是可选步骤。
-- 文档中测试数量：README 当前写 **91 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
+- 文档中测试数量：README 当前写 **92 套**；新增测试文件后更新 README 和 `docs/development-stages.md` 的记录。
 
 ## 10. 开发约定与风格
 
@@ -390,12 +392,12 @@ WorldData (261 地点, 70 区域)
 - **脚本顺序与测试**：新增模块先写 UMD，更新 `index.html`，更新或新增测试；所有脚本按 HTML 顺序加载。
 - **README**：保持压缩；功能详细记录放 `docs/development-stages.md` 或具体 `docs/*.md`，README 加链接，不重新塞回长段落。
 - **历史文档**：旧阶段文档保留历史口径，不批量改写；新版本用新 doc 说明当前状态。必要时在旧 doc 顶部加“vX 后续”注记（已有先例）。
-- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.124、handoff v0.125。建议继续 v0.126+ 递增（文档已占 v0.125，下一应用版本建议 v0.126），不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
+- **版本**：功能/文档完成后本地 commit + tag；目前应用 v0.126、handoff v0.127。建议继续 v0.128+ 递增，不要把 v0.9 误认为 v0.90 之前（标签排序不直观，注意 `v0.9` 是早期版本，`v0.90` 才是 0.90）。
 - **上传**：仅用户明确“上传”时。
 
 ## 11. 上传规则（GitHub Pages）
 
-当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；2027-01-01 用户明确说“推送吧，先跑一遍再推”后，已先跑全量 87 套通过，再用 `git push --no-verify origin HEAD:refs/heads/main` 将 `f9709c9`（v0.97）快进推送到 `f81394c`（v0.117，分支-only，标签未推，钩子文件未改）。当前本地 v0.118 应用 / v0.119 交接文档**尚未上传**；远端 `origin/main` 为 `f81394c`。
+当前仓库 `.git/hooks/pre-push` 内容是阻止所有 push 的钩子，要求用户明确确认。此前已上传 v0.96、v0.97；2027-01-01 用户明确说“推送吧，先跑一遍再推”后，已先跑全量测试并用 `git push --no-verify origin HEAD:refs/heads/main` 将 `v0.98–v0.117` 快进推送到 `f81394c`（v0.117，分支-only，标签未推，钩子文件未改）。随后 2027-01-01 16:41 的 push 将远程 `main` 更新为 `cbc8005`（v0.125），本地 `main` 已同步；当前本地 v0.126 应用 / v0.127 交接文档**尚未上传**，远端 `origin/main` 为 `cbc8005`。
 
 只有用户明确说“上传”后：
 
@@ -412,7 +414,8 @@ WorldData (261 地点, 70 区域)
 ## 12. 当前已完成的关键线索（便于快速导航）
 
 - [README.md](README.md)：压缩后的功能概览、环境/部署/测试。
-- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制、v0.102 城镇动态绑定、v0.104 忍者小偷 NPC、v0.106 行会整形师服务、v0.108 塔内楼层/家具绑定与楼层切换、v0.110 塔内人物楼层互动门槛与人物列表、v0.112 食人族派系资料与食人族之都据点、v0.114 食人族斯卡夫独立种族数据、v0.116 Kenshi Wiki 城镇资料补全、v0.118 27 城服务建筑/店主/城镇动态。
+- [docs/development-stages.md](docs/development-stages.md)：v0.81–v0.96 战斗补充、阶段 2A–4Q、v0.98 城镇模型索引、v0.100 盗贼塔机制、v0.102 城镇动态绑定、v0.104 忍者小偷 NPC、v0.106 行会整形师服务、v0.108 塔内楼层/家具绑定与楼层切换、v0.110 塔内人物楼层互动门槛与人物列表、v0.112 食人族派系资料与食人族之都据点、v0.114 食人族斯卡夫独立种族数据、v0.116 Kenshi Wiki 城镇资料补全、v0.118 27 城服务建筑/店主/城镇动态、v0.124 仅资料地点建筑收紧、v0.126 原版时间型奔跑经验与负重适配。
+- [docs/running-xp-v0.126.md](docs/running-xp-v0.126.md)：v0.126 原版时间型奔跑经验（逐分钟、公式、种族倍率）、负重对经验率与实际到达速度的适配、旧/新数值对照、测试与边界。
 - [docs/town-services-v0.118.md](docs/town-services-v0.118.md)：v0.118 27 座主要城镇服务型建筑（模板/Wiki 映射/编号展开）、27 城派生表、店主生成与绑定、建筑内交易 UI、世界书 v22、测试与未接入边界。
 - [docs/town-data-v0.116.md](docs/town-data-v0.116.md)：v0.116 网页访问检查、27 座主要城镇 Wiki 资料表（英文名/派系/区域/简介/建筑商店清单/来源）、`KenshiTownData` 模块、`TownProfiles` 的 `townReference` 接入、建筑面板参考区块、三座敌对废墟空建筑与未接入边界。
 - [docs/cannibal-skav-race-v0.114.md](docs/cannibal-skav-race-v0.114.md)：v0.114 食人族斯卡夫（Cannibal Skav）种族资料、档案/战斗种族改动、干瘦食人族战斗部位生命、世界书 v21、测试与未接入边界。
