@@ -24,6 +24,12 @@
      11,018 to Lv90 (our rounded simulation: 148 / 1,320 / 11,016).
    - The guide's coefficients are data-mined community findings, not an official
      balance statement. Unknown interactions are not invented.
+   - v0.126: continuous/time-based XP follows the guide's separate time formula
+     gain = 0.02 × dt × 0.75 × rate × race × decay. The original clock runs
+     1200/11 real seconds per game hour at 1x, so one game minute is 20/11
+     dt-seconds. Athletics rate = encumbrance freedom × 0.5 × (1.5 above 80%
+     of run speed); local map arrival is fixed as full-speed sprint in app.js
+     and still multiplied by encumbrance freedom.
    ================================================================================= */
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-skills.js'), require('./kenshi-combat-data.js'));
@@ -32,10 +38,15 @@
   'use strict';
   if (!Skills || !Data) throw new Error('KenshiProgression requires KenshiSkills and KenshiCombatData');
 
-  var VERSION = 'progression-source-0.3';
+  var VERSION = 'progression-source-0.4';
   var TUNING = {
     xpBase: 0.075,
     xpScale: 100, // xp stores percentage points of one level (skill value = value + xp/100)
+    timeXpConstant: 0.02,
+    timeXpGainMultiplier: 0.75, // global exp gain multiplier 3 × 0.25
+    gameDtSecondsPerMinute: 20 / 11, // 1200/11 real seconds per game hour at 1x
+    athleticsBaseRate: 0.5,
+    athleticsFullSpeedMultiplier: 1.5, // local arrival always counts as full-speed sprint
     damageMultiplier: 1.0,
     maxSingleGainBeforeDecay: 20,
     strengthMultiplier: 0.55,
@@ -214,6 +225,31 @@
     return { ok: true, state: next, awards: awards, levelUps: levelUps };
   }
 
+  /**
+   * Apply continuous/time-based XP in whole game-minute steps. Per minute:
+   *   raw = 0.02 × (20/11) × 0.75 × rate × race × decay
+   * Level decay is recalculated after every minute, so long journeys that level
+   * up mid-way use the lower decay for later minutes. `rate` is the original
+   * per-skill rate (for Athletics: freedom × 0.5 × 1.5 at full speed).
+   */
+  function applyTimedXp(inputState, skillName, minutes, rate, options) {
+    options = options || {};
+    var next = Skills.migrateState(inputState || {});
+    var race = (next['角色信息'] && next['角色信息']['种族']) || options.race || '';
+    var totals = {}, levelUps = [];
+    var totalMinutes = Math.max(0, num(minutes, 0));
+    var rawPerMinute = TUNING.timeXpConstant * TUNING.gameDtSecondsPerMinute *
+      TUNING.timeXpGainMultiplier * num(rate, 0) * num(options.multiplier, 1);
+    if (rawPerMinute > 0 && totalMinutes > 0) {
+      var whole = Math.floor(totalMinutes + 1e-9);
+      for (var i = 0; i < whole; i++) addXp(next, skillName, rawPerMinute, race, totals, levelUps);
+      var fraction = totalMinutes - whole;
+      if (fraction > 1e-9) addXp(next, skillName, rawPerMinute * fraction, race, totals, levelUps);
+    }
+    var awards = Object.keys(totals).map(function(skill) { return { skill: skill, amount: totals[skill] }; });
+    return { ok: true, state: next, awards: awards, levelUps: levelUps };
+  }
+
   return { VERSION: VERSION, TUNING: TUNING, levelMultiplier: levelMultiplier, relativeFactor: relativeFactor,
-    currentSkillValue: currentSkillValue, parseLoadRate: parseLoadRate, parseLoadFreedom: parseLoadFreedom, strengthCoefficient: strengthCoefficient, applyBattleXP: applyBattleXP, applyEventXp: applyEventXp };
+    currentSkillValue: currentSkillValue, parseLoadRate: parseLoadRate, parseLoadFreedom: parseLoadFreedom, strengthCoefficient: strengthCoefficient, applyBattleXP: applyBattleXP, applyEventXp: applyEventXp, applyTimedXp: applyTimedXp };
 });
