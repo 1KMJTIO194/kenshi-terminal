@@ -131,7 +131,38 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert.ok(townText.includes('恒城酒保小队 → 酒吧1') && townText.includes('恒城武器店小队 → 武器商店') && townText.includes('恒城杂货店小队 → 综合商店') && townText.includes('恒城服装店小队 → 服装商店') && townText.includes('恒城食品店小队 → 农场商店') && townText.includes('恒城科技商店小队 → 机械商店'), 'town dynamics panel shows the wiki-derived merchant squads and bindings');
   assert.ok(townText.includes('v0.118 起 27 座主要城镇的店主按 Kenshi Wiki 建筑清单生成'), 'town dynamics footer describes the v0.118 shopkeeper source');
 
+  // ---- 3. v0.124: data-only POIs (侦查岗) expose no generic buildings; 叛军基地 has only one bar ----
+  s = clone(w.ST.varMgr.getState());
+  s['角色信息']['位置'] = '隐匿森林 - 侦查岗';
+  s['角色信息']['时间'] = '4676年07月12日 16:00';
+  s['场景状态'] = {};
+  s['人际关系'] = [];
+  setState(s);
+  await sleep(60);
+  text = panelText();
+  assert.ok(text.includes('侦查岗 · 浪忍团'), 'Scout Post panel still labels the place and faction');
+  assert.ok(text.includes('该地点没有开放的本地建筑'), 'Scout Post shows the empty building state');
+  assert.ok(text.includes('该地点暂无本地建筑资料，不开放通用酒吧/商店/小型住宅（仅资料记录）'), 'Scout Post explains why there are no generic buildings');
+  assert.ok(!text.includes('进入酒吧') && !text.includes('进入小型住宅'), 'Scout Post has no enter buttons for generic bar/residence');
+  const scoutButtons = [...d.querySelectorAll('#locationContent button')].map(b => b.textContent.trim());
+  assert.ok(!scoutButtons.includes('进入酒吧') && !scoutButtons.includes('进入小型住宅'), 'no enter buttons are rendered for the Scout Post');
+  w.ST.ui.hubService('enter', '酒吧');
+  await sleep(30);
+  assert.strictEqual(w.ST.varMgr.getState()['场景状态'] && w.ST.varMgr.getState()['场景状态']['当前建筑'], undefined, 'Scout Post rejects entering the generic bar');
+  assert.ok(panelText().includes('该地点没有开放的本地建筑'), 'panel stays on the empty building state after the rejected enter');
+
+  s = clone(w.ST.varMgr.getState());
+  s['角色信息']['位置'] = '边境之地 - 叛军基地';
+  s['场景状态'] = {};
+  setState(s);
+  await sleep(60);
+  text = panelText();
+  assert.ok(text.includes('进入酒吧'), '叛军基地 keeps one enterable bar');
+  assert.ok(!text.includes('进入小型住宅') && !text.includes('进入小棚屋'), '叛军基地 has no small residence or shack button');
+  const rebelButtons = [...d.querySelectorAll('#locationContent button')].map(b => b.textContent.trim());
+  assert.ok(rebelButtons.includes('进入酒吧') && !rebelButtons.includes('进入小型住宅'), '叛军基地 renders exactly the bar entry button');
+
   assert.deepStrictEqual(errs, [], 'no uncaught UI errors');
   dom.window.close();
-  console.log('TOWN SERVICES UI TESTS PASSED! - wiki-derived service buildings are enterable, building panels show the generated shopkeeper and trade button, shopkeeper trade modal opens and trades, numbered bars share one bartender, and the town panel lists wiki-derived merchant squads');
+  console.log('TOWN SERVICES UI TESTS PASSED! - wiki-derived service buildings are enterable, building panels show the generated shopkeeper and trade button, shopkeeper trade modal opens and trades, numbered bars share one bartender, the town panel lists wiki-derived merchant squads, and v0.124 data-only POIs hide generic buildings while 叛军基地 keeps a single bar');
 })().catch(err => { console.error(err); process.exit(1); });

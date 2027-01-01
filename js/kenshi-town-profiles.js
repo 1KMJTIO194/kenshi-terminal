@@ -27,13 +27,16 @@
    (蜂巢族交易员), robotics shop (蜂巢机器商人, skeleton repair bed via services.bedRooms),
    hive factory (kind 'factory', stock handled by KenshiTownDynamics) and the read-only
    Hive reference; 旧机器 faction profile for the data-only Spider Factory.
-   ================================================================================= */
+   v0.124: the generic 酒吧 + 小型住宅 fallback is no longer universal. A matched place with
+   neither town/faction profile buildings nor an entry in GENERIC_FALLBACK_PLACES becomes
+   data-only (no buildings, no default bar/residence); 叛军基地 keeps a single bar (user
+   confirmed) and 中继站 keeps the old bar + small residence pair. */
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./kenshi-world-data.js'), require('./kenshi-shinobi-thieves.js'), require('./kenshi-town-taxonomy.js'), require('./kenshi-cannibals.js'), require('./kenshi-town-data.js'), require('./kenshi-hive-data.js'));
   else root.KenshiTownProfiles = factory(root.KenshiWorldData, root.KenshiShinobiThieves, root.KenshiTownTaxonomy, root.KenshiCannibals, root.KenshiTownData, root.KenshiHiveData);
 })(typeof self !== 'undefined' ? self : this, function(World, Shinobi, Taxonomy, Cannibals, TownData, HiveData) {
   'use strict';
-  var VERSION = 'town-profiles-0.5';
+  var VERSION = 'town-profiles-0.6';
 
   function clean(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
@@ -93,6 +96,13 @@
       shack: { freeBedMultiplier: 8 }
     },
     notes: '当前城镇与派系尚未配置专属建筑资料，使用通用建筑与服务。'
+  };
+  // v0.124: only these matched places (no town/faction building profile of their own) keep
+  // generic buildings. 叛军基地 has a single bar (user-confirmed); 中继站 keeps the default pair.
+  // Every other place without profile buildings is data-only (no generic bar/residence).
+  var GENERIC_FALLBACK_PLACES = {
+    '叛军基地': ['bar'],
+    '中继站': ['bar', 'small-residence']
   };
 
   // Faction profiles keyed by WorldData place faction names.
@@ -394,6 +404,21 @@
       }
     }
 
+    // v0.124: generic fallback only for matched places that declare their own buildings or
+    // are explicitly listed in GENERIC_FALLBACK_PLACES. Any other matched place is data-only.
+    // (An unmatched region-only location keeps the legacy default so pre-existing callers and
+    // tests still resolve; the UI does not render a building panel when place is null.)
+    var hasProfileBuildings = !!((townData && Array.isArray(townData.buildings)) || (factionData && Array.isArray(factionData.buildings)));
+    if (place && !hasProfileBuildings) {
+      if (Object.prototype.hasOwnProperty.call(GENERIC_FALLBACK_PLACES, townName)) {
+        profile.buildings = GENERIC_FALLBACK_PLACES[townName].slice();
+      } else {
+        profile.buildings = [];
+        profile.notes = '该地点暂无本地建筑资料，不开放通用酒吧/商店/小型住宅（仅资料记录）。';
+        layers = [{ type: 'data-only', id: 'data-only', label: '仅资料（无本地建筑）' }];
+      }
+    }
+
     if (!Array.isArray(profile.buildings)) {
       warnings.push('buildings 必须是数组，已使用空建筑列表。');
       profile.buildings = [];
@@ -435,6 +460,7 @@
     VERSION: VERSION,
     BUILDINGS: clone(BUILDINGS),
     DEFAULT_PROFILE: clone(DEFAULT_PROFILE),
+    GENERIC_FALLBACK_PLACES: clone(GENERIC_FALLBACK_PLACES),
     FACTIONS: clone(FACTIONS),
     TOWNS: clone(TOWNS),
     WIKI_BUILDING_MAP: clone(WIKI_BUILDING_MAP),

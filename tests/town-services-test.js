@@ -22,7 +22,7 @@ const names = ctx => ctx.buildings.map(b => b.name);
 const ids = ctx => ctx.buildings.map(b => b.id);
 
 // ---- 1. Module versions & building templates ---------------------------------------------------
-assert.strictEqual(TP.VERSION, 'town-profiles-0.5');
+assert.strictEqual(TP.VERSION, 'town-profiles-0.6');
 assert.strictEqual(H.VERSION, 'hub-services-0.5');
 assert.strictEqual(T.VERSION, 'town-dynamics-0.9');
 assert.strictEqual(TD.VERSION, 'town-data-0.1', 'the wiki archive stays a read-only reference');

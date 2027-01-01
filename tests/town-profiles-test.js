@@ -178,4 +178,34 @@ assert.ok(hubFree.ok, hubFree.message);
 assert.strictEqual(hubFree.state['生命状态']['开币'], 0);
 assert.strictEqual(hubFree.state['场景状态']['住宿']['免费'], true);
 
-console.log('TOWN PROFILE FRAMEWORK TESTS PASSED! - Hub town/bar-owner layers, generic fallback, faction and town override precedence, array replacement, invalid-id handling, clone isolation, and profile-driven buildings/beds/shack services');
+// 10. v0.124: no generic bar/residence for unconfigured data-only places; only 叛军基地 (bar only) and 中继站 keep generic buildings.
+assert.deepStrictEqual(TP.GENERIC_FALLBACK_PLACES, { '叛军基地': ['bar'], '中继站': ['bar', 'small-residence'] });
+for (const loc of ['隐匿森林 - 侦查岗', '食人族平原 - 侦查岗', '虚荣谷 - 古代实验室']) {
+  const ctx = TP.resolve(base(loc));
+  assert.ok(ctx.place, loc + ' resolves to a world place');
+  assert.deepStrictEqual(ctx.buildings.map(b => b.name), [], loc + ' is data-only without generic buildings');
+  assert.ok(ctx.profile.notes.includes('该地点暂无本地建筑资料') && ctx.profile.notes.includes('不开放通用酒吧/商店/小型住宅'), loc + ' notes explain why there are no buildings');
+  assert.deepStrictEqual(ctx.layers.map(l => l.type), ['data-only'], loc + ' marks the data-only layer');
+  assert.strictEqual(H.enter(base(loc), '酒吧').ok, false, loc + ' cannot enter a generic bar');
+  assert.strictEqual(H.enter(base(loc), '小型住宅').ok, false, loc + ' cannot enter a generic small residence');
+  const oldBar = base(loc, { '场景状态': { '当前建筑': '酒吧' } });
+  const rent = H.rentBed(oldBar, '露营床');
+  assert.strictEqual(rent.ok, false, loc + ' cannot rent a default bed from a stale 当前建筑');
+  assert.strictEqual(rent.reason, 'not-bar');
+}
+const rebel = TP.resolve(base('边境之地 - 叛军基地'));
+assert.deepStrictEqual(rebel.buildings.map(b => b.name), ['酒吧'], '叛军基地 keeps one bar only');
+assert.ok(H.enter(base('边境之地 - 叛军基地'), '酒吧').ok, '叛军基地 bar is enterable');
+assert.strictEqual(H.enter(base('边境之地 - 叛军基地'), '小型住宅').ok, false, '叛军基地 has no small residence');
+const relay = TP.resolve(base('边境之地 - 中继站'));
+assert.deepStrictEqual(relay.buildings.map(b => b.name), ['酒吧', '小型住宅'], '中继站 keeps the generic bar + small residence pair');
+assert.ok(H.enter(base('边境之地 - 中继站'), '酒吧').ok && H.enter(base('边境之地 - 中继站'), '小型住宅').ok);
+// Unmatched region-only resolution keeps the legacy default because no building panel is rendered without a place.
+const regionOnly = TP.resolve(base('边境之地'));
+assert.strictEqual(regionOnly.place, null);
+assert.deepStrictEqual(regionOnly.buildings.map(b => b.name), ['酒吧', '小型住宅']);
+// Configured profiles (27 towns, hub, hive village) are untouched.
+assert.deepStrictEqual(TP.resolve(base('大沙漠 - 巴克镇')).buildings.map(b => b.name), ['防具商店', '酒吧', '农场商店', '综合商店', '机械商店', '游侠商店']);
+assert.deepStrictEqual(TP.resolve(base('虚荣谷 - 蜂巢族之村')).buildings.map(b => b.name), ['蜂巢族商店', '机器人商店', '蜂巢族工厂']);
+
+console.log('TOWN PROFILE FRAMEWORK TESTS PASSED! - Hub town/bar-owner layers, generic fallback (v0.124 data-only places, 叛军基地 single bar, 中继站 pair), faction and town override precedence, array replacement, invalid-id handling, clone isolation, and profile-driven buildings/beds/shack services');

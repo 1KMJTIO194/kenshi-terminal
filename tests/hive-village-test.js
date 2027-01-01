@@ -15,7 +15,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 
 // ---- 1. Module versions & data archive ---------------------------------------------------------
 assert.strictEqual(Hive.VERSION, 'hive-data-0.1');
-assert.strictEqual(TP.VERSION, 'town-profiles-0.5');
+assert.strictEqual(TP.VERSION, 'town-profiles-0.6');
 assert.strictEqual(TD.VERSION, 'town-dynamics-0.9');
 assert.strictEqual(HB.VERSION, 'hub-services-0.5');
 assert.strictEqual(M.VERSION, 'merchants-prototype-0.3');
